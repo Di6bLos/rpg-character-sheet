@@ -44,7 +44,7 @@ export const DND5E_CASTING: InjectionKey<Dnd5eCastingApi> = Symbol('dnd5e-castin
  * also calls its creature (summonFromSpell in utils/dnd5eSummons.ts).
  */
 export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): Dnd5eCastingApi {
-  const { draft, canEdit, say } = useSheet<Dnd5eSheet>()
+  const { draft, canEdit, say, saveNow } = useSheet<Dnd5eSheet>()
   const { data, target, attackMode } = sheetApi
   const { claim } = useResultOwner()
   const typed = useTypedRoll()
@@ -101,6 +101,7 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
     const key = `spell:${ref.slug}`
     const stop = castWhy(sheet.value, def, opt)
     if (stop) return claim(key, () => say(`${def.name}: ${stop}.`))
+    if (def.slug === 'create-undead' && !nightOk()) return
     typed.run(key, def.name, () => {
       payCost(sheet.value, level.value, opt.kind === 'ritual' ? 'time' : spellCost(def))
       const r = castSpell(sheet.value, level.value, ref, def, opt, {
@@ -112,6 +113,7 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
         slot: opt.kind === 'slot' || opt.kind === 'pact',
       })
       claim(key, () => say(called ? `${r.line} ${called}` : r.line))
+      if (called) void saveNow().catch(() => {})
       showOutcome({ label: def.name, total: r.damage ?? r.healing, detail: r.line })
     })
     if (def.attack) attackMode.value = 'normal'
@@ -140,6 +142,13 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
   }
   provide(DND5E_CASTING, api)
   return api
+}
+
+/** Create Undead can only be cast at night; the app doesn't keep the time of day, so the player confirms it. */
+export function nightOk(): boolean {
+  return window.confirm(
+    'Create Undead can only be cast at night. Is it night where your hero is casting it?',
+  )
 }
 
 export function useDnd5eCasting(): Dnd5eCastingApi {

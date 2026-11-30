@@ -15,6 +15,8 @@ import {
   makeWhy,
   modificationsFor,
   pickNextKind,
+  reassertSlot,
+  reassertUndead,
   reviveSummon,
   setSummonKind,
   setSummonLook,
@@ -25,6 +27,7 @@ import {
   summonAttack,
   summonCap,
   summonFromFeature,
+  summonMultiattack,
   summonTricks,
   summonView,
 } from '~/utils/dnd5eSummons'
@@ -40,7 +43,7 @@ import type { SheetEditor } from '~/composables/useSheetEditor'
  * (`summon:<id>`) and go to `onResult` too. Manual dice go through useTypedRoll.
  */
 export function useDnd5eSummons(o: { onResult?: (line: string) => void } = {}) {
-  const { draft, canEdit, say } = useSheet<Dnd5eSheet>()
+  const { draft, canEdit, say, saveNow } = useSheet<Dnd5eSheet>()
   const { target } = useDnd5eSheet()
   const casting = inject(DND5E_CASTING, null)
   const { claim, resultFor } = useResultOwner()
@@ -58,6 +61,7 @@ export function useDnd5eSummons(o: { onResult?: (line: string) => void } = {}) {
     if (!line) return
     claim(key, () => say(line))
     o.onResult?.(line)
+    void saveNow().catch(() => {})
   }
 
   /** The companions the hero's features make, with why one can't be made now. */
@@ -116,6 +120,27 @@ export function useDnd5eSummons(o: { onResult?: (line: string) => void } = {}) {
     })
   }
 
+  function multiattack(v: Dnd5eSummonView, keys: string[]) {
+    if (!canEdit.value) return
+    const k = `summon:${v.summon.id}`
+    typed.run(k, `${v.summon.name}: Multiattack`, () => {
+      const r = summonMultiattack(sheet.value, level.value, v.summon.id, keys, {
+        target: target.value,
+      })
+      report(k, r.line)
+      if (r.damage !== null) showOutcome({ label: v.summon.name, total: r.damage, detail: r.line })
+    })
+  }
+
+  /** The slot reasserting control over Create Undead's creatures of the card's kind takes (0: none). */
+  const reassertWith = (v: Dnd5eSummonView) =>
+    v.def.id === 'create-undead' && v.summon.kind ? reassertSlot(sheet.value, v.summon.kind) : 0
+
+  function reassert(v: Dnd5eSummonView) {
+    if (!canEdit.value || !v.summon.kind || !nightOk()) return
+    report(`summon:${v.summon.id}`, reassertUndead(sheet.value, v.summon.kind))
+  }
+
   function act(v: Dnd5eSummonView, key: string) {
     if (!canEdit.value) return
     const k = `summon:${v.summon.id}`
@@ -149,7 +174,9 @@ export function useDnd5eSummons(o: { onResult?: (line: string) => void } = {}) {
   }
 
   function pick(v: Dnd5eSummonView, name: string, values: string[]) {
-    if (canEdit.value) setSummonPick(sheet.value, v.summon.id, name, values)
+    if (!canEdit.value) return
+    setSummonPick(sheet.value, v.summon.id, name, values)
+    void saveNow().catch(() => {})
   }
 
   /** Why it can't attack now (`swap`: with one of your attacks), or ''. */
@@ -197,6 +224,9 @@ export function useDnd5eSummons(o: { onResult?: (line: string) => void } = {}) {
     cast,
     setNext,
     attack,
+    multiattack,
+    reassertWith,
+    reassert,
     act,
     hp,
     slay,
@@ -234,6 +264,7 @@ export function useDnd5eBoardSummons(
         if (!m || m.hp <= 0) continue
         const message = dropSummon(sheet, editor.draft.value.level, m.id)
         editor.say(message)
+        void editor.saveNow().catch(() => {})
         void chat.send(`${editor.draft.value.name} · ${message}`, 'party', 'action')
       }
     },

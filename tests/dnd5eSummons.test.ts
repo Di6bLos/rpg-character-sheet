@@ -28,6 +28,7 @@ import {
   dropConcentration,
   featureSummons,
   makeSummon,
+  reassertUndead,
   reviveSummon,
   setSummonKind,
   setSummonLook,
@@ -36,6 +37,7 @@ import {
   summonAttack,
   summonFromFeature,
   summonFromSpell,
+  summonMultiattack,
   summonView,
 } from '../utils/dnd5eSummons'
 import { syncSummonRows } from '../utils/initiative'
@@ -400,6 +402,9 @@ describe('spirit effects and Create Undead', () => {
     expect(summonAttack(s, 9, m.id, key, { rng: rolls(10) }).line).toMatch(/DEX save, \d+ Slashing/)
     expect(summonAttack(s, 9, m.id, key, { rng: rolls(10) }).damage).not.toBeNull()
     expect(s.turn!.bonus).toBe(true)
+    expect(summonView(s, 9, m)).toMatchObject({ oncePerTurn: true, usedThisTurn: true })
+    startTurn(s, 9)
+    expect(summonView(s, 9, m)!.usedThisTurn).toBe(false)
     s.concentration = { slug: 'conjure-animals', name: 'Conjure Animals', level: 5 }
     endConcentration(s)
     expect(s.summons).toHaveLength(0)
@@ -449,6 +454,28 @@ describe('spirit effects and Create Undead', () => {
     expect(v.attacks.find((a) => a.name === 'Life Drain')).toMatchObject({ dc: 13 })
     expect(endEncounter(s)).not.toMatch(/Ghoul|Wight/)
     expect(s.summons).toHaveLength(5)
+  })
+
+  it('rolls a Multiattack for one command and reasserts control with a slot that covers them', () => {
+    const s = hero('wizard', undefined, 17)
+    s.summonPicks = { 'create-undead': 'Ghoul' }
+    summonFromSpell(s, 17, spell('create-undead'), 6)
+    const g = summonView(s, 17, s.summons![0]!)!
+    expect(g.multiattacks).toEqual([
+      { label: '2 × Bite', keys: [g.attacks[0]!.key, g.attacks[0]!.key] },
+    ])
+    expect(summonView(s, 17, s.summons![0]!)!.oncePerTurn).toBe(false)
+    beginEncounter(s)
+    startTurn(s, 17)
+    const r = summonMultiattack(s, 17, g.summon.id, g.multiattacks[0]!.keys, { rng: rolls(15) })
+    expect(r.line.match(/Ghoul: Bite: /g)).toHaveLength(2)
+    expect(s.turn!.bonus).toBe(false)
+    expect(summonMultiattack(s, 17, g.summon.id, g.multiattacks[0]!.keys).line).toMatch(/Acted/)
+    const used = s.slotsUsed?.[5] ?? 0
+    expect(reassertUndead(s, 'Ghoul')).toMatch(
+      /level 6 slot\): your Ghouls obey you for another 24 hours/,
+    )
+    expect(s.slotsUsed![5]).toBe(used + 1)
   })
 })
 

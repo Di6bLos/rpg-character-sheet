@@ -394,6 +394,11 @@ export interface Dnd5eSummonView {
   command: Dnd5eSummonDef['command']
   attackSwap: boolean
   down: boolean
+  /** Its Multiattack routines: "2 × Bite", with the attack keys one command rolls. */
+  multiattacks: { label: string; keys: string[] }[]
+  /** The spell lets it affect a creature only once per turn; `usedThisTurn` once it has. */
+  oncePerTurn: boolean
+  usedThisTurn: boolean
 }
 
 const ACTS: Record<Dnd5eSummonDef['acts'], string> = {
@@ -572,6 +577,17 @@ export function summonView(s: Dnd5eSheet, level: number, m: Dnd5eSummon): Dnd5eS
     command,
     attackSwap: !!(def.attackSwap || u.attackSwap),
     down: m.hpMax > 0 && m.hp <= 0,
+    multiattacks: (def.multiattack ?? [])
+      .filter((r) => !r.kinds || (kind && r.kinds.includes(kind.name)))
+      .map((r) => ({
+        label: [...new Set(r.attacks)]
+          .map((n) => `${r.attacks.filter((x) => x === n).length} × ${n}`)
+          .join(' + '),
+        keys: r.attacks.map((n) => attackViews.find((a) => a.name === n)?.key ?? ''),
+      }))
+      .filter((r) => r.keys.every(Boolean)),
+    oncePerTurn: attacks.some((a) => /only once per turn/i.test(a.onHit ?? '')),
+    usedThisTurn: usedOnce(s, `summon:${m.id}`),
   }
 }
 
@@ -775,16 +791,40 @@ export function makeWhy(
   return ''
 }
 
-/** Spends the lowest spell slot left; returns its level (0 when none). */
-export function spendLowestSlot(s: Dnd5eSheet): number {
-  const left = slotsLeft(s)
-  const i = left.findIndex((n) => n > 0)
-  if (i < 0) return 0
+function spendSlot(s: Dnd5eSheet, slotLevel: number) {
   const used = [...(s.slotsUsed ?? [])]
   while (used.length < 9) used.push(0)
-  used[i] = (used[i] ?? 0) + 1
+  used[slotLevel - 1] = (used[slotLevel - 1] ?? 0) + 1
   s.slotsUsed = used
+}
+
+/** Spends the lowest spell slot left; returns its level (0 when none). */
+export function spendLowestSlot(s: Dnd5eSheet): number {
+  const i = slotsLeft(s).findIndex((n) => n > 0)
+  if (i < 0) return 0
+  spendSlot(s, i + 1)
   return i + 1
+}
+
+/**
+ * The slot Create Undead takes to reassert control over the undead of this kind out: the lowest
+ * (6th or higher) whose count covers them all, else the highest left that covers some; 0 when none.
+ */
+export function reassertSlot(s: Dnd5eSheet, kind: string): number {
+  const out = (s.summons ?? []).filter((m) => m.def === 'create-undead' && m.kind === kind).length
+  const left = slotsLeft(s)
+  const usable = [6, 7, 8, 9].filter((l) => (left[l - 1] ?? 0) > 0 && createUndeadCount(kind, l))
+  return usable.find((l) => createUndeadCount(kind, l) >= out) ?? usable.at(-1) ?? 0
+}
+
+/** Casts Create Undead on the undead of this kind out (reassertSlot): they obey for another 24 hours. */
+export function reassertUndead(s: Dnd5eSheet, kind: string): string {
+  const slot = reassertSlot(s, kind)
+  if (!slot) return `Reassert control: no spell slot left that controls ${kind}s.`
+  spendSlot(s, slot)
+  const out = (s.summons ?? []).filter((m) => m.def === 'create-undead' && m.kind === kind).length
+  const n = Math.min(out, createUndeadCount(kind, slot))
+  return `Create Undead (level ${slot} slot): ${n === out ? `your ${kind}s obey` : `${n} of your ${out} ${kind}s obey`} you for another 24 hours.`
 }
 
 /**
@@ -922,15 +962,18 @@ export function summonAttack(
   level: number,
   id: string,
   key: string,
-  o: { swap?: boolean; target?: Dnd5eTarget; mode?: D20Mode; rng?: Rng } = {},
+  o: { swap?: boolean; target?: Dnd5eTarget; mode?: D20Mode; rng?: Rng; paid?: boolean } = {},
 ): Dnd5eSummonRoll {
   const m = s.summons?.find((x) => x.id === id)
   const v = m ? summonView(s, level, m) : null
   const a = v?.attacks.find((x) => x.key === key)
   if (!m || !v || !a) return { line: 'It’s gone.', damage: null, hits: 0 }
-  const why = attackWhy(s, level, v, !!o.swap)
-  if (why) return { line: `${m.name}: ${why}.`, damage: null, hits: 0 }
-  payCommand(s, level, v, !!o.swap)
+  if (!o.paid) {
+    const why = attackWhy(s, level, v, !!o.swap)
+    if (why) return { line: `${m.name}: ${why}.`, damage: null, hits: 0 }
+    payCommand(s, level, v, !!o.swap)
+  }
+  if (v.oncePerTurn) useOnce(s, `summon:${m.id}`)
   const u = upgradesFor(s, level, v.def, m)
   const c = contextFor(s, level, v.def, m.level)
   const dice = attackDice(a.attack, c, u)
@@ -989,6 +1032,31 @@ export function summonAttack(
     )
   }
   return { line: `${head}: ${lines.join('; ')}.`, damage, hits }
+}
+
+/**
+ * Commands a Multiattack: pays the command once, then rolls each attack of the routine on its
+ * own (summonAttack), each with its own result.
+ */
+export function summonMultiattack(
+  s: Dnd5eSheet,
+  level: number,
+  id: string,
+  keys: string[],
+  o: { target?: Dnd5eTarget; mode?: D20Mode; rng?: Rng } = {},
+): Dnd5eSummonRoll {
+  const m = s.summons?.find((x) => x.id === id)
+  const v = m ? summonView(s, level, m) : null
+  if (!m || !v) return { line: 'It’s gone.', damage: null, hits: 0 }
+  const why = attackWhy(s, level, v)
+  if (why) return { line: `${m.name}: ${why}.`, damage: null, hits: 0 }
+  payCommand(s, level, v, false)
+  const rolls = keys.map((key) => summonAttack(s, level, id, key, { ...o, paid: true }))
+  return {
+    line: `${m.name} uses Multiattack. ${rolls.map((r) => r.line).join(' ')}`,
+    damage: rolls.reduce((n, r) => n + (r.damage ?? 0), 0),
+    hits: rolls.reduce((n, r) => n + r.hits, 0),
+  }
 }
 
 /**

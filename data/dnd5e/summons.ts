@@ -126,6 +126,8 @@ export interface Dnd5eSummonDef {
   conditionImmune?: string[]
   traits?: { name: string; text: string; kinds?: string[] }[]
   attacks: Dnd5eSummonAttack[]
+  /** Its Multiattack routines: the attacks one command rolls, by name, for these options. */
+  multiattack?: { kinds?: string[]; attacks: string[] }[]
   actions?: Dnd5eSummonAction[]
   acts: Dnd5eSummonActs
   /** What commanding it to act costs you: a Bonus Action, your Magic action, nothing, or it can't be told to attack. */
@@ -2397,6 +2399,14 @@ export const DND5E_SUMMONS: Dnd5eSummonDef[] = [
           'The target is cursed: it can’t regain HP, and its HP maximum drops by 3d6 every 24 hours.',
         kinds: ['Mummy'],
       },
+    ],
+    multiattack: [
+      { kinds: ['Ghoul'], attacks: ['Bite', 'Bite'] },
+      { kinds: ['Ghast'], attacks: ['Bite', 'Bite'] },
+      { kinds: ['Ghast'], attacks: ['Claw', 'Claw'] },
+      { kinds: ['Wight'], attacks: ['Necrotic Sword', 'Necrotic Sword'] },
+      { kinds: ['Wight'], attacks: ['Necrotic Bow', 'Necrotic Bow'] },
+      { kinds: ['Mummy'], attacks: ['Rotting Fist', 'Rotting Fist'] },
     ],
     acts: 'after-you',
     command: 'bonus',

@@ -3,7 +3,9 @@
 // card for each one out (HP bar with − / +, AC, Speed, saves, attacks with their bonus and
 // damage, its other actions with their uses, what it can't be hurt by, how it acts and when it
 // ends), the option it took (Skeletal, Beast of the Sky) and its picks, Command / attack buttons
-// that pay your Bonus Action or one of your attacks on the turn, the features' tricks (no
+// that pay your Bonus Action or one of your attacks on the turn, a Multiattack button per routine,
+// "Used this turn" on a spirit the spell lets affect a creature once a turn, Reassert control on
+// Create Undead's creatures, the features' tricks (no
 // Concentration, Illusion, splitting), Dismiss, Slain and Revive, and the look (name, image or
 // animal). Below, the companions the hero's features make and the summoning spells it knows,
 // each with the option the next one takes. Hidden when the hero has none of either.
@@ -24,6 +26,9 @@ const {
   cast,
   setNext,
   attack,
+  multiattack,
+  reassertWith,
+  reassert,
   act,
   hp,
   slay,
@@ -100,6 +105,9 @@ const castOption = (key: string, slug: string) => {
         />
         <div class="comp__who">
           <strong>{{ v.summon.name }}<span v-if="v.down" class="comp__state"> · down</span></strong>
+          <span v-if="v.oncePerTurn && v.usedThisTurn" class="badge badge--outline"
+            >Used this turn</span
+          >
           <small class="muted">
             {{ v.line
             }}<template v-if="v.summon.level"> · {{ levelName(v.summon.level) }}</template>
@@ -244,6 +252,19 @@ const castOption = (key: string, slug: string) => {
           </div>
         </li>
       </ul>
+      <div v-if="canEdit && v.multiattacks.length && v.command !== 'none'" class="comp__btns">
+        <button
+          v-for="r in v.multiattacks"
+          :key="r.label"
+          type="button"
+          class="btn btn--sm btn--wrap"
+          :disabled="!!why(v)"
+          :title="why(v) || undefined"
+          @click="multiattack(v, r.keys)"
+        >
+          {{ why(v) || `Multiattack: ${r.label}` }}
+        </button>
+      </div>
       <p v-if="typed.prompt(`summon:${v.summon.id}`)" class="small">
         {{ typed.prompt(`summon:${v.summon.id}`) }}
       </p>
@@ -310,6 +331,20 @@ const castOption = (key: string, slug: string) => {
           @click="trick(v, 'split')"
         >
           Split in two
+        </button>
+        <button
+          v-if="v.def.id === 'create-undead'"
+          type="button"
+          class="btn btn--ghost btn--sm"
+          :disabled="!reassertWith(v)"
+          :title="
+            reassertWith(v)
+              ? `Casts Create Undead with a level ${reassertWith(v)} slot: they obey you for another 24 hours`
+              : 'No spell slot left that controls them'
+          "
+          @click="reassert(v)"
+        >
+          Reassert control
         </button>
         <button v-if="v.down && v.revive" type="button" class="btn btn--sm" @click="revive(v)">
           Revive

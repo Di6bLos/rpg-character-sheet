@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A 5e hero's companions and summons in the battle board's hero column (Nimble's HeroSummons'
 // twin, useDnd5eSummons): one row each with its HP (− / +), AC, its first attack as a Command
-// (or attack) button and one of your attacks when it can take one, Revive for a downed
+// (or attack) button, its first Multiattack routine, and one of your attacks when it can take one, Revive for a downed
 // companion, and Slain / Dismiss. The full stat card is the sheet's Companions panel. Results
 // also go to party chat. On touch the buttons are 44px targets.
 import type { Dnd5eSheet } from '~/types/sheets'
@@ -9,9 +9,10 @@ import type { Dnd5eSummonView } from '~/utils/dnd5eSummons'
 
 const { draft } = useSheet<Dnd5eSheet>()
 const chat = useBoardChat()
-const { canEdit, views, why, attack, hp, slay, dismiss, revive, resultFor } = useDnd5eSummons({
-  onResult: (line) => void chat.send(`${draft.value.name} · ${line}`, 'party', 'action'),
-})
+const { canEdit, views, why, attack, multiattack, hp, slay, dismiss, revive, resultFor } =
+  useDnd5eSummons({
+    onResult: (line) => void chat.send(`${draft.value.name} · ${line}`, 'party', 'action'),
+  })
 const { touch } = useBoardLayout()
 
 const first = (v: Dnd5eSummonView) => v.attacks[0]
@@ -68,6 +69,16 @@ const COMMAND_COST: Record<Dnd5eSummonView['command'], string> = {
             @click="attack(v, first(v)!.key)"
           >
             {{ why(v) || `${first(v)!.name}${COMMAND_COST[v.command]}` }}
+          </button>
+          <button
+            v-if="v.multiattacks[0] && v.command !== 'none' && !v.down"
+            type="button"
+            class="btn btn--sm btn--wrap"
+            :disabled="!canEdit || !!why(v)"
+            :title="why(v) || `Multiattack: ${v.multiattacks[0].label}`"
+            @click="multiattack(v, v.multiattacks[0].keys)"
+          >
+            {{ why(v) || `Multiattack${COMMAND_COST[v.command]}` }}
           </button>
           <button
             v-if="first(v) && !v.down && v.attackSwap && first(v)!.bonus !== null"
