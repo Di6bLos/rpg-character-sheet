@@ -1443,7 +1443,7 @@ export function costWhy(s: Dnd5eSheet, cost: Dnd5eCost): string {
   if (!s.inEncounter) return ''
   const t = s.turn ?? newTurn()
   if (cost === 'reaction') return t.reaction ? '' : 'Reaction used'
-  if (cost === 'time') return 'Not in combat: it takes longer than a turn'
+  if (cost === 'time') return 'Takes longer than a turn'
   if (!t.active) return NOT_YOUR_TURN
   if (cost === 'bonus') return t.bonus ? '' : 'Bonus Action used'
   if (cost === 'object') return t.object || t.actions > 0 ? '' : 'Nothing left to do it with'
@@ -1597,11 +1597,16 @@ export function onInitiative(s: Dnd5eSheet, level: number): string[] {
   return out
 }
 
-/** End turn: what ends at the end of your turn ends; the next round starts the next turn. */
+/**
+ * End turn: what ends at the end of your turn ends, and actions gained for this turn only
+ * (Action Surge) go; the next round starts the next turn.
+ */
 export function endTurn(s: Dnd5eSheet): string {
   const t = (s.turn ??= newTurn())
   t.active = false
   t.attacks = 0
+  t.actionsMax = Math.min(t.actionsMax, turnActions(s))
+  t.actions = Math.min(t.actions, t.actionsMax)
   if (s.inEncounter) s.turnDone = true
   const ended = [...endConditions(s, 'turnEnd'), ...endEffects(s, 'turnEnd')]
   return `Turn over.${ended.length ? ` ${ended.join(', ')} ended.` : ''}`
