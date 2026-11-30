@@ -493,3 +493,22 @@ describe('play choices', () => {
     expect(defensesNow(m, 17).resist).toContain('Thunder')
   })
 })
+
+describe('multiclass companions', () => {
+  it('counts the Artificer’s own level, not the hero’s', () => {
+    const s = hero('artificer', 'battle-smith', 3)
+    s.classes = [
+      {
+        slug: 'artificer',
+        name: 'Artificer',
+        level: 3,
+        hitDie: 8,
+        subclassSlug: 'battle-smith',
+        subclass: 'Battle Smith',
+      },
+      { slug: 'fighter', name: 'Fighter', level: 4, hitDie: 10 },
+    ]
+    summonFromFeature(s, 7, summonDef('steel-defender')!)
+    expect(s.summons![0]!.hpMax).toBe(5 + 5 * 3)
+  })
+})

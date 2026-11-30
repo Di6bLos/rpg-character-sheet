@@ -56,9 +56,9 @@ const CLASS_ABILITY: Record<string, Dnd5eAbility> = {
   bard: 'CHA',
 }
 
-/** Levels in one class: the hero's class list, else the sheet's level (one class). */
+/** Levels in one class (the engine's `classLevel`): a multiclass hero's, else the sheet's. */
 export function classLevelOf(s: Dnd5eSheet, level: number, cls: string): number {
-  return s.classes?.find((c) => c.slug === cls)?.level ?? level
+  return dnd5eHero(s, level).classLevel(cls)
 }
 
 interface Ctx {
@@ -412,7 +412,13 @@ function attackHow(a: Dnd5eSummonAttack): string {
   return `${label}, ${[reach, a.kind === 'melee' ? '' : range].filter(Boolean).join(' or ')}`
 }
 
-function attackType(a: Dnd5eSummonAttack, kind: Dnd5eSummonKind | undefined): string {
+function attackType(
+  a: Dnd5eSummonAttack,
+  kind: Dnd5eSummonKind | undefined,
+  m?: Pick<Dnd5eSummon, 'picks'>,
+): string {
+  const picked = m?.picks?.damage?.[0]
+  if (picked && a.type.includes(picked)) return picked
   return a.type === 'kind' ? (kind?.damageType ?? 'Force') : a.type
 }
 
@@ -468,7 +474,7 @@ export function summonView(s: Dnd5eSheet, level: number, m: Dnd5eSummon): Dnd5eS
   const attackViews = attacks.map((a, i): Dnd5eSummonAttackView => {
     const dice = attackDice(a, c, u)
     const flat = amount(a.plus, c)
-    const type = attackType(a, kind)
+    const type = attackType(a, kind, m)
     const adds = [
       ...(a.extra ? [`${a.extra.dice} ${a.extra.type}`] : []),
       ...u.damage.map((d) => `${d.dice ?? d.flat} ${d.type ?? type}`.trim()),
@@ -885,7 +891,7 @@ export function summonAttack(
   const c = contextFor(s, level, v.def, m.level)
   const dice = attackDice(a.attack, c, u)
   const flat = amount(a.attack.plus, c)
-  const type = attackType(a.attack, v.kind)
+  const type = attackType(a.attack, v.kind, m)
   const head = `${m.name}: ${a.name}${o.swap ? ' (one of your attacks)' : ''}`
   if (a.bonus === null) {
     const r = rollAmount(dice, false, o.rng)

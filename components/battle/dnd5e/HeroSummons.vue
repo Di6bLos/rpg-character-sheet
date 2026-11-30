@@ -54,7 +54,7 @@ const first = (v: Dnd5eSummonView) => v.attacks[0]
         </div>
         <div class="sum__btns">
           <button
-            v-if="first(v) && v.command !== 'none'"
+            v-if="first(v) && v.command !== 'none' && !v.down"
             type="button"
             class="btn btn--sm btn--wrap"
             :disabled="!canEdit || !!why(v)"
@@ -64,7 +64,7 @@ const first = (v: Dnd5eSummonView) => v.attacks[0]
             {{ why(v) || `${first(v)!.name}${v.command === 'bonus' ? ' · Bonus Action' : ''}` }}
           </button>
           <button
-            v-if="first(v) && v.attackSwap && first(v)!.bonus !== null"
+            v-if="first(v) && !v.down && v.attackSwap && first(v)!.bonus !== null"
             type="button"
             class="btn btn--ghost btn--sm btn--wrap"
             :disabled="!canEdit || !!why(v, true)"
