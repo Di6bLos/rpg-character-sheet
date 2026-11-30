@@ -11,6 +11,7 @@
         },
         "Dread Allegiance": {
           "summary": "Pick one of the Dead Three for a damage Resistance and a cantrip (INT): Bane, Psychic and Minor Illusion; Bhaal, Poison and Blade Ward; Myrkul, Necrotic and Chill Touch. You can switch after a Long Rest.",
+          "choices": [{ "kind": "option", "count": 1, "label": "Dread Allegiance" }],
           "options": [
             {
               "name": "Bane",

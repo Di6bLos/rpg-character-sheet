@@ -6,7 +6,8 @@
 // holds (typed weapons, feature text) and sets its own skill proficiencies. Every theme styles
 // it through the shared variables, as the Nimble and PF2e sheets. The GM's HP and condition
 // changes from the battle board go through the 5e engine. Without spells, Skills and Inventory
-// swap columns so the two stay even on a wide screen (the phone order is the same).
+// swap columns so the two stay even on a wide screen (the phone order is the same). Companions
+// & summons sit under Vitals, Choices in play under Actions.
 import type { Dnd5eAbility, Dnd5eSheet } from '~/types/sheets'
 import { abilityMod, sign } from '~/utils/dice'
 import { DND5E_ABILITY_NAME } from '~/utils/dnd5eBuild'
@@ -124,6 +125,7 @@ const hasSpells = computed(() => !!sheet.value.castingStats || !!sheet.value.spe
   <div class="play">
     <div class="play__col">
       <Dnd5eSheetVitals style="order: 1" />
+      <Dnd5eSheetCompanions style="order: 7" />
       <Dnd5eSheetSpells v-if="hasSpells" style="order: 8" />
       <Dnd5eSheetInventory v-if="hasSpells" style="order: 12" />
       <Dnd5eSheetSkills v-if="!hasSpells" style="order: 11" />
@@ -134,6 +136,7 @@ const hasSpells = computed(() => !!sheet.value.castingStats || !!sheet.value.spe
       <Dnd5eSheetReactions :style="{ order: turnActive ? 4 : 3 }" />
       <Dnd5eSheetResources style="order: 5" />
       <Dnd5eSheetActions style="order: 6" />
+      <Dnd5eSheetChoices style="order: 7" />
       <Dnd5eSheetSkills v-if="hasSpells" style="order: 11" />
       <Dnd5eSheetInventory v-if="!hasSpells" style="order: 12" />
     </div>

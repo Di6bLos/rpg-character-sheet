@@ -153,7 +153,8 @@ export interface RosterEntry {
     persistent?: Pf2eSheet['persistent']
     /** PF2e AC now, worked out on load from the fields above (`acFromParts`). */
     acNow?: number
-    summons?: NimbleSummon[]
+    /** Nimble's summons, or a 5e hero's (which carry their own `combatant` and `ac`). */
+    summons?: (NimbleSummon & { combatant?: boolean; ac?: number })[]
     abilityNames?: string[]
     portraitOverride?: string
     backstory?: string

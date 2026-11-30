@@ -12,7 +12,7 @@ export interface BattleFeatures {
   nimbleHero: boolean
   /** Action pips on cards. */
   pips: boolean
-  /** Sync summons and summon tokens. */
+  /** Sync summons and summon tokens: Nimble and 5e. */
   summons: boolean
   /** The GM's Nimble / classic initiative switch. */
   initiativeModes: boolean
@@ -21,7 +21,7 @@ export interface BattleFeatures {
 }
 
 /**
- * Nimble's features (pips, summons, initiative modes) and PF2e's points; the hero editor for
+ * Nimble's features (pips, summons, initiative modes; 5e has summons too) and PF2e's points; the hero editor for
  * Nimble and 5e; PF2e otherwise gets the plain board (HeroBasic, TurnBasic). The GM's HP and condition controls on a hero are
  * on for every system (each sheet applies them with its own rules), so they have no flag.
  */
@@ -31,7 +31,7 @@ export function battleFeatures(system: GameSystem): BattleFeatures {
     heroEditor: on || system === 'dnd5e',
     nimbleHero: on,
     pips: on,
-    summons: on,
+    summons: on || system === 'dnd5e',
     initiativeModes: on,
     gmPoints: system === 'pf2e',
   }

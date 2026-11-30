@@ -273,6 +273,17 @@ describe('the turn', () => {
     expect(s.inEncounter).toBe(false)
   })
 
+  it('drops the actions gained for one turn when it ends', () => {
+    const s = hand()
+    beginEncounter(s)
+    setInitiative(s, 14)
+    startTurn(s)
+    s.turn!.actions += 1
+    s.turn!.actionsMax += 1
+    endTurn(s)
+    expect(s.turn).toMatchObject({ actions: 1, actionsMax: 1 })
+  })
+
   it('makes the Extra Attack inside one Attack action', () => {
     const { sheet } = build('fighter')
     levelTo(sheet, 1, 5)

@@ -15,6 +15,7 @@ import type { Dnd5eActivation, Dnd5eFeature, Dnd5eMechanics, Dnd5eSave } from '~
 import type { Dnd5eAbility, Dnd5eFeatureEntry, Dnd5eSheet } from '~/types/sheets'
 import { type Dnd5eColumns, type Dnd5eTarget, adjustAttackTest } from '~/utils/dnd5eAttacks'
 import { addEffect, DND5E_EFFECTS } from '~/utils/dnd5eEffects'
+import { SUMMON_FEATURE_RULES } from '~/utils/dnd5eSummonRules'
 import {
   type Dnd5eCost,
   costWhy,
@@ -99,6 +100,7 @@ export interface Dnd5eFeatureRule {
 }
 
 export const DND5E_FEATURE_RULES: Record<string, Dnd5eFeatureRule> = {
+  ...SUMMON_FEATURE_RULES,
   Rage: { effect: 'rage' },
   'Reckless Attack': { effect: 'reckless', cost: 'free' },
   'Second Wind': { heal: { plus: ['level'] } },
@@ -573,6 +575,7 @@ function makeEntry(
     ...(save ? { save } : {}),
     ...(rule ? { rule } : {}),
     attack:
+      !rule?.skip &&
       !!cost &&
       !rule?.toAlly &&
       (!!rule?.spellAttack || (!!dice && !heals && !rule?.give && (!!save || !!mech.damageType))),
@@ -611,8 +614,8 @@ export function heroEntries(
     const mech: Mech = found?.mech ?? {}
     const kind = found?.kind ?? 'other'
     const from = f.from ?? ''
-    const subs = usableOptions(mech)
     const main = makeEntry(s, level, { key, name: f.name, from, kind, text: f.desc, mech, cols })
+    const subs = main.rule?.skip ? [] : usableOptions(mech)
     if (subs.length && !main.resource) main.cost = null
     if (subs.length && !main.resource) main.passive = true
     if (subs.length && main.resource && !mech.activation) main.cost = null

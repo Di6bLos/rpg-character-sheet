@@ -4,7 +4,8 @@
 // Perception / Proficiency, the turn's economy on the phone (its one-row turn bar has no room),
 // Concentration with End, spell slots and the limited uses with −/+, conditions with
 // Exhaustion's level and the effects on the hero (Edit opens the sheet's own Conditions
-// panel), the six abilities with their saves, and Short / Long Rest. Runs inside HeroScope's
+// panel), its companions and summons (HeroSummons), the six abilities with their saves, and
+// Short / Long Rest. Runs inside HeroScope's
 // sheet editor with the 5e sheet's own rules (useDnd5eVitals, utils/dnd5ePlay.ts); read-only
 // when the player can't edit. On touch every one-tap control is a 44px target.
 import type { Dnd5eAbility, Dnd5eSheet } from '~/types/sheets'
@@ -282,6 +283,8 @@ const abilities = computed(() =>
         <Dnd5eSheetConditions />
       </UiDialog>
     </div>
+
+    <BattleDnd5eHeroSummons class="hero__block" />
 
     <div class="hero__block">
       <span class="sect">Abilities &amp; saves</span>

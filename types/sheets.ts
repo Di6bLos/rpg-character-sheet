@@ -411,6 +411,57 @@ export interface Dnd5eSheet extends SheetCommon {
   beastForm?: string
   /** The Artificer's Spell-Storing Item: the spell in it and its uses left. */
   storedSpell?: { slug: string; name: string; level: number; uses: number }
+  /** Companions and summons out now (utils/dnd5eSummons.ts), in the order they came. */
+  summons?: Dnd5eSummon[]
+  /** A name and image per summon kind (`Dnd5eSummon.def`), copied onto each one. */
+  summonLooks?: Record<string, Dnd5eSummonLook>
+  /** The last stat block option picked per summon kind (Land, Skeletal…), used on the next cast. */
+  summonPicks?: Record<string, string>
+  /**
+   * Choices the hero makes again in play (utils/dnd5eChoices.ts), by feature name: Fiendish
+   * Resilience's damage type, Dread Allegiance's god, Transmuter's Stone's benefit…
+   */
+  picksNow?: Record<string, string[]>
+}
+
+/**
+ * A companion or summon out now (data/dnd5e/summons.ts has its stat block). Its numbers are
+ * worked out from the hero when it arrives and kept here, so the GM's tracker (Sync summons)
+ * and the hero card read them without the data.
+ */
+export interface Dnd5eSummon {
+  id: string
+  /** The stat block's id (`steel-defender`, `summon-undead`). */
+  def: string
+  name: string
+  /** The stat block option (Skeletal, Beast of the Sky, Fiend), when it has some. */
+  kind?: string
+  hp: number
+  hpMax: number
+  tempHp?: number
+  ac: number
+  /** The spell's level it was cast at (summon spells). */
+  level?: number
+  /** The spell whose Concentration holds it; it vanishes when that ends. */
+  concentration?: string
+  /** Seated in the GM's initiative by Sync summons. */
+  combatant: boolean
+  /** The round it last acted in on its own (a spirit takes one turn a round). */
+  acted?: number
+  /** Uses spent of its own limited actions (Repair, Healing Touch), by action name. */
+  used?: Record<string, number>
+  /** Picks made when it arrived: modifications, a shared Resistance. */
+  picks?: Record<string, string[]>
+  /** Cast without Concentration (Fey Reinforcements, Create Thrall): it lasts 1 minute. */
+  noConcentration?: boolean
+  portrait?: string
+  beast?: string
+}
+
+export interface Dnd5eSummonLook {
+  name?: string
+  portrait?: string
+  beast?: string
 }
 
 /** A Beast form for Wild Shape (SRD 5.2.1 p. 44), its stat block's numbers as typed. */

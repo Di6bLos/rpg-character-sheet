@@ -7,6 +7,7 @@
 // ones that apply. Features are read by their sheet name through `has`; tests/dnd5eRules.test.ts
 // checks each is in the data. Pure, no imports from the engine (it imports this).
 import type { Dnd5eAbility, Dnd5eSheet } from '~/types/sheets'
+import { playModifiers } from '~/utils/dnd5eChoices'
 import { hasEffect } from '~/utils/dnd5eEffects'
 
 const ALL: Dnd5eAbility[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']
@@ -196,15 +197,21 @@ function holds(s: Dnd5eSheet, w: Dnd5eModifierWhile, heavy: boolean): boolean {
   return w.split('|').some((k) => hasEffect(s, k))
 }
 
-/** The modifiers that apply to the hero now. `heavy`: it wears Heavy armor. */
+/**
+ * The modifiers that apply to the hero now. `heavy`: it wears Heavy armor. Choices made in play
+ * and summons' shared Resistances come with them (utils/dnd5eChoices.ts).
+ */
 export function activeModifiers(
   s: Dnd5eSheet,
   hero: Dnd5eModifierHero,
   heavy = false,
 ): Dnd5eModifier[] {
-  return DND5E_MODIFIERS.filter(
-    (m) => hero.has(m.feature) && (m.while ?? []).every((w) => holds(s, w, heavy)),
-  )
+  return [
+    ...DND5E_MODIFIERS.filter(
+      (m) => hero.has(m.feature) && (m.while ?? []).every((w) => holds(s, w, heavy)),
+    ),
+    ...playModifiers(s, hero),
+  ]
 }
 
 /** An amount's value for the hero: an ability modifier counts at least +1. */
