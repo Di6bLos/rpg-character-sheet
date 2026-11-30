@@ -24,6 +24,7 @@ import {
 import {
   animateDeadCount,
   changeSummonHp,
+  createUndeadCount,
   dropConcentration,
   featureSummons,
   makeSummon,
@@ -379,6 +380,75 @@ describe('summoning spells', () => {
     summonFromSpell(s, 5, spell('summon-undead'), 3)
     expect(shortRest(s, 5)).toMatch(/Undead Spirit \(Ghostly\) gone/)
     expect(s.summons!.map((m) => m.def)).toEqual(['find-familiar'])
+  })
+})
+
+describe('spirit effects and Create Undead', () => {
+  const mod = (s: Dnd5eSheet) => Math.floor((s.abilities.WIS - 10) / 2)
+
+  it('scales a Conjure spell by the slot, rolls it free on every trigger, and ends it', () => {
+    const s = hero('druid', undefined, 9)
+    summonFromSpell(s, 9, spell('conjure-animals'), 5, { slot: true })
+    const m = s.summons![0]!
+    expect(m).toMatchObject({ hpMax: 0, ac: 0, combatant: false, concentration: 'conjure-animals' })
+    const v = summonView(s, 9, m)!
+    expect(v.attacks[0]).toMatchObject({ bonus: null, save: 'DEX', damage: '5d10 Slashing' })
+    expect(v.line).toMatch(/pack/)
+    beginEncounter(s)
+    startTurn(s, 9)
+    const key = v.attacks[0]!.key
+    expect(summonAttack(s, 9, m.id, key, { rng: rolls(10) }).line).toMatch(/DEX save, \d+ Slashing/)
+    expect(summonAttack(s, 9, m.id, key, { rng: rolls(10) }).damage).not.toBeNull()
+    expect(s.turn!.bonus).toBe(true)
+    s.concentration = { slug: 'conjure-animals', name: 'Conjure Animals', level: 5 }
+    endConcentration(s)
+    expect(s.summons).toHaveLength(0)
+    summonFromSpell(s, 9, spell('conjure-woodland-beings'), 4)
+    expect(endEncounter(s)).toMatch(/Woodland Spirits/)
+    expect(s.summons).toHaveLength(0)
+  })
+
+  it('upcasts the healing, temporary HP and extra damage the spirits give', () => {
+    const s = hero('druid', undefined, 17)
+    summonFromSpell(s, 17, spell('conjure-minor-elementals'), 6)
+    expect(summonView(s, 17, s.summons![0]!)!.actions[0]!.roll).toMatch(/^4d8 /)
+    const c = hero('cleric', undefined, 17)
+    summonFromSpell(c, 17, spell('conjure-celestial'), 8)
+    const heal = summonView(c, 17, c.summons![0]!)!.actions[0]!
+    expect(heal.roll).toBe(`5d12 ${mod(c) >= 0 ? '+' : '-'} ${Math.abs(mod(c))}`)
+  })
+
+  it('swings Spiritual Weapon upcast as a Bonus Action', () => {
+    const s = hero('cleric', undefined, 7)
+    summonFromSpell(s, 7, spell('spiritual-weapon'), 4)
+    const m = s.summons![0]!
+    const v = summonView(s, 7, m)!
+    expect(v.command).toBe('bonus')
+    expect(v.attacks[0]!.damage).toBe(`3d8 + ${mod(s)} Force`)
+    beginEncounter(s)
+    startTurn(s, 7)
+    summonAttack(s, 7, m.id, v.attacks[0]!.key, { rng: rolls(15) })
+    expect(s.turn!.bonus).toBe(false)
+    expect(summonAttack(s, 7, m.id, v.attacks[0]!.key).line).toMatch(/Acted this turn/)
+    expect(endEncounter(s)).toMatch(/Spiritual Weapon/)
+  })
+
+  it('raises Create Undead by the slot, falling back to Ghouls when the slot is too low', () => {
+    expect([6, 7, 8, 9].map((n) => createUndeadCount('Ghoul', n))).toEqual([3, 4, 5, 6])
+    expect(createUndeadCount('Mummy', 8)).toBe(0)
+    const s = hero('wizard', undefined, 17)
+    s.summonPicks = { 'create-undead': 'Wight' }
+    expect(summonFromSpell(s, 17, spell('create-undead'), 6)).toMatch(/^Wights need a higher slot/)
+    expect(s.summons!.map((m) => m.name)).toEqual(['Ghoul', 'Ghoul 2', 'Ghoul 3'])
+    summonFromSpell(s, 17, spell('create-undead'), 8)
+    const w = s.summons!.filter((m) => m.kind === 'Wight')
+    expect(w).toHaveLength(2)
+    expect(w[0]).toMatchObject({ ac: 14, hpMax: 82, combatant: true })
+    const v = summonView(s, 17, w[0]!)!
+    expect(v.command).toBe('bonus')
+    expect(v.attacks.find((a) => a.name === 'Life Drain')).toMatchObject({ dc: 13 })
+    expect(endEncounter(s)).not.toMatch(/Ghoul|Wight/)
+    expect(s.summons).toHaveLength(5)
   })
 })
 

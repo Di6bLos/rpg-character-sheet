@@ -4,6 +4,8 @@
 // Explosive Cannon, Undead Thralls, Investment of the Chain Master…), making them (casting the
 // spell, or the feature's action with its use or a spell slot), their attacks and actions with
 // what commanding them costs on the turn, their HP, and changing their option (Land, Skeletal).
+// Spirit effects (the Conjure spells, Spiritual Weapon) scale their dice by the slot and roll
+// free when they trigger; Create Undead raises its Ghouls, Ghasts, Wights or Mummies by the slot.
 // When they go is utils/dnd5eSummonRules.ts, which the play engine calls. Pure; covered by
 // tests/dnd5eSummons.test.ts.
 import {
@@ -389,7 +391,7 @@ export interface Dnd5eSummonView {
   acts: string
   ends: string
   revive?: string
-  command: 'bonus' | 'free' | 'none'
+  command: Dnd5eSummonDef['command']
   attackSwap: boolean
   down: boolean
 }
@@ -400,6 +402,13 @@ const ACTS: Record<Dnd5eSummonDef['acts'], string> = {
   'own-turn': 'Rolls its own Initiative and acts on its own turn.',
   object: 'Acts only when you activate it.',
   mount: 'Shares your Initiative; ridden, it moves as your controlled mount.',
+}
+
+const SPIRIT_COMMAND: Record<Dnd5eSummonDef['command'], string> = {
+  bonus: 'Its attack on your later turns takes your Bonus Action.',
+  action: 'On your later turns it acts when you take the Magic action.',
+  free: 'Roll it whenever it triggers; it costs you nothing.',
+  none: '',
 }
 
 function attackHow(a: Dnd5eSummonAttack): string {
@@ -422,14 +431,18 @@ function attackType(
   return a.type === 'kind' ? (kind?.damageType ?? 'Force') : a.type
 }
 
-/** The attack's dice at this cast: its die (or a modification's), plus upcast dice. */
-function attackDice(a: Dnd5eSummonAttack, c: Ctx, u: Upgrades): string {
-  const base = u.die && a.name === 'Dreadful Swipe' ? u.die : a.dice
+/** Dice with `upcastDice` added for each spell level above the spell's own. */
+function scaled(base: string, upcastDice: string | undefined, c: Ctx): string {
   const d = parseDice(base)
-  const up = a.upcastDice ? parseDice(a.upcastDice) : null
+  const up = upcastDice ? parseDice(upcastDice) : null
   const extra = up ? up.count * Math.max(0, c.spellLevel - c.baseLevel) : 0
   if (!d) return base
   return `${d.count + (up && up.sides === d.sides ? extra : 0)}d${d.sides}${up && up.sides !== d.sides && extra ? ` + ${extra}d${up.sides}` : ''}`
+}
+
+/** The attack's dice at this cast: its die (or a modification's), plus upcast dice. */
+function attackDice(a: Dnd5eSummonAttack, c: Ctx, u: Upgrades): string {
+  return scaled(u.die && a.name === 'Dreadful Swipe' ? u.die : a.dice, a.upcastDice, c)
 }
 
 /** The stat card for a summon out now. */
@@ -484,7 +497,7 @@ export function summonView(s: Dnd5eSheet, level: number, m: Dnd5eSummon): Dnd5eS
       name: a.name,
       how: attackHow(a),
       bonus: a.kind === 'save' ? null : a.bonus === 'spell' ? nums.attack : (a.bonus ?? 0),
-      ...(a.kind === 'save' ? { dc: nums.dc } : {}),
+      ...(a.kind === 'save' ? { dc: a.dc ?? nums.dc } : {}),
       ...(a.save ? { save: a.save } : {}),
       damage: `${dice}${flat ? ` ${sign(flat).replace(/^([+-])/, '$1 ')}` : ''} ${type}${adds.length ? ` + ${adds.join(' + ')}` : ''}`,
       times: a.kind === 'save' ? 1 : times(a),
@@ -504,9 +517,9 @@ export function summonView(s: Dnd5eSheet, level: number, m: Dnd5eSummon): Dnd5eS
           : undefined
       const amt = a.heal ?? a.temp
       const roll = amt
-        ? `${amt.dice}${amountText(amt.plus, c) ? ` ${amountText(amt.plus, c).replace(/^([+-])/, '$1 ')}` : ''}`
+        ? `${scaled(amt.dice, a.upcastDice, c)}${amountText(amt.plus, c) ? ` ${amountText(amt.plus, c).replace(/^([+-])/, '$1 ')}` : ''}`
         : a.dice
-          ? `${a.dice}${a.type ? ` ${a.type}` : ''}`
+          ? `${scaled(a.dice, a.upcastDice, c)}${a.type ? ` ${a.type}` : ''}`
           : undefined
       return {
         key: `${i}:${a.name}`,
@@ -534,7 +547,7 @@ export function summonView(s: Dnd5eSheet, level: number, m: Dnd5eSummon): Dnd5eS
     summon: m,
     def,
     ...(kind ? { kind } : {}),
-    line: `${size} ${type}`,
+    line: def.area ?? `${size} ${type}`,
     speed:
       def.id === 'reanimated-companion' && u.speed
         ? u.speed
@@ -547,8 +560,9 @@ export function summonView(s: Dnd5eSheet, level: number, m: Dnd5eSummon): Dnd5eS
     attacks: attackViews,
     actions,
     notes: u.notes,
-    acts:
-      command === 'bonus' && def.acts !== 'your-turn'
+    acts: def.spirit
+      ? `A spell effect, not a creature: no HP or AC, and it takes no turns. ${SPIRIT_COMMAND[command]}`
+      : command === 'bonus' && def.acts !== 'your-turn'
         ? `${ACTS[def.acts]} Commanding it takes your Bonus Action.`
         : ACTS[def.acts],
     ends: m.noConcentration
@@ -589,7 +603,7 @@ export function summonBaseName(s: Dnd5eSheet, def: Dnd5eSummonDef, kind?: string
   if (look.name) return look.name
   if (def.id === 'primal-companion' && kind) return kind
   if (def.id === 'find-familiar' && kind) return `${kind} familiar`
-  if (def.id === 'animate-dead' && kind) return kind
+  if ((def.id === 'animate-dead' || def.id === 'create-undead') && kind) return kind
   return kind && def.kinds && def.id !== 'eldritch-cannon' ? `${def.name} (${kind})` : def.name
 }
 
@@ -657,6 +671,7 @@ function addAll(s: Dnd5eSheet, level: number, def: Dnd5eSummonDef, list: Dnd5eSu
   s.summons = next
   const what =
     list.length > 1 ? `${list.length} × ${list[0]!.name.replace(/ \d+$/, '')}` : list[0]!.name
+  if (def.spirit) return `${what} appears.`
   const temp = list[0]?.tempHp ? ` with ${list[0].tempHp} temporary HP` : ''
   return `${what} ${list.length > 1 ? 'arrive' : 'arrives'} (AC ${list[0]!.ac}${list[0]!.hpMax ? `, ${list[0]!.hpMax} HP` : ''})${temp}${dropped.length ? `; ${dropped.map((d) => d.name).join(', ')} gone` : ''}.`
 }
@@ -665,6 +680,18 @@ function addAll(s: Dnd5eSheet, level: number, def: Dnd5eSummonDef, list: Dnd5eSu
 export function animateDeadCount(s: Dnd5eSheet, level: number, castLevel: number): number {
   const thralls = dnd5eHero(s, level).has('Undead Thralls') ? 1 : 0
   return 1 + 2 * Math.max(0, castLevel + thralls - 3)
+}
+
+const CREATE_UNDEAD: Record<string, Record<number, number>> = {
+  Ghoul: { 6: 3, 7: 4, 8: 5, 9: 6 },
+  Ghast: { 8: 2, 9: 3 },
+  Wight: { 8: 2, 9: 3 },
+  Mummy: { 9: 2 },
+}
+
+/** How many of this undead Create Undead raises (or reasserts) with this slot; 0 when the slot is too low. */
+export function createUndeadCount(kind: string, castLevel: number): number {
+  return CREATE_UNDEAD[kind]?.[Math.min(9, castLevel)] ?? 0
 }
 
 /** Animate Objects: how many of a size the spellcasting modifier allows (Large counts 2, Huge 3). */
@@ -695,7 +722,10 @@ export function summonFromSpell(
   const def = summonForSpell(spell.slug)
   if (!def) return ''
   const hero = dnd5eHero(s, level)
-  const kind = s.summonPicks?.[def.id]
+  const picked = s.summonPicks?.[def.id]
+  const tooLow =
+    def.id === 'create-undead' && picked && !createUndeadCount(picked, castLevel) ? picked : ''
+  const kind = tooLow ? 'Ghoul' : picked
   const temp =
     o.slot && spell.school === 'Conjuration' && hero.has('Durable Summons')
       ? 2 * classLevelOf(s, level, 'wizard')
@@ -716,12 +746,16 @@ export function summonFromSpell(
   const count =
     def.id === 'animate-dead'
       ? animateDeadCount(s, level, castLevel)
-      : def.id === 'animate-objects'
-        ? animatedObjectCount(s, level, kindOf(def, first.kind)?.size)
-        : 1
-  if (def.id !== 'animate-dead') s.summons = (s.summons ?? []).filter((m) => m.def !== def.id)
+      : def.id === 'create-undead'
+        ? createUndeadCount(first.kind ?? 'Ghoul', castLevel)
+        : def.id === 'animate-objects'
+          ? animatedObjectCount(s, level, kindOf(def, first.kind)?.size)
+          : 1
+  if (def.id !== 'animate-dead' && def.id !== 'create-undead')
+    s.summons = (s.summons ?? []).filter((m) => m.def !== def.id)
   const list = [first, ...Array.from({ length: count - 1 }, one)]
-  return addAll(s, level, def, list)
+  const low = tooLow ? `${tooLow}s need a higher slot. ` : ''
+  return low + addAll(s, level, def, list)
 }
 
 /** Why the hero can't make this feature's companion now, or ''. */
@@ -812,6 +846,11 @@ export function attackWhy(s: Dnd5eSheet, level: number, v: Dnd5eSummonView, swap
   if (swap) return v.attackSwap ? costWhy(s, 'attack') : 'Can’t'
   if (v.command === 'none') return v.attackSwap ? 'Use one of your attacks' : 'Can’t attack'
   if (!s.inEncounter) return ''
+  if (v.command === 'free' && v.def.spirit) return ''
+  if (v.command === 'action') {
+    if (usedOnce(s, `summon:${v.summon.id}`)) return 'Acted this turn'
+    return costWhy(s, 'magic')
+  }
   if (v.command === 'free') {
     if (v.summon.acted === (s.turn?.round ?? 0)) return 'Acted this round'
     return ''
@@ -821,10 +860,15 @@ export function attackWhy(s: Dnd5eSheet, level: number, v: Dnd5eSummonView, swap
   return costWhy(s, 'bonus')
 }
 
-/** Pays what this command takes: a Bonus Action (one covers every summon of the kind), one of your attacks, or nothing. */
+/** Pays what this command takes: a Bonus Action (one covers every summon of the kind), your Magic action, one of your attacks, or nothing. */
 function payCommand(s: Dnd5eSheet, level: number, v: Dnd5eSummonView, swap: boolean) {
   if (swap) return void payCost(s, level, 'attack')
   if (!s.inEncounter) return
+  if (v.command === 'free' && v.def.spirit) return
+  if (v.command === 'action') {
+    payCost(s, level, 'magic')
+    return void useOnce(s, `summon:${v.summon.id}`)
+  }
   if (v.command === 'free') {
     v.summon.acted = s.turn?.round ?? 0
     return
@@ -982,7 +1026,7 @@ export function summonAct(
   const u = upgradesFor(s, level, v.def, m)
   const amt = a.action.heal ?? a.action.temp
   if (amt) {
-    const r = rollAmount(amt.dice, false, rng)
+    const r = rollAmount(scaled(amt.dice, a.action.upcastDice, c), false, rng)
     const plus = amount(amt.plus, c)
     const fire = a.action.temp && u.damage.find((d) => d.label === 'Firepower')
     const more = fire ? rollAmount(fire.dice!, false, rng) : null
@@ -996,6 +1040,8 @@ export function summonAct(
       m.hp = Math.min(m.hpMax, m.hp + total)
       return `${m.name}: Repair heals ${m.hp - before} (${text}); ${m.hp}/${m.hpMax} HP.`
     }
+    if (a.action.temp && v.def.spirit)
+      return `${m.name}: ${a.name}: ${total} temporary HP (${text}).`
     if (a.action.temp) {
       m.tempHp = Math.max(m.tempHp ?? 0, total)
       return `${m.name}: ${a.name}: ${total} temporary HP to it and the creatures you choose within 10 ft (${text}).`
@@ -1003,7 +1049,7 @@ export function summonAct(
     return `${m.name}: ${a.name} heals ${total} (${text}).`
   }
   if (a.action.dice) {
-    const r = rollAmount(a.action.dice, false, rng)
+    const r = rollAmount(scaled(a.action.dice, a.action.upcastDice, c), false, rng)
     if (a.name === 'Detonate') s.summons = (s.summons ?? []).filter((x) => x.id !== id)
     return `${m.name}: ${a.name}: ${a.dc ? `DC ${a.dc} ${a.action.save} save, ` : ''}${r.total} ${a.action.type ?? ''} (${r.text}).`.replace(
       / +\(/,

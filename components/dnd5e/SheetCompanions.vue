@@ -51,10 +51,13 @@ const COST: Record<Dnd5eSummonActionView['cost'], string> = {
   bonus: 'Its Bonus Action',
   reaction: 'Its Reaction',
   trait: 'On a hit',
+  effect: 'When it triggers',
 }
 
 function commandLabel(v: Dnd5eSummonView): string {
   if (v.command === 'bonus') return 'Command · Bonus Action'
+  if (v.command === 'action') return 'Command · Magic action'
+  if (v.def.spirit) return 'Roll it'
   if (v.def.acts === 'own-turn') return 'Attack (its turn)'
   return 'Attack'
 }
@@ -116,7 +119,7 @@ const castOption = (key: string, slug: string) => {
 
       <div class="comp__stats">
         <span v-if="v.summon.ac"><b>AC</b> {{ v.summon.ac }}</span>
-        <span><b>Speed</b> {{ v.speed }}</span>
+        <span v-if="v.speed"><b v-if="!v.def.spirit">Speed</b> {{ v.speed }}</span>
         <span v-if="v.saves.length" class="comp__saves">
           <b>Saves</b>
           <span v-for="x in v.saves" :key="x.ability">{{ x.ability }} {{ sign(x.bonus) }}</span>

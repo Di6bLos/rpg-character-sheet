@@ -116,6 +116,23 @@ describe('5e rules names', () => {
     },
   )
 
+  it.each(DND5E_SUMMONS.filter((d) => d.spirit))(
+    'spirit effect “$id” is a Concentration spell with the upcast its card scales by',
+    (d) => {
+      const sp = data.spells.find((x) => 'spell' in d.from && x.slug === d.from.spell)!
+      expect(sp.concentration).toBe(true)
+      for (const a of [...d.attacks, ...(d.actions ?? [])])
+        if (a.upcastDice) expect(sp.scaling?.dice).toBe(a.upcastDice)
+    },
+  )
+
+  it('names the undead Create Undead raises', () => {
+    const text = data.spells.find((x) => x.slug === 'create-undead')!
+    const kinds = DND5E_SUMMONS.find((d) => d.id === 'create-undead')!.kinds!.map((k) => k.name)
+    for (const k of kinds)
+      expect(`${text.text} ${text.higherLevel}`).toContain(`**${k.replace(/y$/, '')}`)
+  })
+
   it('names an effect for every spell effect and rule', () => {
     for (const key of Object.values(SPELL_EFFECTS)) expect(DND5E_EFFECTS[key]).toBeDefined()
     for (const r of Object.values(DND5E_FEATURE_RULES))

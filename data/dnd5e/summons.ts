@@ -3,7 +3,9 @@
 // (Player's Handbook 2024, Forge of the Artificer, Ravenloft, Arcana Unleashed) carry only their
 // numbers and notes in Lantern's words, as `./NOTICE.md` allows. Numbers that grow with the hero
 // or the spell are `Dnd5eSummonAmount`s, worked out by utils/dnd5eSummons.ts; the features that
-// change a stat block later (Exceptional Training, Explosive Cannon…) live there too.
+// change a stat block later (Exceptional Training, Explosive Cannon…) live there too. The 2024
+// Conjure spells and Spiritual Weapon are `spirit` effects: a card with the area, what triggers
+// it and its roll, but no HP, AC or initiative.
 // tests/dnd5eSummons.test.ts checks every feature, spell and option named here is in the data.
 import type { Dnd5eAbility } from './types'
 
@@ -39,6 +41,8 @@ export interface Dnd5eSummonAttack {
   /** Dice of another type on the same hit (Giant Insect's poison). */
   extra?: { dice: string; type: string }
   save?: Dnd5eAbility
+  /** The creature's own save DC, in place of your spell save DC. */
+  dc?: number
   /** Dice added per spell level above the spell's own (Arcane Hand's Clenched Fist). */
   upcastDice?: string
   /** Only these stat block options have it. */
@@ -53,8 +57,8 @@ export interface Dnd5eSummonAttack {
 export interface Dnd5eSummonAction {
   name: string
   text: string
-  /** What doing it takes the creature (the command comes on top). */
-  cost: 'action' | 'bonus' | 'reaction' | 'trait'
+  /** What doing it takes the creature (the command comes on top); `effect`: a spirit's trigger. */
+  cost: 'action' | 'bonus' | 'reaction' | 'trait' | 'effect'
   kinds?: string[]
   /** Limited uses kept on the creature, or a resource of the hero's by name. */
   uses?: { count: number; recharge: 'long' | 'short' | 'dawn'; resource?: string }
@@ -63,6 +67,8 @@ export interface Dnd5eSummonAction {
   save?: Dnd5eAbility
   dice?: string
   type?: string
+  /** Dice added to its roll per spell level above the spell's own. */
+  upcastDice?: string
 }
 
 /** A stat block option chosen when it arrives (Beast of the Sky, Skeletal, Fiend). */
@@ -122,8 +128,8 @@ export interface Dnd5eSummonDef {
   attacks: Dnd5eSummonAttack[]
   actions?: Dnd5eSummonAction[]
   acts: Dnd5eSummonActs
-  /** What commanding it to act costs you: a Bonus Action, nothing, or it can't be told to attack. */
-  command: 'bonus' | 'free' | 'none'
+  /** What commanding it to act costs you: a Bonus Action, your Magic action, nothing, or it can't be told to attack. */
+  command: 'bonus' | 'action' | 'free' | 'none'
   /** You can forgo one attack of your Attack action to have it make this attack. */
   attackSwap?: boolean
   /** When it goes: with Concentration, at a rest, when combat ends; `text` says it all. */
@@ -138,12 +144,23 @@ export interface Dnd5eSummonDef {
   make?: { cost: 'magic' | 'free'; resource?: string; slot?: boolean }
   /** Who it is in a sentence. */
   summary: string
+  /** A spell's spirit effect, not a creature: no HP or AC, never in initiative, its triggers free. */
+  spirit?: boolean
+  /** Where a spirit effect is: its emanation or area. */
+  area?: string
 }
 
 const SPIRIT = (text: string) => ({
   concentration: true,
   rest: 'short' as const,
   text: `${text}, or when your Concentration ends (up to 1 hour).`,
+})
+
+const SPIRIT_EFFECT = (duration: string) => ({
+  concentration: true,
+  encounter: true,
+  rest: 'short' as const,
+  text: `When your Concentration ends (up to ${duration}) or combat ends.`,
 })
 
 /** The SRD's CR 0 Beasts and special forms a familiar can take (SRD 5.2.1 "Monsters"). */
@@ -1899,6 +1916,497 @@ export const DND5E_SUMMONS: Dnd5eSummonDef[] = [
     combatant: false,
     cap: 1,
     summary: 'A horse of shadow you or a creature you choose can ride.',
+  },
+  {
+    id: 'conjure-animals',
+    name: 'Spirit Pack',
+    from: { spell: 'conjure-animals', level: 3 },
+    source: 'SRD 5.2.1',
+    srd: true,
+    page: 117,
+    size: 'Large',
+    type: 'spirit',
+    spirit: true,
+    area: 'A Large pack of spectral animals within 60 ft.',
+    ac: { base: 0 },
+    hp: { base: 0 },
+    speed: 'Moves up to 30 ft. when you move on your turn',
+    traits: [{ name: 'Pack', text: 'You have Advantage on STR saves within 5 ft of the pack.' }],
+    attacks: [
+      {
+        name: 'Rending Spirits',
+        kind: 'save',
+        save: 'DEX',
+        range: 'within 10 ft of the pack',
+        dice: '3d10',
+        upcastDice: '1d10',
+        type: 'Slashing',
+        onHit:
+          'When the pack moves within 10 ft of a creature you can see, or one enters a space within 10 ft of it or ends its turn there. A creature makes this save only once per turn.',
+      },
+    ],
+    acts: 'object',
+    command: 'free',
+    ends: SPIRIT_EFFECT('10 minutes'),
+    combatant: false,
+    summary: 'Nature spirits as a pack of animals that savage the creatures near it.',
+  },
+  {
+    id: 'conjure-woodland-beings',
+    name: 'Woodland Spirits',
+    from: { spell: 'conjure-woodland-beings', level: 4 },
+    source: 'SRD 5.2.1',
+    srd: true,
+    page: 118,
+    size: 'Medium',
+    type: 'spirit',
+    spirit: true,
+    area: 'A 10-ft Emanation around you.',
+    ac: { base: 0 },
+    hp: { base: 0 },
+    speed: 'Moves with you',
+    traits: [{ name: 'Fleet', text: 'You can take the Disengage action as a Bonus Action.' }],
+    attacks: [
+      {
+        name: 'Nature’s Wrath',
+        kind: 'save',
+        save: 'WIS',
+        range: 'in the Emanation',
+        dice: '5d8',
+        upcastDice: '1d8',
+        type: 'Force',
+        onHit:
+          'Half on a success. When the Emanation enters the space of a creature you can see, or one enters it or ends its turn there. A creature makes this save only once per turn.',
+      },
+    ],
+    acts: 'object',
+    command: 'free',
+    ends: SPIRIT_EFFECT('10 minutes'),
+    combatant: false,
+    summary: 'Nature spirits flitting around you that strike creatures in the Emanation.',
+  },
+  {
+    id: 'conjure-minor-elementals',
+    name: 'Minor Elementals',
+    from: { spell: 'conjure-minor-elementals', level: 4 },
+    source: 'SRD 5.2.1',
+    srd: true,
+    page: 118,
+    size: 'Medium',
+    type: 'spirit',
+    spirit: true,
+    area: 'A 15-ft Emanation around you.',
+    ac: { base: 0 },
+    hp: { base: 0 },
+    speed: 'Moves with you',
+    traits: [
+      { name: 'Churned Ground', text: 'The Emanation is Difficult Terrain for your enemies.' },
+    ],
+    attacks: [],
+    actions: [
+      {
+        name: 'Elemental Strike',
+        text: 'Any attack you make deals this extra damage when it hits a creature in the Emanation (Acid, Cold, Fire or Lightning, your choice).',
+        cost: 'trait',
+        dice: '2d8',
+        upcastDice: '1d8',
+        type: 'Acid, Cold, Fire, or Lightning',
+      },
+    ],
+    acts: 'object',
+    command: 'free',
+    ends: SPIRIT_EFFECT('10 minutes'),
+    combatant: false,
+    summary: 'Elemental spirits around you that add to every hit inside the Emanation.',
+  },
+  {
+    id: 'conjure-elemental',
+    name: 'Elemental Spirit',
+    from: { spell: 'conjure-elemental', level: 5 },
+    source: 'SRD 5.2.1',
+    srd: true,
+    page: 118,
+    size: 'Large',
+    type: 'spirit',
+    spirit: true,
+    area: 'A Large, intangible spirit within 60 ft.',
+    kindLabel: 'Element',
+    kinds: [
+      { name: 'Air', damageType: 'Lightning' },
+      { name: 'Earth', damageType: 'Thunder' },
+      { name: 'Fire', damageType: 'Fire' },
+      { name: 'Water', damageType: 'Cold' },
+    ],
+    ac: { base: 0 },
+    hp: { base: 0 },
+    speed: 'Stays where it appeared',
+    attacks: [
+      {
+        name: 'Engulf',
+        kind: 'save',
+        save: 'DEX',
+        range: 'in or within 5 ft of it',
+        dice: '8d8',
+        upcastDice: '1d8',
+        type: 'kind',
+        onHit:
+          'When a creature you can see enters its space or starts its turn within 5 ft of it, if it has no one Restrained. A failed save also Restrains the target until the spell ends.',
+      },
+      {
+        name: 'Held',
+        kind: 'save',
+        save: 'DEX',
+        range: 'the Restrained target',
+        dice: '4d8',
+        upcastDice: '1d8',
+        type: 'kind',
+        onHit:
+          'The Restrained target repeats the save at the start of each of its turns; a success frees it.',
+      },
+    ],
+    acts: 'object',
+    command: 'free',
+    ends: SPIRIT_EFFECT('10 minutes'),
+    combatant: false,
+    summary: 'A spirit of air, earth, fire or water that engulfs and holds a creature.',
+  },
+  {
+    id: 'conjure-fey',
+    name: 'Fey Spirit',
+    from: { spell: 'conjure-fey', level: 6 },
+    source: 'SRD 5.2.1',
+    srd: true,
+    page: 118,
+    size: 'Medium',
+    type: 'spirit',
+    spirit: true,
+    area: 'A Medium spirit within 60 ft.',
+    ac: { base: 0 },
+    hp: { base: 0 },
+    speed: 'Teleports up to 30 ft. with each Bonus Action attack',
+    attacks: [
+      {
+        name: 'Fey Strike',
+        kind: 'melee',
+        bonus: 'spell',
+        reach: 5,
+        dice: '3d12',
+        plus: { base: 0, mod: 'spell' },
+        upcastDice: '1d12',
+        type: 'Psychic',
+        onHit: 'Frightened of you and the spirit until the start of your next turn.',
+      },
+    ],
+    acts: 'your-turn',
+    command: 'bonus',
+    ends: SPIRIT_EFFECT('10 minutes'),
+    combatant: false,
+    summary: 'A Fey spirit that teleports and strikes as a Bonus Action on your later turns.',
+  },
+  {
+    id: 'conjure-celestial',
+    name: 'Celestial Light',
+    from: { spell: 'conjure-celestial', level: 7 },
+    source: 'SRD 5.2.1',
+    srd: true,
+    page: 118,
+    size: 'Large',
+    type: 'spirit',
+    spirit: true,
+    area: 'A 10-ft-radius, 40-ft-high Cylinder of Bright Light within 90 ft.',
+    ac: { base: 0 },
+    hp: { base: 0 },
+    speed: 'Moves up to 30 ft. when you move on your turn',
+    attacks: [
+      {
+        name: 'Searing Light',
+        kind: 'save',
+        save: 'DEX',
+        range: 'in the Cylinder',
+        dice: '6d12',
+        upcastDice: '1d12',
+        type: 'Radiant',
+        onHit:
+          'Half on a success. When the Cylinder moves into a creature’s space, or a creature you can see enters it or ends its turn there. A creature is affected only once per turn.',
+      },
+    ],
+    actions: [
+      {
+        name: 'Healing Light',
+        text: 'Instead of Searing Light, on the same triggers: one creature in the Cylinder regains these HP.',
+        cost: 'effect',
+        heal: { dice: '4d12', plus: { base: 0, mod: 'spell' } },
+        upcastDice: '1d12',
+      },
+    ],
+    acts: 'object',
+    command: 'free',
+    ends: SPIRIT_EFFECT('10 minutes'),
+    combatant: false,
+    summary: 'A pillar of light that heals or sears each creature it touches.',
+  },
+  {
+    id: 'conjure-constructs',
+    name: 'Construct Spirits',
+    from: { spell: 'conjure-constructs', level: 3 },
+    source: 'Forgotten Realms: Heroes of Faerûn',
+    srd: false,
+    size: 'Medium',
+    type: 'spirit',
+    spirit: true,
+    area: 'A Medium mass of spirits within 60 ft.',
+    ac: { base: 0 },
+    hp: { base: 0 },
+    speed: 'Moves up to 30 ft. when you move',
+    attacks: [
+      {
+        name: 'Grinding Gears',
+        kind: 'save',
+        save: 'DEX',
+        range: 'one creature within 5 ft of it',
+        dice: '3d6',
+        upcastDice: '1d6',
+        type: 'Force',
+        onHit: 'Half on a success. On casting, then as your Magic action.',
+      },
+    ],
+    actions: [
+      {
+        name: 'Shielding Gears',
+        text: 'In place of the damage: one creature within 5 ft of the spirits gains these Temporary HP.',
+        cost: 'action',
+        temp: { dice: '1d6', plus: { base: 0, mod: 'spell' } },
+        upcastDice: '1d6',
+      },
+    ],
+    acts: 'your-turn',
+    command: 'action',
+    ends: SPIRIT_EFFECT('10 minutes'),
+    combatant: false,
+    summary: 'Construct spirits that grind a foe or shield an ally as your Magic action.',
+  },
+  {
+    id: 'spiritual-weapon',
+    name: 'Spiritual Weapon',
+    from: { spell: 'spiritual-weapon', level: 2 },
+    source: 'SRD 5.2.1',
+    srd: true,
+    page: 165,
+    size: 'Medium',
+    type: 'spirit',
+    spirit: true,
+    area: 'A floating spectral weapon within 60 ft.',
+    ac: { base: 0 },
+    hp: { base: 0 },
+    speed: 'Moves up to 20 ft. with each Bonus Action attack',
+    attacks: [
+      {
+        name: 'Spectral Strike',
+        kind: 'melee',
+        bonus: 'spell',
+        reach: 5,
+        dice: '1d8',
+        plus: { base: 0, mod: 'spell' },
+        upcastDice: '1d8',
+        type: 'Force',
+      },
+    ],
+    acts: 'your-turn',
+    command: 'bonus',
+    ends: SPIRIT_EFFECT('1 minute'),
+    combatant: false,
+    summary: 'A spectral weapon you move and swing as a Bonus Action on your later turns.',
+  },
+  {
+    id: 'create-undead',
+    name: 'Created Undead',
+    from: { spell: 'create-undead', level: 6 },
+    source: 'SRD 5.2.1',
+    srd: true,
+    page: 121,
+    size: 'Medium',
+    type: 'Undead',
+    kindLabel: 'Undead',
+    kinds: [
+      {
+        name: 'Ghoul',
+        ac: { base: 12 },
+        hp: { base: 22 },
+        speed: '30 ft.',
+        abilities: [13, 15, 10, 7, 10, 6],
+        immune: ['Poison', 'Charmed', 'Exhaustion', 'Poisoned'],
+        page: 288,
+      },
+      {
+        name: 'Ghast',
+        ac: { base: 13 },
+        hp: { base: 36 },
+        speed: '30 ft.',
+        abilities: [16, 17, 10, 11, 10, 8],
+        resist: ['Necrotic'],
+        immune: ['Poison', 'Charmed', 'Exhaustion', 'Poisoned'],
+        page: 287,
+      },
+      {
+        name: 'Wight',
+        ac: { base: 14 },
+        hp: { base: 82 },
+        speed: '30 ft.',
+        abilities: [15, 14, 16, 10, 13, 15],
+        resist: ['Necrotic'],
+        immune: ['Poison', 'Exhaustion', 'Poisoned'],
+        page: 341,
+      },
+      {
+        name: 'Mummy',
+        ac: { base: 11 },
+        hp: { base: 58 },
+        speed: '20 ft.',
+        abilities: [16, 8, 15, 6, 12, 12],
+        vulnerable: ['Fire'],
+        immune: [
+          'Necrotic',
+          'Poison',
+          'Charmed',
+          'Exhaustion',
+          'Frightened',
+          'Paralyzed',
+          'Poisoned',
+        ],
+        page: 309,
+      },
+    ],
+    ac: { base: 12 },
+    hp: { base: 22 },
+    speed: '30 ft.',
+    traits: [
+      { name: 'Multiattack', text: 'Two Bite attacks.', kinds: ['Ghoul'] },
+      { name: 'Multiattack', text: 'Two Bite or Claw attacks.', kinds: ['Ghast'] },
+      {
+        name: 'Stench',
+        text: 'A creature that starts its turn within 5 ft makes a DC 10 CON save or is Poisoned until the start of its next turn (a success: immune for 24 hours).',
+        kinds: ['Ghast'],
+      },
+      {
+        name: 'Multiattack',
+        text: 'Two attacks with Necrotic Sword or Necrotic Bow; one can be Life Drain instead.',
+        kinds: ['Wight'],
+      },
+      {
+        name: 'Sunlight Sensitivity',
+        text: 'Disadvantage on ability checks and attack rolls in sunlight.',
+        kinds: ['Wight'],
+      },
+      {
+        name: 'Multiattack',
+        text: 'Two Rotting Fist attacks and Dreadful Glare: one creature within 60 ft makes a DC 11 WIS save or is Frightened until the end of the mummy’s next turn (a success: immune for 24 hours).',
+        kinds: ['Mummy'],
+      },
+    ],
+    attacks: [
+      {
+        name: 'Bite',
+        kind: 'melee',
+        bonus: 4,
+        reach: 5,
+        dice: '1d6',
+        plus: { base: 2 },
+        type: 'Piercing',
+        extra: { dice: '1d6', type: 'Necrotic' },
+        kinds: ['Ghoul'],
+      },
+      {
+        name: 'Claw',
+        kind: 'melee',
+        bonus: 4,
+        reach: 5,
+        dice: '1d4',
+        plus: { base: 2 },
+        type: 'Slashing',
+        onHit:
+          'A creature that isn’t an Undead or elf makes a DC 10 CON save or is Paralyzed until the end of its next turn.',
+        kinds: ['Ghoul'],
+      },
+      {
+        name: 'Bite',
+        kind: 'melee',
+        bonus: 5,
+        reach: 5,
+        dice: '1d8',
+        plus: { base: 3 },
+        type: 'Piercing',
+        extra: { dice: '2d8', type: 'Necrotic' },
+        kinds: ['Ghast'],
+      },
+      {
+        name: 'Claw',
+        kind: 'melee',
+        bonus: 5,
+        reach: 5,
+        dice: '2d6',
+        plus: { base: 3 },
+        type: 'Slashing',
+        onHit:
+          'A non-Undead creature makes a DC 10 CON save or is Paralyzed until the end of its next turn.',
+        kinds: ['Ghast'],
+      },
+      {
+        name: 'Necrotic Sword',
+        kind: 'melee',
+        bonus: 4,
+        reach: 5,
+        dice: '1d8',
+        plus: { base: 2 },
+        type: 'Slashing',
+        extra: { dice: '1d8', type: 'Necrotic' },
+        kinds: ['Wight'],
+      },
+      {
+        name: 'Necrotic Bow',
+        kind: 'ranged',
+        bonus: 4,
+        range: '150/600 ft.',
+        dice: '1d8',
+        plus: { base: 2 },
+        type: 'Piercing',
+        extra: { dice: '1d8', type: 'Necrotic' },
+        kinds: ['Wight'],
+      },
+      {
+        name: 'Life Drain',
+        kind: 'save',
+        save: 'CON',
+        range: 'one creature within 5 ft',
+        dc: 13,
+        dice: '1d8',
+        plus: { base: 2 },
+        type: 'Necrotic',
+        onHit: 'Its Hit Point maximum drops by the damage taken.',
+        kinds: ['Wight'],
+      },
+      {
+        name: 'Rotting Fist',
+        kind: 'melee',
+        bonus: 5,
+        reach: 5,
+        dice: '1d10',
+        plus: { base: 3 },
+        type: 'Bludgeoning',
+        extra: { dice: '3d6', type: 'Necrotic' },
+        onHit:
+          'The target is cursed: it can’t regain HP, and its HP maximum drops by 3d6 every 24 hours.',
+        kinds: ['Mummy'],
+      },
+    ],
+    acts: 'after-you',
+    command: 'bonus',
+    ends: {
+      text: 'Obeys you for 24 hours, then stops obeying. Casting the spell on them before then reasserts your control over as many as the slot animates for another 24 hours, instead of raising new ones.',
+    },
+    combatant: true,
+    cap: 20,
+    summary:
+      'Ghouls, or Ghasts, Wights and Mummies from higher slots; one Bonus Action commands every one within 120 ft. With no orders they Dodge.',
   },
 ]
 

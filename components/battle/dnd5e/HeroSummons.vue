@@ -15,6 +15,12 @@ const { canEdit, views, why, attack, hp, slay, dismiss, revive, resultFor } = us
 const { touch } = useBoardLayout()
 
 const first = (v: Dnd5eSummonView) => v.attacks[0]
+const COMMAND_COST: Record<Dnd5eSummonView['command'], string> = {
+  bonus: ' · Bonus Action',
+  action: ' · Magic action',
+  free: '',
+  none: '',
+}
 </script>
 
 <template>
@@ -61,7 +67,7 @@ const first = (v: Dnd5eSummonView) => v.attacks[0]
             :title="why(v) || `${first(v)!.name}: ${first(v)!.damage}`"
             @click="attack(v, first(v)!.key)"
           >
-            {{ why(v) || `${first(v)!.name}${v.command === 'bonus' ? ' · Bonus Action' : ''}` }}
+            {{ why(v) || `${first(v)!.name}${COMMAND_COST[v.command]}` }}
           </button>
           <button
             v-if="first(v) && !v.down && v.attackSwap && first(v)!.bonus !== null"
