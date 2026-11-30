@@ -8,11 +8,18 @@ import { acParts } from '~/utils/pf2ePlay'
 import { defaultSheet } from '~/utils/sheetDefaults'
 
 vi.mock('~/stores/character', () => ({ portraitUrl: () => null }))
+vi.mock('~/lib/supabase', () => ({
+  supabaseEnv: () => ({ url: 'http://sb.test', anonKey: 'anon' }),
+}))
 
 const { provideSheetEditor } = await import('~/composables/useSheetEditor')
 
 const store = { save: vi.fn(() => Promise.resolve()) }
-const auth: { profile: { own_dice: boolean } | null } = { profile: null }
+const auth: {
+  profile: { own_dice: boolean } | null
+  session?: { access_token: string }
+} = { profile: null }
+const fetchMock = vi.fn((_url: string, _init: RequestInit) => Promise.resolve(new Response()))
 
 function hero(): Character<AnySheet> {
   return {
@@ -35,7 +42,9 @@ const savedLevels = () =>
 beforeEach(() => {
   vi.useFakeTimers()
   store.save.mockClear()
+  fetchMock.mockClear()
   auth.profile = null
+  auth.session = { access_token: 'token' }
   const globals: Record<string, unknown> = {
     ref,
     computed,
@@ -55,6 +64,9 @@ beforeEach(() => {
       round: ref(null),
     }),
     sheetSaves: pendingSaves(),
+    window: new EventTarget(),
+    document: Object.assign(new EventTarget(), { visibilityState: 'visible' }),
+    fetch: fetchMock,
   }
   for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value)
 })
@@ -89,6 +101,51 @@ describe('sheet editor saves', () => {
     e.held.value = false
     await e.saveNow()
     expect(savedLevels()).toEqual([5])
+  })
+})
+
+describe('closing the page', () => {
+  it('sends a change made just before pagehide as a keepalive PATCH, once', async () => {
+    const e = editor()
+    await nextTick()
+    e.draft.value.sheet.hp = 12
+    await nextTick()
+    window.dispatchEvent(new Event('pagehide'))
+    window.dispatchEvent(new Event('pagehide'))
+    vi.advanceTimersByTime(5000)
+    await Promise.resolve()
+
+    expect(store.save).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('http://sb.test/rest/v1/characters?id=eq.hero')
+    expect(init.method).toBe('PATCH')
+    expect(init.keepalive).toBe(true)
+    expect(JSON.parse(String(init.body)).sheet.hp).toBe(12)
+  })
+
+  it('a sheet past the keepalive budget sends only its changed keys to merge_character_sheet', async () => {
+    const big = hero()
+    ;(big.sheet as unknown as { levelHistory: string }).levelHistory = 'x'.repeat(70_000)
+    ;(big.sheet as Pf2eSheet).acParts = acParts(big.sheet as Pf2eSheet)
+    const e = provideSheetEditor(big, { canEdit: true, campaignName: '' })
+    await nextTick()
+    e.draft.value.sheet.hp = 12
+    await nextTick()
+    window.dispatchEvent(new Event('pagehide'))
+
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('http://sb.test/rest/v1/rpc/merge_character_sheet')
+    expect(JSON.parse(String(init.body))).toEqual({ p_id: 'hero', p_set: { hp: 12 }, p_drop: [] })
+  })
+
+  it('sends nothing while held', async () => {
+    const e = editor()
+    e.held.value = true
+    e.draft.value.sheet.hp = 12
+    await nextTick()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 

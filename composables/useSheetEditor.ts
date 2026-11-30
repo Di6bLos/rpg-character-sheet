@@ -1,6 +1,7 @@
 import type { InjectionKey, Ref } from 'vue'
 import type { Character } from '~/types'
 import type { AnySheet, Dnd5eSheet, NimbleSheet, Pf2eSheet } from '~/types/sheets'
+import { supabaseEnv } from '~/lib/supabase'
 import { portraitUrl } from '~/stores/character'
 import { showOutcome } from '~/utils/dice'
 import {
@@ -53,6 +54,7 @@ export function useSheet<T extends AnySheet = AnySheet>(): SheetEditor<T> {
 }
 
 const AUTOSAVE_MS = 1500
+const KEEPALIVE_MAX = 60_000
 
 /** Creates and provides the editing state for one character sheet page. */
 export function provideSheetEditor(
@@ -89,8 +91,9 @@ export function provideSheetEditor(
     }
   }
 
-  /** What the database holds, as `jsonKey`: a save that would write the same is skipped. */
-  let saved = jsonKey(changes())
+  /** What the database holds, and as `jsonKey`: a save that would write the same is skipped. */
+  let savedRow = changes()
+  let saved = jsonKey(savedRow)
 
   /**
    * Saves the draft. A call made while a save is in flight runs after it. Each save is
@@ -127,6 +130,7 @@ export function provideSheetEditor(
     dirty.value = false
     try {
       await store.save(draft.value.id, next)
+      savedRow = next
       saved = key
     } catch (err) {
       dirty.value = true
@@ -173,6 +177,78 @@ export function provideSheetEditor(
     },
     { immediate: true },
   )
+
+  /**
+   * The request that writes `next` within the browser's 64 KiB keepalive budget: the whole row,
+   * or, when that is too big (a levelled sheet's `levelHistory`), only the sheet's changed
+   * top-level keys through `merge_character_sheet`. Null when neither fits.
+   */
+  function keepaliveRequest(next: ReturnType<typeof changes>) {
+    const fits = (body: string) => new TextEncoder().encode(body).length <= KEEPALIVE_MAX
+    const id = draft.value.id
+    const row = JSON.stringify(next)
+    if (fits(row)) {
+      return { path: `characters?id=eq.${encodeURIComponent(id)}`, method: 'PATCH', body: row }
+    }
+    const { sheet, ...columns } = next
+    const { sheet: was, ...wasColumns } = savedRow
+    if (jsonKey(columns) !== jsonKey(wasColumns)) return null
+    const now = sheet as unknown as Record<string, unknown>
+    const before = was as unknown as Record<string, unknown>
+    const set = Object.fromEntries(
+      Object.entries(now).filter(([k, v]) => jsonKey(v) !== jsonKey(before[k])),
+    )
+    const drop = Object.keys(before).filter((k) => !(k in now))
+    const body = JSON.stringify({ p_id: id, p_set: set, p_drop: drop })
+    return fits(body) ? { path: 'rpc/merge_character_sheet', method: 'POST', body } : null
+  }
+
+  /**
+   * Last-chance save while the page hides or unloads (tab or browser close): a `keepalive`
+   * request outlives the page, where the autosave timer and the supabase-js call would not.
+   */
+  function flushOnHide() {
+    if (!canEdit.value || held.value || !dirty.value) return
+    const next = changes()
+    const key = jsonKey(next)
+    if (key === saved) {
+      dirty.value = false
+      return
+    }
+    const token = auth.session?.access_token
+    const { url, anonKey } = supabaseEnv()
+    const request = keepaliveRequest(next)
+    if (!token || !url || !anonKey || !request) {
+      saveQuietly()
+      return
+    }
+    clearTimeout(timer)
+    dirty.value = false
+    savedRow = next
+    saved = key
+    void fetch(`${url}/rest/v1/${request.path}`, {
+      method: request.method,
+      keepalive: true,
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: request.body,
+    }).catch(() => undefined)
+  }
+
+  function flushWhenHidden() {
+    if (document.visibilityState === 'hidden') flushOnHide()
+  }
+
+  window.addEventListener('pagehide', flushOnHide)
+  document.addEventListener('visibilitychange', flushWhenHidden)
+  onBeforeUnmount(() => {
+    window.removeEventListener('pagehide', flushOnHide)
+    document.removeEventListener('visibilitychange', flushWhenHidden)
+  })
 
   // PF2e: the AC parts the battle board stacks with the roster's conditions and shield
   // (`acParts`), kept in step with the sheet so the party sees the hero's AC as it is.
