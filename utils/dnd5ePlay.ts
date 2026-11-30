@@ -23,8 +23,10 @@ import {
   removeEffect,
   spendEffects,
 } from '~/utils/dnd5eEffects'
+import { clearPlayChoices, droppedResistances } from '~/utils/dnd5eChoices'
 import { gearAc, gearAdvantage, gearSaves } from '~/utils/dnd5eMagicItems'
 import { activeModifiers, allAbilities, amountOf } from '~/utils/dnd5eModifiers'
+import { endConcentrationSummons, endDnd5eSummons } from '~/utils/dnd5eSummonRules'
 import {
   type Rng,
   abilityMod,
@@ -689,8 +691,9 @@ export function defensesNow(
   for (const m of level ? modifiersNow(s, level) : [])
     for (const r of m.resist ?? []) resist.push(r)
   if (conditionRules(s).some((r) => r.resistAll)) resist.push('All damage')
+  const dropped = droppedResistances(s)
   return {
-    resist: [...new Set(resist)],
+    resist: [...new Set(resist)].filter((r) => !dropped.includes(r)),
     immune: [...(s.defenses?.immunities ?? [])],
     vulnerable: [],
   }
@@ -985,6 +988,7 @@ export function endConcentration(s: Dnd5eSheet): string {
   if (!c) return ''
   delete s.concentration
   endEffects(s, 'concentration')
+  endConcentrationSummons(s, c.slug)
   return c.name
 }
 
@@ -1083,6 +1087,7 @@ export function shortRest(s: Dnd5eSheet, level = 0): string {
     back.push('Pact Magic slots')
   }
   const extras = level ? restExtras(s, level, 'short') : []
+  extras.push(...restSummons(s, 'short'))
   return `Short Rest.${back.length ? ` Back: ${back.join(', ')}.` : ''}${extras.length ? ` ${extras.join(' ')}` : ''}`
 }
 
@@ -1169,8 +1174,18 @@ export function longRest(s: Dnd5eSheet, level: number): string {
     s.heroicInspiration = true
     notes.push('Resourceful: Heroic Inspiration')
   }
-  const extras = restExtras(s, level, 'long')
+  const extras = [...restExtras(s, level, 'long'), ...restSummons(s, 'long')]
   return `Long Rest: ${notes.join('; ')}.${extras.length ? ` ${extras.join(' ')}` : ''}`
+}
+
+/** Summons a rest ends (utils/dnd5eSummonRules.ts) and play choices it clears, as result lines. */
+function restSummons(s: Dnd5eSheet, rest: 'short' | 'long'): string[] {
+  const gone = endDnd5eSummons(s, rest)
+  const cleared = clearPlayChoices(s, rest)
+  return [
+    ...(gone.length ? [`${gone.join(', ')} gone.`] : []),
+    ...(cleared.length ? [`${cleared.join(', ')}: choose again.`] : []),
+  ]
 }
 
 // --- The turn and the action economy ------------------------------------------------------
@@ -1430,6 +1445,10 @@ export function endEncounter(s: Dnd5eSheet): string {
   s.awaitingInitiative = false
   s.turnDone = false
   s.turn = newTurn()
-  const ended = [...endConditions(s, 'encounter'), ...endEffects(s, 'encounter')]
+  const ended = [
+    ...endConditions(s, 'encounter'),
+    ...endEffects(s, 'encounter'),
+    ...endDnd5eSummons(s, 'encounter'),
+  ]
   return `Encounter over.${ended.length ? ` ${ended.join(', ')} ended.` : ''}`
 }

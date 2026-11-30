@@ -13,6 +13,8 @@ import { DND5E_RIDER_GROUPS, DND5E_RIDERS } from '../utils/dnd5eRiders'
 import { DND5E_FEATURE_RULES, entryWhy, heroEntries, useEntry } from '../utils/dnd5eFeatures'
 import { norm5e, usesLeft } from '../utils/dnd5ePlay'
 import { SPELL_RULES } from '../utils/dnd5eSpells'
+import { DND5E_PLAY_CHOICES } from '../utils/dnd5eChoices'
+import { DND5E_SUMMONS } from '../data/dnd5e/summons'
 import { build, data, levelTo } from './helpers/dnd5e'
 
 const SOURCES = [
@@ -24,6 +26,9 @@ const SOURCES = [
   '../utils/dnd5eModifiers.ts',
   '../utils/dnd5eDefense.ts',
   '../utils/dnd5eRerolls.ts',
+  '../utils/dnd5eSummons.ts',
+  '../utils/dnd5eSummonRules.ts',
+  '../utils/dnd5eChoices.ts',
 ]
 
 const options = data.options.flatMap((g) => g.entries)
@@ -92,6 +97,20 @@ describe('5e rules names', () => {
 
   it.each([...Object.keys(SPELL_RULES), ...Object.keys(SPELL_EFFECTS)])(
     'spell “%s” is in the data',
+    (slug) => {
+      expect(spellSlugs.has(slug)).toBe(true)
+    },
+  )
+
+  it.each([
+    ...DND5E_PLAY_CHOICES.map((c) => c.feature),
+    ...DND5E_SUMMONS.flatMap((d) => ('feature' in d.from ? [d.from.feature] : [])),
+  ])('play choice or companion feature “%s” is in the data', (name) => {
+    expect(featureNames.has(norm5e(name))).toBe(true)
+  })
+
+  it.each(DND5E_SUMMONS.flatMap((d) => ('spell' in d.from ? [d.from.spell] : [])))(
+    'summoning spell “%s” is in the data',
     (slug) => {
       expect(spellSlugs.has(slug)).toBe(true)
     },

@@ -194,16 +194,30 @@
         },
         "Transmuter’s Stone": {
           "summary": "After a Long Rest, make a Tiny stone (usable as your Wizard focus) that gives its holder CON save proficiency plus one benefit: Darkvision 60 ft (or +60 ft), Resistance to one of Acid, Cold, Fire, Lightning, Poison or Thunder, or +10 ft Speed. A slot-cast Transmutation spell lets you switch the benefit.",
+          "grants": [{ "kind": "save", "value": "CON" }],
+          "choices": [{ "kind": "option", "count": 1, "label": "Transmuter’s Stone" }],
           "options": [
             {
               "name": "Darkvision",
-              "summary": "Darkvision 60 ft, or +60 ft to existing Darkvision."
+              "summary": "Darkvision 60 ft, or +60 ft to existing Darkvision.",
+              "grants": [{ "kind": "sense", "value": "Darkvision", "range": 60 }]
             },
             {
               "name": "Resistance",
-              "summary": "Resistance to your pick of Acid, Cold, Fire, Lightning, Poison or Thunder."
+              "summary": "Resistance to your pick of Acid, Cold, Fire, Lightning, Poison or Thunder.",
+              "choices": [
+                {
+                  "kind": "damageType",
+                  "count": 1,
+                  "from": ["Acid", "Cold", "Fire", "Lightning", "Poison", "Thunder"]
+                }
+              ]
             },
-            { "name": "Speed", "summary": "Speed +10 ft." }
+            {
+              "name": "Speed",
+              "summary": "Speed +10 ft.",
+              "grants": [{ "kind": "speed", "value": "walk", "bonus": 10 }]
+            }
           ]
         },
         "Wondrous Alteration": {

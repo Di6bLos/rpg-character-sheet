@@ -4,7 +4,8 @@
 // to the board. It renders nothing: it sits beside the board, so the board stays mounted
 // when the hero loads or changes. Nimble runs the board's turn steps (useBoardTurnSteps); a 5e
 // or PF2e hero's turn follows the tracker as on the full sheet (useDnd5eTrackerTurnSteps,
-// usePf2eTrackerTurnSteps). A 5e hero also gets the 5e sheet state (BattleDnd5eApis).
+// usePf2eTrackerTurnSteps). A 5e hero also gets the 5e sheet state (BattleDnd5eApis), and its
+// summons the GM drops to 0 HP drop on its sheet (useDnd5eBoardSummons).
 // `basic` (PF2e): the editor is only there for the GM's HP and condition changes.
 import type { Character } from '~/types'
 import type { AnySheet } from '~/types/sheets'
@@ -32,7 +33,11 @@ const system = props.character.system
 if (system === 'nimble' && !props.basic)
   useBoardTurnSteps(editor, { ...tracker, downSummons: toRef(props, 'downSummons') })
 else if (system === 'pf2e') usePf2eTrackerTurnSteps(editor, tracker)
-else if (system === 'dnd5e') useDnd5eTrackerTurnSteps(editor, tracker)
+else if (system === 'dnd5e') {
+  useDnd5eTrackerTurnSteps(editor, tracker)
+  if (!props.basic)
+    useDnd5eBoardSummons(editor, { ...tracker, downSummons: toRef(props, 'downSummons') })
+}
 
 const host = inject(BOARD_HERO, null)
 if (host) {

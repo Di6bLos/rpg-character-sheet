@@ -12,6 +12,7 @@ import {
   damageLine,
   spellCost,
 } from '~/utils/dnd5eSpells'
+import { summonFromSpell } from '~/utils/dnd5eSummons'
 
 export interface Dnd5eCastingApi {
   /** The hero's spells, one per spell (a spell two features give shows once). */
@@ -39,7 +40,8 @@ export const DND5E_CASTING: InjectionKey<Dnd5eCastingApi> = Symbol('dnd5e-castin
  * rituals), the upcast picked per spell, why one can't be cast, and Cast (it pays the action
  * on the turn, then castSpell in utils/dnd5eSpells.ts rolls against the Target row). The sheet
  * passes its own provideDnd5eSheet(), since a component can't inject what it provides. Manual dice
- * go through useTypedRoll; results show under the spell (`spell:<slug>`).
+ * go through useTypedRoll; results show under the spell (`spell:<slug>`). A summoning spell
+ * also calls its creature (summonFromSpell in utils/dnd5eSummons.ts).
  */
 export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): Dnd5eCastingApi {
   const { draft, canEdit, say } = useSheet<Dnd5eSheet>()
@@ -106,7 +108,10 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
         mode: attackMode.value,
       })
       healed.value = r.healing ? { key, amount: r.healing } : null
-      claim(key, () => say(r.line))
+      const called = summonFromSpell(sheet.value, level.value, def, opt.level, {
+        slot: opt.kind === 'slot' || opt.kind === 'pact',
+      })
+      claim(key, () => say(called ? `${r.line} ${called}` : r.line))
       showOutcome({ label: def.name, total: r.damage ?? r.healing, detail: r.line })
     })
     if (def.attack) attackMode.value = 'normal'

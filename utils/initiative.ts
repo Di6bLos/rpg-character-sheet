@@ -183,7 +183,7 @@ export function syncSummonRows(
     const summoner = rows.find((c) => c.kind === 'pc' && c.character_id === characterId)
     if (!summoner) continue
     for (const s of summons) {
-      if (!summonById(s.def)?.combatant) continue
+      if (!(s.combatant ?? summonById(s.def)?.combatant)) continue
       const key = summonKey(characterId, s.id)
       if (seated.has(key)) continue
       const hp = Math.max(0, s.hpMax)
@@ -194,7 +194,7 @@ export function syncSummonRows(
         init_mod: 0,
         hp,
         hp_max: hp,
-        ac: 10,
+        ac: s.ac ?? 10,
         character_id: null,
         campaign_npc_id: null,
         portrait_path: null,
