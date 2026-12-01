@@ -58,6 +58,9 @@ function adjust(item: InventoryItem, delta: number) {
   }
   sheet.value.inventory = sheet.value.inventory.filter((i) => i !== item)
   if (item.worn) sheet.value.ac = wornArmor(sheet.value, draft.value.level).value
+  // An equipped weapon leaves the Attacks panel with the last one carried.
+  if (!sheet.value.inventory.some((i) => i.name === item.name))
+    sheet.value.attacks = sheet.value.attacks.filter((a) => a.name !== item.name)
 }
 
 /** Wears or takes off armor or a shield; the hero's Armor follows what they wear. */
