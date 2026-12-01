@@ -11,6 +11,7 @@ import type {
 } from '~/types/sheets'
 import { canRestore, restoreLevel } from '~/utils/levelHistory'
 import { syncCompanions } from '~/utils/nimbleBuild'
+import { wornArmor } from '~/utils/nimbleWornArmor'
 
 const { draft, saveNow } = useSheet()
 const snackbar = useSnackbarStore()
@@ -19,6 +20,14 @@ const system = computed(() => draft.value.system)
 const d5 = computed(() => draft.value.sheet as Dnd5eSheet)
 const pf = computed(() => draft.value.sheet as Pf2eSheet)
 const nb = computed(() => draft.value.sheet as NimbleSheet)
+
+// Deleting a worn armor or shield row takes it off: Armor follows what is still worn.
+watch(
+  () => (system.value === 'nimble' ? nb.value.inventory.filter((i) => i.worn).length : 0),
+  (now, before) => {
+    if (now < before) nb.value.ac = wornArmor(nb.value, draft.value.level).value
+  },
+)
 
 const ABILITIES: Dnd5eAbility[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']
 const ATTRS: Pf2eAttr[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']
