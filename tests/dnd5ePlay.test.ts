@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Dnd5eSheet } from '../types/sheets'
 import { setExhaustion, toggleCondition } from '../utils/dnd5eConditions'
-import { addEffect } from '../utils/dnd5eEffects'
+import { addEffect, hasEffect } from '../utils/dnd5eEffects'
 import {
   acNow,
   attacksPerAction,
@@ -235,6 +235,15 @@ describe('damage and dying', () => {
 })
 
 describe('rests and uses', () => {
+  it('an ally’s Bardic Inspiration is gone after a Long Rest (it lasts an hour, SRD 5.2.1 p. 33)', () => {
+    const s = hand()
+    addEffect(s, 'bardic-inspiration', { value: 8, name: 'Bardic Inspiration d8' })
+    shortRest(s)
+    expect(hasEffect(s, 'bardic-inspiration')).toBe(true)
+    longRest(s, 1)
+    expect(hasEffect(s, 'bardic-inspiration')).toBe(false)
+  })
+
   it('spends Hit Point Dice for their roll + CON, at least 1', () => {
     const s = hand({
       hp: 5,
