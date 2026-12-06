@@ -14,6 +14,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { safeOutDir } from './lib/safeOutDir'
 import {
   type AonDoc as Doc,
   classOfType as typeOf,
@@ -158,6 +159,11 @@ function byLevelSections(list: Doc[], label = 'Level') {
 
 const of = (...cats: string[]) => docs.filter((d) => cats.includes(d.category))
 
+const unsafe = safeOutDir(OUT, ROOT)
+if (unsafe) {
+  console.error(unsafe)
+  process.exit(1)
+}
 rmSync(OUT, { recursive: true, force: true })
 
 // --- Rules chapters, one file per book, in book order ---------------------

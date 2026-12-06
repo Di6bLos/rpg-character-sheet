@@ -521,7 +521,7 @@ export function runeMods(s: Pf2eSheet, kind: string, weapon?: string): ItemMod[]
   }
   const armor = wornArmor(s)?.pf2e
   if (!armor?.runes) return []
-  if (kind === 'ac' && armor.runes.potency)
+  if (kind === 'ac' && armor.runes.potency && armor.invested)
     return [{ value: armor.runes.potency, type: 'item', source: 'armor potency' }]
   if (kind === 'save' && armor.runes.resilient && armor.invested)
     return [

@@ -110,6 +110,14 @@ export function dyingLine(s: HeroSummary | null | undefined, spoken = false): st
 export type HpTone = '' | 'accent' | 'danger'
 
 /**
+ * Class sigils (components/nimble/Sigil.vue) are drawn for Nimble's classes, so only a Nimble
+ * hero keeps its `classSlug` for the avatar; a PF2e Commander would otherwise get Nimble's.
+ */
+export function sigilSlugs(rows: RosterEntry[]) {
+  for (const r of rows) if (r.character_system !== 'nimble' && r.summary) delete r.summary.classSlug
+}
+
+/**
  * Every HP bar's band, on every system: secondary (teal) above half, accent (amber) at
  * half or less, danger (red) at 0. `.meter--accent` / `.meter--danger`, or `hpClass` with
  * a fill that reads `var(--hp-fill)`.
