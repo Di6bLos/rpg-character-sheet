@@ -13,6 +13,7 @@ import {
   PF2E_END_LABELS,
   activeConditions,
   conditionValue,
+  drainHp,
   pf2eConditionSummary,
   setPf2eConditionEnd,
 } from '~/utils/pf2ePlay'
@@ -76,18 +77,28 @@ export function usePf2eConditions() {
     pf2eConditionSummary(sheet.value, speedNow(sheet.value, draft.value.level)),
   )
 
+  // Drained rising also costs HP (Player Core p. 443).
+  function drained(name: string, before: number) {
+    if (name !== 'Drained') return
+    const line = drainHp(sheet.value, before, draft.value.level)
+    if (line) say(line)
+  }
+
   function toggle(name: string) {
     if (!canEdit.value) return
     const s = sheet.value
+    const before = conditionValue(s, name)
     if (s.conditions.includes(name)) {
       s.conditions = s.conditions.filter((c) => c !== name)
       if (s.conditionValues) delete s.conditionValues[name]
       if (s.conditionEnds?.[name]) setPf2eConditionEnd(s, name, 'manual')
       if (s.conditionsLocked?.includes(name))
         s.conditionsLocked = s.conditionsLocked.filter((c) => c !== name)
+      drained(name, before)
       return
     }
     s.conditions = [...s.conditions, name]
+    drained(name, before)
     // Stunned without a value lasts a duration and takes every action (p. 446): the chip gives 1.
     if (name === 'Stunned') s.conditionValues = { ...s.conditionValues, Stunned: 1 }
     // Falling unconscious ends Rage (Player Core 2 p. 72).
@@ -100,7 +111,9 @@ export function usePf2eConditions() {
     const s = sheet.value
     const next = conditionValue(s, name) + by
     if (next < 1) return toggle(name)
+    const before = conditionValue(s, name)
     s.conditionValues = { ...s.conditionValues, [name]: Math.min(9, next) }
+    drained(name, before)
   }
 
   function setEnd(name: string, end: Pf2eConditionEnd | 'manual') {

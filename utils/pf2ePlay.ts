@@ -155,7 +155,7 @@ export const PF2E_CONDITION_DEFS: Pf2eConditionDef[] = [
   {
     name: 'Drained',
     valued: true,
-    effect: '−X status to CON-based rolls (Fortitude); lose level × X max HP',
+    effect: '−X status to CON-based rolls (Fortitude); lose level × X HP and max HP',
   },
   { name: 'Encumbered', effect: 'Clumsy 1 and −10 feet to every Speed' },
   {
@@ -242,6 +242,27 @@ export const conditionValue = (s: Pf2eSheet, name: string) =>
     s.conditions.includes(name) ? Math.max(1, s.conditionValues?.[name] ?? 1) : 0,
     effectConditions(s).get(name) ?? 0,
   )
+
+/** Max HP drained takes away (p. 443): your level × its value. */
+export const drainedLoss = (s: Pf2eSheet, level = s.level ?? 1) =>
+  level * conditionValue(s, 'Drained')
+
+/** Max HP as it stands, after drained (p. 443). */
+export const hpMaxNow = (s: Pf2eSheet, level = s.level ?? 1) =>
+  Math.max(1, s.hpMax - drainedLoss(s, level))
+
+/**
+ * Drained changed from `before` (p. 443): when it rises you lose level × the rise in HP as
+ * well as max HP; when it drops max HP comes back, but not the HP lost.
+ */
+export function drainHp(s: Pf2eSheet, before: number, level = s.level ?? 1): string {
+  const rise = conditionValue(s, 'Drained') - before
+  const was = s.hp
+  if (rise > 0) s.hp = Math.max(0, s.hp - level * rise)
+  s.hp = Math.min(s.hp, hpMaxNow(s, level))
+  const lost = was - s.hp
+  return lost > 0 ? `Drained: you lose ${lost} HP and max HP is ${hpMaxNow(s, level)}.` : ''
+}
 
 /** The penalties conditions put on one number. */
 export function conditionMods(s: Pf2eSheet, ctx: Pf2eStatContext): Pf2eMod[] {
@@ -575,7 +596,8 @@ const DEAD = 'Your hero has died: only magic that returns the dead can bring the
 export function heal(s: Pf2eSheet, amount: number): string {
   if (isDead(s)) return DEAD
   const was = s.hp
-  s.hp = Math.min(s.hpMax, s.hp + Math.max(0, Math.floor(amount)))
+  const max = hpMaxNow(s)
+  s.hp = Math.min(max, s.hp + Math.max(0, Math.floor(amount)))
   let note = ''
   if (was === 0 && s.hp > 0) {
     note = loseDying(s)
@@ -583,8 +605,8 @@ export function heal(s: Pf2eSheet, amount: number): string {
   }
   // Wounded ends when you're restored to full HP and rested (p. 447); the player clears it.
   // Bleed ends when you're healed to full HP (p. 407).
-  const bled = s.hp === s.hpMax ? removePersistent(s, 'bleed') : ''
-  return `Healed ${s.hp - was}: ${s.hp}/${s.hpMax} HP.${note}${bled ? ` ${bled}` : ''}`
+  const bled = s.hp === max ? removePersistent(s, 'bleed') : ''
+  return `Healed ${s.hp - was}: ${s.hp}/${max} HP.${note}${bled ? ` ${bled}` : ''}`
 }
 
 /** The recovery check DC (p. 411): 10 + dying, 1 lower with Toughness (p. 263). */
