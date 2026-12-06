@@ -486,6 +486,15 @@ describe('pf2e skill text', () => {
     expect(skillPlan(autoCreation(cls('Thaumaturge')), data).fixed).toContain('Esoteric Lore')
   })
 
+  it('uses Charisma for Esoteric Lore, as the thaumaturge’s text says', () => {
+    const c = autoCreation(cls('Thaumaturge'), data)
+    const sheet = buildPf2eSheet(c, data)
+    const lore = sheet.skills.find((s) => s.name === 'Esoteric Lore')
+    expect(lore).toMatchObject({ attr: 'CHA', rank: 'T' })
+    // Trained at 1st level: +3, plus Charisma.
+    expect(lore!.value).toBe(3 + sheet.attrs.CHA)
+  })
+
   it('takes no Lore from an animist’s apparitions, which change every day', () => {
     const lores = skillPlan(autoCreation(cls('Animist')), data).fixed.filter((s) =>
       s.endsWith(' Lore'),
