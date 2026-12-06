@@ -125,11 +125,13 @@ export function startPf2eTurn(s: Pf2eSheet): string {
     s.shield.raised = false
     notes.push('Your shield lowers.')
   }
+  // Conditions an effect gives count too (Haste's quickened, p. 335).
+  const on = activeConditions(s)
   const stoppedBy = isDead(s)
     ? 'Dead'
-    : ['Paralyzed', 'Petrified', 'Unconscious'].find((c) => s.conditions.includes(c))
+    : ['Paralyzed', 'Petrified', 'Unconscious'].find((c) => on.has(c))
   const cantAct = !!stoppedBy
-  let actions = 3 + (s.conditions.includes('Quickened') ? 1 : 0)
+  let actions = 3 + (on.has('Quickened') ? 1 : 0)
   // Stunned with a duration instead of a value takes every action while it lasts (p. 446).
   const stunnedFor = s.conditions.includes('Stunned') && s.conditionValues?.Stunned === undefined
   const stunned = stunnedFor ? actions : conditionValue(s, 'Stunned')

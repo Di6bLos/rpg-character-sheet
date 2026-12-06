@@ -23,6 +23,7 @@ import {
   resurrect,
   setPf2eConditionEnd,
 } from '../utils/pf2ePlay'
+import { setGiven } from '../utils/pf2eEffects'
 import { castBlocked } from '../utils/pf2eSpells'
 import { defaultSheet } from '../utils/sheetDefaults'
 import { pf2eTurnSteps, pf2eTypesInitiative } from '../utils/turnSteps'
@@ -92,6 +93,13 @@ describe('pf2eTurnView', () => {
       [false, 'Slowed'],
     ])
     expect(v.leftText).toBe('1 of 1 left · reaction ready')
+  })
+
+  it('counts quickened from an ally’s Haste at the start of the turn (pp. 335, 445)', () => {
+    const s = inFight(hero())
+    setGiven(s, 'Haste', true)
+    expect(startPf2eTurn(s)).toMatch(/4 actions/)
+    expect(s.turn?.actions).toBe(4)
   })
 
   it('adds quickened and extra actions, and spends or restores a tapped circle', () => {
