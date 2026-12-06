@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Pf2eData, loadPf2e } from '../data/pf2e'
-import { openBook, settingName } from '../scripts/lib/aon'
+import { SUBCLASS_GRANTS } from '../data/pf2e/subclassGrants'
+import { closedTitlesIn, openBook, settingName } from '../scripts/lib/aon'
 
 const dir = join(import.meta.dirname, '..', 'data', 'pf2e', 'generated')
 const load = <K extends keyof Pf2eData>(set: K): Pf2eData[K] =>
@@ -11,18 +12,38 @@ const load = <K extends keyof Pf2eData>(set: K): Pf2eData[K] =>
 const data = {
   actions: load('actions'),
   ancestries: load('ancestries'),
+  archetypes: load('archetypes'),
+  arms: load('arms'),
   armor: load('armor'),
   backgrounds: load('backgrounds'),
   classes: load('classes'),
   conditions: load('conditions'),
+  consumables: load('consumables'),
   deities: load('deities'),
   feats: load('feats'),
+  gear: load('gear'),
   heritages: load('heritages'),
+  magicItems: load('magicItems'),
+  runes: load('runes'),
   shields: load('shields'),
+  snares: load('snares'),
   spells: load('spells'),
+  staves: load('staves'),
   traits: load('traits'),
+  wands: load('wands'),
   weapons: load('weapons'),
 }
+const items = [
+  ...data.gear,
+  ...data.consumables,
+  ...data.magicItems,
+  ...data.runes,
+  ...data.staves,
+  ...data.wands,
+  ...data.snares,
+  ...data.arms,
+]
+const item = (name: string) => items.find((i) => i.name === name)
 const classNames = new Set(data.classes.map((c) => c.name))
 const featNames = new Set(data.feats.map((f) => f.name))
 const subclasses = data.classes.flatMap((c) => c.subclasses)
@@ -51,6 +72,12 @@ describe('pf2e data', () => {
       'conditions',
       'actions',
       'traits',
+      'gear',
+      'consumables',
+      'magicItems',
+      'runes',
+      'staves',
+      'wands',
     ] as const
     for (const set of byName)
       expect(dupes(data[set].map((r) => r.name.toLowerCase())), set).toEqual([])
@@ -84,8 +111,55 @@ describe('pf2e data', () => {
     expect(data.deities.length).toBeGreaterThan(0)
   })
 
+  // Items named for deities and places (Treasure Vault's Rovagug's Mud and Achaekek's Kiss,
+  // GM Core's Frozen Lava of Mhar Massif) stay out; a writing set (Player Core p. 292) is not
+  // named for the deity Set.
+  it('leaves setting-named items out of every item set', () => {
+    for (const name of [
+      "Rovagug's Mud",
+      "Achaekek's Kiss",
+      'Bellflower Toolbelt',
+      'Frozen Lava of Mhar Massif',
+      "Eternal Eruption of Droskar's Crag",
+    ])
+      expect(item(name), name).toBeUndefined()
+    expect(item('Writing Set')?.source).toEqual({ book: 'Player Core', page: 292 })
+    for (const i of items) expect(i.text, i.name).not.toMatch(/Core Rulebook pg\./)
+  })
+
   // A setting archetype (Hellknight, Red Mantis Assassin, Aldori Duelist) has no feats of its
   // own in the data, so a feat that still names one, or names a Golarion noun, fails here.
+  // The closed books (legacy and setting) as `npm run pf2e:data` last read them from AoN.
+  it('names no closed book anywhere, a deity’s own source aside', () => {
+    const books = JSON.parse(
+      readFileSync(join(import.meta.dirname, 'fixtures', 'pf2e', 'closed-books.json'), 'utf8'),
+    ) as { closed: string[]; legacy: string[] }
+    const closed = new Set(books.closed)
+    expect(closed).toContain('Draconic Codex')
+    for (const [set, rows] of Object.entries(data))
+      for (const r of rows as Pf2eData['traits']) {
+        const { source: _source, ...rest } = r
+        const json = JSON.stringify(set === 'deities' ? rest : r)
+        const named = closedTitlesIn(json, set === 'deities' ? new Set(books.legacy) : closed)
+        expect(named, `${set}: ${r.name}`).toEqual([])
+        expect(json, `${set}: ${r.name}`).not.toMatch(/PFS Note/)
+      }
+    // Player Core p. 326: Dragon Form keeps its own rules, not AoN's Draconic Codex table.
+    const dragonForm = data.spells.find((sp) => sp.id === 'spell-1502')!
+    expect(dragonForm.text).toContain('Heightened (8th)')
+    expect(dragonForm.text).not.toMatch(/Adamantine|Monster Core Dragons/)
+    expect(item("Pactmaster's Grace")).toBeUndefined()
+  })
+
+  it('takes closed archetypes’ dedications out of prerequisites', () => {
+    const prereq = (id: string) => data.feats.find((f) => f.id === id)?.prerequisites
+    expect(prereq('feat-6427')).toBe('Vigilante Dedication')
+    expect(prereq('feat-5084')).toBe('Fighter Dedication')
+    expect(prereq('feat-7314')).toBe('Apocalypse Rider Dedication')
+    const closedNames = /\b(?:Bellflower Tiller|Blackjacket|Battle Harbinger|Hellknight) Dedication/
+    for (const f of data.feats) expect(f.prerequisites ?? '', f.name).not.toMatch(closedNames)
+  })
+
   it('names only archetypes that are in the data themselves', () => {
     const deityNames = data.deities.map((d) => d.name)
     const own = new Set(
@@ -103,6 +177,28 @@ describe('pf2e data', () => {
         data.feats.some((f) => f.archetypes.includes(a)),
         a,
       ).toBe(false)
+  })
+
+  it('has a record for every archetype a feat names, with its dedication', () => {
+    const deityNames = data.deities.map((d) => d.name)
+    const names = new Set(data.archetypes.map((a) => a.name))
+    for (const a of new Set(data.feats.flatMap((f) => f.archetypes))) expect(names, a).toContain(a)
+    for (const a of data.archetypes) {
+      expect(settingName(a.name, deityNames), a.name).toBeUndefined()
+      expect(openBook(a.source.book), a.name).toBe(true)
+      for (const para of a.text.split(/\n{2,}/))
+        expect(settingName(para, deityNames), `${a.name}: ${para}`).toBeUndefined()
+    }
+    const byName = (n: string) => data.archetypes.find((a) => a.name === n)!
+    // Player Core p. 219: the fighter archetype, its dedication a 2nd-level feat.
+    expect(byName('Fighter')).toMatchObject({ level: 2, categories: ['Multiclass'] })
+    expect(data.feats.find((f) => f.id === byName('Fighter').dedication)?.name).toBe(
+      'Fighter Dedication',
+    )
+    // Player Core p. 159, Player Core 2 p. 188: Advanced Warden is a 6th-level Beastmaster feat.
+    expect(data.feats.find((f) => f.name === 'Advanced Warden')?.archetypeLevels).toEqual({
+      Beastmaster: 6,
+    })
   })
 
   it('has rules text for every trait, spoiler notes aside', () => {
@@ -193,12 +289,26 @@ describe('pf2e data', () => {
       expect(o.usage, o.name).toBeTruthy()
   })
 
-  it("says what AoN's druidic orders leave out instead of inventing it", () => {
+  it("fills in what AoN's druidic orders leave out from the book (Player Core pp. 125–126)", () => {
     const orders = subclasses.filter((o) => o.kind === 'Druidic Order')
-    expect(orders.length).toBeGreaterThan(0)
-    for (const o of orders) expect(o.gap, o.name).toMatch(/order spell/)
+    expect(orders.map((o) => o.name).sort()).toEqual(['Animal', 'Leaf', 'Storm', 'Untamed'])
+    for (const o of orders) {
+      const g = SUBCLASS_GRANTS[`${o.kind}:${o.name}`]!
+      expect(g, o.name).toBeDefined()
+      expect(o.gap, o.name).toBeUndefined()
+      for (const f of g.feats)
+        expect(
+          data.feats.some((x) => x.name === f && x.classes.includes('Druid')),
+          f,
+        ).toBe(true)
+      for (const sp of g.focus)
+        expect(
+          data.spells.some((x) => x.name === sp && x.kind === 'focus'),
+          sp,
+        ).toBe(true)
+    }
     const gaps = [...data.ancestries, ...subclasses].filter((r) => r.gap).map((r) => r.name)
-    expect(gaps.sort()).toEqual(['Awakened Animal', 'Merfolk', ...orders.map((o) => o.name)].sort())
+    expect(gaps.sort()).toEqual(['Awakened Animal', 'Merfolk'])
   })
 
   it('gives ancestries boosts, Hit Points and Speed a builder can use', () => {
@@ -332,6 +442,125 @@ describe('pf2e data', () => {
     expect(data.spells.find((s) => s.name === 'Raise Dead')?.cost).toMatch(/gemstones/)
   })
 
+  // AoN files many Player Core weapons under a later setting reprint (the spear and staff under
+  // Tian Xia Character Guide); they are Player Core's and must be in the data, cited in an open
+  // book (Player Core, or an open reprint such as Treasure Vault's bola).
+  it('has every weapon in Player Core’s tables (pp. 277–280)', () => {
+    const table = {
+      Simple: [
+        'Blowgun',
+        'Clan Dagger',
+        'Club',
+        'Crossbow',
+        'Dagger',
+        'Dart',
+        'Gauntlet',
+        'Hand Crossbow',
+        'Heavy Crossbow',
+        'Javelin',
+        'Katar',
+        'Light Mace',
+        'Longspear',
+        'Mace',
+        'Morningstar',
+        'Sickle',
+        'Sling',
+        'Spear',
+        'Spiked Gauntlet',
+        'Staff',
+      ],
+      Martial: [
+        'Alchemical Bomb',
+        'Arbalest',
+        'Bastard Sword',
+        'Battle Axe',
+        'Bo Staff',
+        'Bola',
+        'Composite Longbow',
+        'Composite Shortbow',
+        'Dogslicer',
+        'Elven Curve Blade',
+        'Falchion',
+        "Filcher's Fork",
+        'Flail',
+        'Glaive',
+        'Gnome Hooked Hammer',
+        'Greataxe',
+        'Greatclub',
+        'Greatpick',
+        'Greatsword',
+        'Guisarme',
+        'Halberd',
+        'Halfling Sling Staff',
+        'Hatchet',
+        'Horsechopper',
+        'Kama',
+        'Katana',
+        'Khakkhara',
+        'Kukri',
+        'Lance',
+        'Light Hammer',
+        'Light Pick',
+        'Longbow',
+        'Longsword',
+        'Main-gauche',
+        'Maul',
+        'Nunchaku',
+        'Orc Knuckle Dagger',
+        'Pick',
+        'Ranseur',
+        'Rapier',
+        'Sai',
+        'Sap',
+        'Scimitar',
+        'Scythe',
+        'Shield Bash',
+        'Shield Boss',
+        'Shield Spikes',
+        'Shortbow',
+        'Shortsword',
+        'Shuriken',
+        'Spiked Chain',
+        'Starknife',
+        'Sword Cane',
+        'Temple Sword',
+        'Trident',
+        'Wakizashi',
+        'War Flail',
+        'Warhammer',
+        'Whip',
+      ],
+      Advanced: ['Dwarven Waraxe', 'Gnome Flickmace', 'Orc Necksplitter', 'Sawtooth Saber'],
+      Ammunition: ['Arrows', 'Blowgun Darts', 'Bolts', 'Sling Bullets'],
+    }
+    for (const [category, names] of Object.entries(table))
+      for (const name of names) {
+        const w = data.weapons.find((x) => x.name === name)
+        expect(w?.category, name).toBe(category)
+        expect(openBook(w?.source.book), name).toBe(true)
+      }
+    expect(data.weapons.find((w) => w.name === 'Staff')).toMatchObject({
+      source: { book: 'Player Core', page: 277 },
+      damage: '1d4',
+      traits: ['Monk', 'Two-Hand d8'],
+    })
+  })
+
+  // Player Core pp. 282–283: valued traits keep their values, as the weapon tables print them.
+  it('keeps the values of valued weapon traits', () => {
+    const traits = (name: string) => data.weapons.find((w) => w.name === name)?.traits
+    expect(traits('Bastard Sword')).toEqual(['Two-Hand d12'])
+    expect(traits('Pick')).toEqual(['Fatal d10'])
+    expect(traits('Gladius')).toContain('Versatile S')
+    expect(traits('Lance')).toContain('Jousting d6')
+    expect(traits('Hand Cannon')).toContain('Modular B, P, or S')
+    for (const w of data.weapons)
+      for (const t of w.traits)
+        expect(t, w.name).not.toMatch(
+          /^(?:Two-Hand|Versatile|Deadly|Fatal|Volley|Scatter|Capacity)$/,
+        )
+  })
+
   it('keeps weapon, armor and shield statistics', () => {
     expect(data.weapons.find((w) => w.name === 'Longsword')).toMatchObject({
       damage: '1d8',
@@ -355,6 +584,287 @@ describe('pf2e data', () => {
       hardness: 5,
       hp: 20,
     })
+  })
+
+  it('keeps every item a price, level, Bulk and a kind its set holds', () => {
+    const kinds: Record<string, string[]> = {
+      gear: ['gear', 'assistive'],
+      consumables: [
+        'potion',
+        'elixir',
+        'scroll',
+        'talisman',
+        'ammunition',
+        'oil',
+        'bomb',
+        'poison',
+        'consumable',
+      ],
+      snares: ['snare'],
+      magicItems: ['held', 'worn', 'companion'],
+      runes: ['rune'],
+      arms: ['armor', 'weapon', 'shield'],
+      staves: ['staff'],
+      wands: ['wand'],
+    }
+    for (const [set, allowed] of Object.entries(kinds))
+      for (const i of data[set as 'gear']) {
+        expect(allowed, `${set}: ${i.name}`).toContain(i.kind)
+        expect(i.price, i.name).toBeGreaterThanOrEqual(0)
+        expect(i.level, i.name).toBeGreaterThanOrEqual(0)
+        expect(i.bulk, i.name).toBeGreaterThanOrEqual(0)
+        expect(i.source.page, i.name).toBeGreaterThan(0)
+        for (const a of i.activations) expect(String(a.actions ?? ''), i.name).not.toMatch(/Action/)
+      }
+    for (const k of kinds.consumables!)
+      expect(
+        data.consumables.some((i) => i.kind === k),
+        k,
+      ).toBe(true)
+  })
+
+  it('reads consumables as printed (GM Core pp. 244–262, Player Core 2 pp. 283–289)', () => {
+    expect(item('Healing Potion (Minor)')).toMatchObject({
+      kind: 'potion',
+      level: 1,
+      price: 400,
+      bulk: 0.1,
+      healing: '1d8',
+      source: { book: 'GM Core', page: 259 },
+      activations: [{ actions: 1, traits: ['manipulate'] }],
+    })
+    expect(item('Healing Potion (Lesser)')).toMatchObject({
+      level: 3,
+      price: 1200,
+      healing: '2d8+5',
+    })
+    expect(item('Healing Potion (Major)')?.healing).toBe('8d8+30')
+    expect(item("Alchemist's Fire (Lesser)")).toMatchObject({
+      kind: 'bomb',
+      price: 300,
+      bomb: {
+        damage: { dice: '1d8', type: 'fire' },
+        persistent: { dice: '1', type: 'fire' },
+        splash: 1,
+      },
+      activations: [{ actions: 1, as: 'Strike' }],
+    })
+    expect(item("Alchemist's Fire (Moderate)")?.bomb).toMatchObject({
+      damage: { dice: '2d8' },
+      attack: 1,
+    })
+    expect(item('Eagle-Eye Elixir (Lesser)')).toMatchObject({
+      bonuses: [{ value: 1, type: 'item', selector: 'perception' }],
+      duration: '1 hour',
+    })
+    expect(item('Cognitive Mutagen (Moderate)')).toMatchObject({
+      bonuses: [
+        { value: 2, selector: 'skills', skills: ['Arcana', 'Crafting', 'Occultism', 'Society'] },
+      ],
+      duration: '10 minutes',
+    })
+    expect(item('1st-rank Scroll')).toMatchObject({ level: 1, price: 400, spellRank: 1 })
+    expect(item('10th-rank Scroll')).toMatchObject({ level: 19, price: 800000, spellRank: 10 })
+  })
+
+  it('reads runes as printed (GM Core pp. 226, 236–237)', () => {
+    expect(item('Weapon Potency (+1)')).toMatchObject({
+      level: 2,
+      price: 3500,
+      rune: { slot: 'potency', onto: 'weapon', value: 1 },
+    })
+    expect(item('Striking')).toMatchObject({
+      level: 4,
+      price: 6500,
+      rune: { slot: 'striking', value: 1 },
+    })
+    expect(item('Striking (Major)')?.rune?.value).toBe(3)
+    expect(item('Armor Potency (+1)')).toMatchObject({
+      level: 5,
+      price: 16000,
+      rune: { onto: 'armor', value: 1 },
+    })
+    expect(item('Resilient')).toMatchObject({
+      level: 8,
+      price: 34000,
+      rune: { slot: 'resilient', value: 1 },
+    })
+    expect(item('Flaming')).toMatchObject({
+      level: 8,
+      price: 50000,
+      rune: { slot: 'property', damage: { dice: '1d6', type: 'fire' } },
+    })
+    expect(item('Flaming')?.rune?.crit).toMatch(/1d10 persistent fire damage on a critical hit/)
+    // GM Core pp. 236–237: every way the runes print their damage on a hit.
+    const rune = (name: string) => item(name)?.rune
+    expect(rune('Shock')?.damage).toEqual({ dice: '1d6', type: 'electricity' })
+    expect(rune('Thundering')?.damage).toEqual({ dice: '1d6', type: 'sonic' })
+    expect(rune('Corrosive')?.damage).toEqual({ dice: '1d6', type: 'acid' })
+    expect(rune('Decaying')?.damage).toEqual({ dice: '1d4', type: 'void' })
+    expect(rune('Astral')?.damage).toEqual({ dice: '1d6', type: 'spirit' })
+    expect(rune('Holy')).toMatchObject({
+      damage: { dice: '1d4', type: 'spirit' },
+      vs: [{ dice: '2d4', type: 'spirit', vs: 'an unholy target', instead: true }],
+    })
+    expect(rune('Unholy')?.damage).toEqual({ dice: '1d4', type: 'spirit' })
+    // Persistent damage is its own condition; damage only against undead is never a hit's.
+    expect(rune('Wounding')).toMatchObject({ persistent: { dice: '1d6', type: 'bleed' } })
+    expect(rune('Wounding')?.damage).toBeUndefined()
+    expect(rune('Vitalizing')).toMatchObject({
+      vs: [{ dice: '1d6', type: 'vitality', vs: 'undead', persistent: true }],
+    })
+    expect(rune('Vitalizing')?.damage).toBeUndefined()
+    expect(rune('Vitalizing (Greater)')?.vs?.[0]?.dice).toBe('2d6')
+    expect(rune('Brilliant')?.damage).toEqual({ dice: '1d4', type: 'fire' })
+    // A grade's own numbers (GM Core p. 237): Flaming (Greater) 2d10, Frost (Greater) DC 34.
+    expect(rune('Flaming (Greater)')?.crit).toMatch(/plus 2d10 persistent fire damage/)
+    expect(rune('Flaming (Greater)')?.damage?.dice).toBe('1d6')
+    expect(rune('Frost (Greater)')?.crit).toMatch(/DC 34 Fortitude/)
+    expect(rune('Fearsome (Greater)')?.crit).toMatch(/frightened 2/)
+    expect(rune('Rooting (True)')?.crit).toMatch(/Escape DC 41/)
+    expect(rune('Thundering (Greater)')?.crit).toMatch(/DC 34.*deafness is permanent/)
+    // Keen widens the critical range instead of adding a note.
+    expect(rune('Keen')).toMatchObject({ keen: true })
+    expect(rune('Keen')?.crit).toBeUndefined()
+    // War of Immortals' mythic runes: five weapon dice, +4.
+    expect(rune('Mythic Striking')).toMatchObject({ slot: 'striking', value: 4 })
+    expect(rune('Mythic Weapon Potency')).toMatchObject({ slot: 'potency', value: 4 })
+    expect(rune('Mythic Armor Potency')).toMatchObject({ slot: 'potency', value: 4 })
+    expect(rune('Mythic Resilient')).toMatchObject({ slot: 'resilient', value: 4 })
+    for (const r of data.runes) expect(r.rune?.usage, r.name).toMatch(/^etched (?:onto|into)/)
+  })
+
+  // The core books' other item categories: Player Core pp. 287–295, Player Core 2 pp. 288–300,
+  // GM Core pp. 228–262.
+  it('has the core books’ poisons, snares, other consumables, shield runes and arms', () => {
+    const core = (set: { source: { book: string } }[]) =>
+      set.filter((i) => ['Player Core', 'Player Core 2', 'GM Core'].includes(i.source.book))
+    expect(item('Holy Water')).toMatchObject({
+      kind: 'consumable',
+      bomb: { damage: { dice: '1d6', type: 'spirit' }, splash: 1 },
+    })
+    expect(item('Candle of Truth')).toMatchObject({ kind: 'consumable', duration: '10 minutes' })
+    expect(item('Elixir of Rejuvenation')).toMatchObject({ kind: 'elixir', price: 0, level: 20 })
+    expect(item('Black Adder Venom')).toMatchObject({
+      kind: 'poison',
+      poison: {
+        dc: 18,
+        save: 'Fortitude',
+        exposure: ['injury'],
+        maxDuration: '3 rounds',
+        stages: [
+          '1d4 poison damage (1 round)',
+          '1d6 poison damage (1 round)',
+          '1d8 poison damage (1 round)',
+        ],
+      },
+    })
+    expect(item('Arsenic')?.poison).toMatchObject({ exposure: ['ingested'], onset: '10 minutes' })
+    for (const p of data.consumables.filter((i) => i.kind === 'poison'))
+      expect(p.poison?.stages.length, p.name).toBeGreaterThan(0)
+    expect(item('Alarm Snare')).toMatchObject({ kind: 'snare', source: { book: 'Player Core 2' } })
+    expect(core(data.snares).length).toBeGreaterThan(20)
+    expect(item('Reinforcing Rune (Minor)')?.rune).toMatchObject({
+      slot: 'reinforcing',
+      onto: 'shield',
+      reinforcing: { hardness: 3, hp: 44, bt: 22, max: { hardness: 8, hp: 64, bt: 32 } },
+    })
+    expect(item('Bloodletting Kukri')).toMatchObject({
+      kind: 'weapon',
+      base: 'Kukri',
+      ranged: false,
+      fundamental: { potency: 1, striking: 1, resilient: 0 },
+    })
+    expect(item('Electric Eelskin')).toMatchObject({
+      kind: 'armor',
+      category: 'light',
+      fundamental: { potency: 1, resilient: 1 },
+    })
+    expect(item('Sturdy Shield (Minor)')).toMatchObject({
+      kind: 'shield',
+      shieldStats: { hardness: 8, hp: 64, bt: 32, ac: 2 },
+    })
+    expect(item('Adamantine Buckler (Standard-Grade)')?.shieldStats).toMatchObject({
+      hardness: 8,
+      hp: 32,
+      bt: 16,
+    })
+    expect(core(data.arms).length).toBeGreaterThan(100)
+    expect(item('Collar of Empathy')?.kind).toBe('companion')
+    expect(item('Cane')).toMatchObject({ kind: 'assistive', source: { book: 'Player Core' } })
+  })
+
+  it('reads staves, wands and worn items as printed (GM Core pp. 279–286)', () => {
+    expect(item('Staff of Fire')).toMatchObject({
+      level: 3,
+      price: 6000,
+      spells: [
+        { rank: 0, names: ['Ignition'] },
+        { rank: 1, names: ['Breathe Fire'] },
+      ],
+    })
+    const greater = item('Staff of Fire (Greater)')?.spells
+    expect(greater?.find((r) => r.rank === 1)?.names).toEqual(['Breathe Fire'])
+    expect(greater?.find((r) => r.rank === 3)?.names).toEqual(['Floating Flame', 'Fireball'])
+    // Staff spells are the data's spells (a limit in brackets aside), except legacy names a
+    // reprinted staff still prints (Dragonprism Staff's burning hands).
+    const spellNames = new Set(data.spells.map((sp) => sp.name))
+    const listed = data.staves.flatMap((st) => (st.spells ?? []).flatMap((r) => r.names))
+    const unknown = listed.filter((n) => !spellNames.has(n.replace(/\s*\([^)]*\)$/, '')))
+    expect(unknown.length / listed.length).toBeLessThan(0.05)
+    // Legacy names a staff still prints go to their remastered spells (GM Core p. 279); spells
+    // from setting or legacy books stay as printed and are listed as missing.
+    const prism = item('Dragonprism Staff')!
+    expect(prism.spells?.find((r) => r.rank === 1)?.names).toContain('Breathe Fire')
+    expect(prism.spells?.find((r) => r.rank === 2)?.names).toContain('Acid Grip')
+    expect(item('Staff of Air (Greater)')?.spells?.flatMap((r) => r.names)).toContain('Mist')
+    for (const st of data.staves)
+      for (const n of (st.spells ?? []).flatMap((r) => r.names))
+        if (!spellNames.has(n.replace(/\s*\([^)]*\)$/, '')))
+          expect(st.missingSpells, `${st.name}: ${n}`).toContain(n)
+    expect(prism.missingSpells).toEqual(['reflective scales'])
+    // A specific wand casts its own spell (GM Core p. 282); a Magic Wand holds one you pick.
+    expect(item('Wand of Smoldering Fireballs (5th-Rank Spell)')).toMatchObject({
+      castsSpell: 'Fireball',
+      spellRank: 5,
+    })
+    expect(item('Wand of Choking Mist (2nd-Rank Spell)')?.castsSpell).toBe('Mist')
+    expect(item('Wand of Tormented Slumber')).toMatchObject({ castsSpell: 'Sleep', spellRank: 4 })
+    expect(item('Magic Wand (1st-rank Spell)')?.castsSpell).toBeUndefined()
+    expect(item('Wand of Widening (1st-rank Spell)')?.castsSpell).toBeUndefined()
+    expect(greater?.find((r) => r.rank === 0)?.names).toEqual(['Ignition'])
+    expect(item('Magic Wand (1st-rank Spell)')).toMatchObject({
+      level: 3,
+      price: 6000,
+      spellRank: 1,
+      activations: [{ as: 'Cast a Spell', frequency: 'once per day, plus overcharge' }],
+    })
+    expect(item('Boots of Bounding')).toMatchObject({
+      kind: 'worn',
+      traits: ['Invested', 'Magical'],
+      bonuses: [
+        { value: 5, type: 'item', selector: 'speed' },
+        { selector: 'skills', when: expect.any(String) },
+      ],
+    })
+    // An activation's bonus is for its trigger, not a constant one.
+    expect(item('Bracers of Missile Deflection')?.bonuses).toBeUndefined()
+    expect(item('Bracers of Missile Deflection')?.activations[0]).toMatchObject({
+      actions: 'reaction',
+      frequency: 'once per day',
+    })
+    expect(item('Rope')).toMatchObject({ kind: 'gear', price: 50, bulk: 0.1 })
+    // Rage of Elements' aeon stones, which AoN files under the legacy aeon stone, take GM
+    // Core's aeon stone text and their own (p. 98), their bonus against Hide and Sneak only.
+    expect(item('Aeon Stone (Cymophane Cabochon)')).toMatchObject({
+      parent: 'equipment-3055',
+      source: { book: 'Rage of Elements', page: 98 },
+      bonuses: [{ value: 2, selector: 'perception', when: expect.stringMatching(/Hide/) }],
+    })
+    for (const i of data.magicItems) {
+      expect(i.text, i.name).not.toBe('')
+      if (i.parent) expect(i.parent, i.name).not.toBe('equipment-407')
+    }
   })
 
   it('gives deities what a cleric needs', () => {

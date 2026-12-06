@@ -40,7 +40,14 @@ async function loadCampaigns() {
   campaignByCharacter.value = map
 }
 
+const route = useRoute()
+
 onMounted(async () => {
+  // The PF2e builder's "start a blank sheet" link lands here with `?blank=pf2e`.
+  if (route.query.blank === 'pf2e') {
+    openBlank('pf2e')
+    void navigateTo({ query: {} }, { replace: true })
+  }
   try {
     await Promise.all([store.fetchMine(), loadCampaigns()])
   } catch (err) {
@@ -54,11 +61,16 @@ function nimbleClass(c: (typeof store.characters)[number]): string {
 }
 
 function start(system: GameSystem) {
-  // Nimble heroes are built from class data in a dedicated flow.
-  if (system === 'nimble') {
-    void navigateTo('/characters/new/nimble')
+  // Nimble and PF2e heroes are built from class data in a dedicated flow; the PF2e builder
+  // links back here for a blank sheet.
+  if (system === 'nimble' || system === 'pf2e') {
+    void navigateTo(`/characters/new/${system}`)
     return
   }
+  openBlank(system)
+}
+
+function openBlank(system: GameSystem) {
   newSystem.value = system
   newName.value = ''
   createOpen.value = true
@@ -160,7 +172,13 @@ async function create() {
         <div class="row" style="justify-content: flex-end">
           <button type="button" class="btn btn--ghost" @click="createOpen = false">Cancel</button>
           <button type="submit" class="btn" :disabled="creating || !newName.trim()">
-            {{ creating ? 'Creating…' : 'Create character' }}
+            {{
+              creating
+                ? 'Creating…'
+                : newSystem === 'pf2e'
+                  ? 'Create blank sheet'
+                  : 'Create character'
+            }}
           </button>
         </div>
       </form>

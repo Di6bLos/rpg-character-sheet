@@ -31,8 +31,9 @@ export interface Pf2eRecord {
   /** Names of the legacy entries this one replaces. */
   replaces?: string[]
   /**
-   * What AoN's entry leaves out that the book prints (a druidic order's skill, feat and order
-   * spell; an awakened animal's Hit Points), for the builder to say instead of guessing.
+   * What AoN's entry leaves out that the book prints (an awakened animal's Hit Points), for the
+   * builder to say instead of guessing. A druidic order's skill, feat and order spell are
+   * hand-encoded in `data/pf2e/subclassGrants.ts` instead.
    */
   gap?: string
 }
@@ -51,6 +52,8 @@ export interface Pf2eSubclassOption extends Pf2eRecord {
   level?: number
   /** Skills the option makes you trained in (a patron's, a rogue's racket…). */
   skills: string[]
+  /** The spell tradition it sets (a sorcerer's bloodline, a witch's patron, an eidolon). */
+  traditions: string[]
   /** Witch lessons: "Basic", "Greater" or "Major". */
   lessonType?: string
   /** Commander tactics: "Mobility", "Offensive"… */
@@ -80,8 +83,16 @@ export interface Pf2eClassDef extends Pf2eRecord {
   traditions: string[]
   /** Class advancement table: what each level grants, by the book's names. */
   advancement: { level: number; features: string[] }[]
-  /** Spells per day for slot casters: cantrips, then slots for ranks 1–10. */
-  spellSlots?: { level: number; cantrips: number; slots: number[] }[]
+  /**
+   * Spells per day for slot casters: cantrips, then slots for ranks 1–10. `extra`: a second
+   * track the table prints after a plus sign (an animist's apparition slots, "2+1").
+   */
+  spellSlots?: {
+    level: number
+    cantrips: number
+    slots: number[]
+    extra?: { cantrips: number; slots: number[] }
+  }[]
   features: Pf2eClassFeature[]
   subclasses: Pf2eSubclassOption[]
 }
@@ -147,9 +158,29 @@ export interface Pf2eFeatDef extends Pf2eRecord {
   classes: string[]
   /** Ancestry or versatile heritage names whose feat list includes it. */
   ancestries: string[]
+  /** Archetypes whose feat list includes it (Player Core p. 215). */
   archetypes: string[]
+  /**
+   * The level an archetype lists it at when that differs from `level` (an Additional Feat,
+   * Player Core p. 215: Advanced Warden is a 6th-level Beastmaster feat).
+   */
+  archetypeLevels?: Record<string, number>
   general: boolean
   skill: boolean
+}
+
+/**
+ * An archetype (Player Core pp. 215–216): its introduction, AoN's categories (Multiclass for
+ * the class archetypes, Combat Style, Profession…) and its dedication feat. The feats are in
+ * `feats`, by their `archetypes`.
+ */
+export interface Pf2eArchetypeDef extends Pf2eRecord {
+  /** The level of its dedication feat. */
+  level: number
+  categories: string[]
+  prerequisites?: string
+  /** The dedication feat's AoN id. */
+  dedication?: string
 }
 
 /** The class options that list a spell, by name ("Lesson of Shadow", a deity's domain…). */
@@ -185,7 +216,8 @@ export interface Pf2eSpellDef extends Pf2eRecord, Pf2eSpellLinks {
   heightened?: Pf2eHeightening
   /** A psychic's amped heightening ("Amp Heightened (+2)"). */
   ampHeightened?: Pf2eHeightening
-  /** Focus spells: the classes whose focus spell it is (a domain spell is the cleric's). */
+  /** Focus spells and class cantrips (compositions, hexes): the classes they belong to (a domain
+   * spell is the cleric's). */
   classes: string[]
 }
 
@@ -228,6 +260,180 @@ export interface Pf2eShieldDef extends Pf2eRecord {
   speedPenalty: number
 }
 
+/**
+ * What an item is: adventuring gear or an assistive item, a consumable (potion, elixir,
+ * scroll, talisman, magical or alchemical ammunition, oil, bomb, poison, another
+ * consumable like holy water), a snare, a held or worn magic item or one for a companion, a
+ * weapon, armor or shield rune, a staff or a wand, or a specific or precious-material weapon,
+ * armor or shield (GM Core chapter 11, Player Core 2 chapter 6).
+ */
+export type Pf2eItemKind =
+  | 'gear'
+  | 'potion'
+  | 'elixir'
+  | 'scroll'
+  | 'talisman'
+  | 'ammunition'
+  | 'oil'
+  | 'bomb'
+  | 'held'
+  | 'worn'
+  | 'rune'
+  | 'staff'
+  | 'wand'
+  | 'poison'
+  | 'snare'
+  | 'consumable'
+  | 'assistive'
+  | 'companion'
+  | 'armor'
+  | 'weapon'
+  | 'shield'
+
+/**
+ * An item's activation (GM Core p. 220): its actions, or what it takes when that isn't only
+ * actions ("Cast a Spell", "Strike"), traits, frequency, trigger, requirements and effect.
+ * A consumable's effect is its rules text.
+ */
+export interface Pf2eActivation {
+  /** The activation's own name ("Activate—Dim the Lights"). */
+  name?: string
+  actions?: Pf2eActionCost
+  /** "Cast a Spell", "Strike", "Interact" when the line names one. */
+  as?: string
+  traits: string[]
+  frequency?: string
+  trigger?: string
+  requirements?: string
+  cost?: string
+  effect?: string
+}
+
+/**
+ * A bonus an item gives to a statistic the sheet rolls (Player Core p. 400). One that holds
+ * only sometimes ("to High Jump and Long Jump", "against poisons") keeps its sentence in
+ * `when` and is shown, not applied.
+ */
+export interface Pf2eItemBonus {
+  value: number
+  type: 'item' | 'status' | 'circumstance'
+  selector: Pf2eSelector
+  skills?: string[]
+  when?: string
+}
+
+export interface Pf2eItemDamage {
+  dice: string
+  /** Lowercase damage type ("fire"). */
+  type: string
+}
+
+/** A rune's damage against some foes only ("to undead", "against an unholy target"). */
+export interface Pf2eRuneVsDamage extends Pf2eItemDamage {
+  vs: string
+  persistent?: boolean
+  /** It replaces the rune's usual damage (holy: 2d4 instead of 1d4 against unholy). */
+  instead?: boolean
+}
+
+/** A rune's numbers (GM Core pp. 224–237). */
+export interface Pf2eRuneNumbers {
+  /** A fundamental rune (potency, striking, resilient, a shield's reinforcing) or a property rune. */
+  slot: 'potency' | 'striking' | 'resilient' | 'reinforcing' | 'property'
+  onto: 'weapon' | 'armor' | 'shield'
+  /**
+   * A reinforcing rune (GM Core p. 232): what it adds to a shield's Hardness, HP and BT, and
+   * the most it can raise them to.
+   */
+  reinforcing?: {
+    hardness: number
+    hp: number
+    bt: number
+    max: { hardness: number; hp: number; bt: number }
+  }
+  /** Potency +1–4; striking 1–4 (striking, greater, major, mythic); resilient +1–4. */
+  value?: number
+  /** A property rune's damage on a hit (flaming: 1d6 fire). */
+  damage?: Pf2eItemDamage
+  /** Persistent damage it deals on a hit (wounding: 1d6 bleed), a condition apart (p. 445). */
+  persistent?: Pf2eItemDamage
+  /** Damage only against some foes (vitalizing: 1d6 persistent vitality to undead). */
+  vs?: Pf2eRuneVsDamage[]
+  /** What it does on a critical hit, as printed with its grade's numbers. */
+  crit?: string
+  /** Keen (GM Core p. 237): a natural 19 that hits is a critical hit. */
+  keen?: boolean
+  /** Its Usage line: "etched onto a melee weapon", "etched onto light armor". */
+  usage: string
+}
+
+/** The numbers the sheet uses from an item, read from its text by the generator. */
+export interface Pf2eItemNumbers {
+  /** Hit Points it restores (Healing Potion (Minor): 1d8, GM Core p. 259). */
+  healing?: string
+  /** Bonuses it gives: a consumable's while its effect lasts, a worn or held item's always. */
+  bonuses?: Pf2eItemBonus[]
+  /** How long a consumable's effect lasts ("1 minute", "10 minutes"). */
+  duration?: string
+  /** A bomb (GM Core p. 244): damage, persistent and splash damage, item bonus to its attack. */
+  bomb?: {
+    damage: Pf2eItemDamage
+    persistent?: Pf2eItemDamage
+    splash?: number
+    attack?: number
+  }
+  rune?: Pf2eRuneNumbers
+  /** A staff's spells by rank (cantrips at 0), its lower types' included (GM Core p. 278). */
+  spells?: { rank: number; names: string[] }[]
+  /** Staff spells from setting or legacy books the data leaves out, as printed. */
+  missingSpells?: string[]
+  /** The spell rank a scroll or wand holds (GM Core pp. 262, 282). */
+  spellRank?: number
+  /** The spell a specific wand casts, by name (Wand of Smoldering Fireballs: Fireball). */
+  castsSpell?: string
+  /**
+   * A poison's affliction (GM Core p. 249): its save and DC, onset, maximum duration and
+   * stages as printed, and how it's delivered (injury poisons go on a weapon).
+   */
+  poison?: {
+    dc: number
+    save: string
+    exposure: string[]
+    onset?: string
+    maxDuration?: string
+    stages: string[]
+  }
+  /** A specific weapon, armor or shield's base item (Bloodletting Kukri: Kukri). */
+  base?: string
+  /** A specific weapon's base is a ranged weapon. */
+  ranged?: boolean
+  /** A specific armor's base armor category (light, medium, heavy). */
+  category?: string
+  /** The fundamental runes a specific weapon or armor comes with ("+1 striking kukri"). */
+  fundamental?: { potency: number; striking: number; resilient: number }
+  /** A specific or precious-material shield's Hardness, HP and BT, and its AC bonus. */
+  shieldStats?: { hardness: number; hp: number; bt: number; ac?: number }
+  /** The item's text says you can Shield Block with it (Player Core p. 262). */
+  grantsShieldBlock?: boolean
+}
+
+/**
+ * An item from GM Core and the other open books: one record per grade for items printed with
+ * several ("Healing Potion (Lesser)"), its text the item's own followed by the grade's.
+ */
+export interface Pf2eItemDef extends Pf2eRecord, Pf2eItemNumbers {
+  kind: Pf2eItemKind
+  /** AoN's id of the entry the grades share. */
+  parent?: string
+  level: number
+  /** Price in copper pieces. */
+  price: number
+  /** 0.1 is light (L), 0 negligible. */
+  bulk: number
+  usage?: string
+  activations: Pf2eActivation[]
+}
+
 export interface Pf2eConditionDef extends Pf2eRecord {
   /** Has a value, like frightened 2. */
   valued: boolean
@@ -263,4 +469,156 @@ export interface Pf2eDeityDef extends Pf2eRecord {
   alternateDomains: string[]
   /** Spells a cleric of this deity adds to their list, by name. */
   clericSpells: string[]
+}
+
+/** What a modifier applies to. `checks` is every check and DC; `saves` every saving throw. */
+export type Pf2eSelector =
+  | 'ac'
+  | 'attack'
+  | 'damage'
+  | 'perception'
+  | 'fortitude'
+  | 'reflex'
+  | 'will'
+  | 'saves'
+  | 'skills'
+  | 'checks'
+  | 'speed'
+  | 'initiative'
+
+/**
+ * One structured piece of what an ability does, read by `utils/pf2eEffects.ts`. Hand-written
+ * per ability in `data/pf2e/effects.ts` from its rules text; anything the kinds can't say
+ * stays in `note` for the player.
+ */
+export type Pf2eEffect =
+  /**
+   * A bonus or penalty. `melee` limits it to melee Strikes, `weapons` to agile or finesse
+   * ones, `skills` to the named skills; `agileHalf` halves it for agile attacks; `byLevel`
+   * replaces `value` from a level on (the last entry at or below the hero's level).
+   */
+  | {
+      kind: 'modifier'
+      selector: Pf2eSelector[]
+      value: number
+      type: 'status' | 'circumstance' | 'item' | 'untyped'
+      melee?: boolean
+      agileHalf?: boolean
+      /** Agile or finesse Strikes (Precise Strike), or unarmed ones (an animal instinct's). */
+      weapons?: 'agileFinesse' | 'unarmed'
+      skills?: string[]
+      byLevel?: [level: number, value: number][]
+      /** Effects whose bonus of the same type this one adds to instead of the higher counting. */
+      cumulativeWith?: string[]
+      /** Only for these actions' checks, rolled from the Actions panel (Make an Impression). */
+      actions?: string[]
+      /** From this level on (a doctrine's or specialization's later benefit). */
+      level?: number
+    }
+  /** A different multiple attack penalty (the Flurry edge against hunted prey). */
+  | { kind: 'map'; second: number; third: number; agileSecond: number; agileThird: number }
+  /** Damage with finesse melee Strikes uses this attribute when it's higher (Thief). */
+  | { kind: 'damageAttribute'; attr: Pf2eAttr }
+  /** Damage by the Strike's proficiency rank (weapon specialization). */
+  | { kind: 'specialization'; damage: Partial<Record<Pf2eRank, number>> }
+  /** A condition the effect gives (Enlarge: clumsy 1; Haste: quickened). */
+  | { kind: 'condition'; name: string; value?: number }
+  /** A Dexterity cap on AC (Mountain Stance: +0). */
+  | { kind: 'dexCap'; value: number }
+  /** Extra damage dice on Strikes while a condition holds (sneak attack on an off-guard foe). */
+  | {
+      kind: 'damageDice'
+      /** Dice by level: the last entry at or below the hero's level applies. */
+      dice: [level: number, dice: string][]
+      /** `always`: while the effect is on (Qi Form's 1d6, Weapon Surge's spirit dice). */
+      when: 'offGuard' | 'huntedPrey' | 'stratagem' | 'always'
+      /** Which Strikes: agile, finesse or ranged (sneak attack), or unarmed (Inner Upheaval). */
+      weapons?: 'agileFinesseRanged' | 'unarmed'
+      label: string
+    }
+  /** Temporary Hit Points when turned on: level + CON (Rage), level, half level, a number. */
+  | { kind: 'tempHp'; formula: Pf2eAmount }
+  /** The dying value at which the hero dies (Diehard: 5). */
+  | { kind: 'deathAt'; value: number }
+  /** Change to recovery check DCs (Toughness: −1). */
+  | { kind: 'recoveryDc'; value: number }
+  /** A degree of success turned into another on a save (Juggernaut: success → critical success). */
+  | {
+      kind: 'degree'
+      save: 'Fortitude' | 'Reflex' | 'Will' | 'all'
+      from: Pf2eDegreeName
+      to: Pf2eDegreeName
+      /** Only against these effects ("a fear effect"): shown on the roll, not applied. */
+      against?: string
+      level?: number
+    }
+  /** A proficiency rank the ability raises the statistic to (Juggernaut: Fortitude master). */
+  | {
+      kind: 'proficiency'
+      stat: 'Fortitude' | 'Reflex' | 'Will' | 'Perception' | 'Class DC' | 'AC' | 'attack' | 'spell'
+      rank: Pf2eRank
+      level?: number
+    }
+  /** Resistance the hero has, by an amount or a formula, plus `add` (Raging Resistance: 3 + CON). */
+  | {
+      kind: 'resistance'
+      type: string
+      amount: Pf2eAmount
+      add?: number
+      min?: number
+      level?: number
+    }
+  /** The fist's damage die (Powerful Fist: d6). */
+  | { kind: 'fistDie'; die: number }
+
+/** An amount by the hero's level or Constitution, or a number. */
+export type Pf2eAmount =
+  | number
+  | 'level'
+  | 'halfLevel'
+  | 'doubleLevel'
+  | 'tripleLevel'
+  | 'con'
+  | 'levelPlusCon'
+
+export type Pf2eDegreeName = 'critical success' | 'success' | 'failure' | 'critical failure'
+
+/** When a toggle turned on by a use ends by itself (Shield: at the start of your next turn). */
+export type Pf2eEnds =
+  | 'startOfTurn'
+  | 'endOfTurn'
+  | 'endOfNextTurn'
+  | 'trigger'
+  | 'minute'
+  | 'encounter'
+
+export interface Pf2eEffectDef {
+  /** The feat, class feature, action or spell it belongs to, by name. */
+  name: string
+  source: Pf2eSource
+  /**
+   * `permanent`: on whenever the hero has the ability. `toggle`: the hero turns it on.
+   * `given`: an ally's effect on the hero (Bless), chosen from a list.
+   */
+  mode: 'permanent' | 'toggle' | 'given'
+  /**
+   * The ability the hero must have when `name` isn't one (a barbarian instinct's Rage damage,
+   * a bloodline's blood magic), and its kind ("Instinct", "Bloodline") when names repeat.
+   */
+  has?: { name: string; type?: string }
+  effects: Pf2eEffect[]
+  /** Values for a `given` effect that scales (Heroism +1/+2/+3); modifiers use the chosen one. */
+  values?: number[]
+  /** Only while this other effect is on (the ranger's edges need Hunt Prey). */
+  requires?: string
+  /** A toggle that ends when the hero falls unconscious (Rage). */
+  endsWhenUnconscious?: boolean
+  /** Rules the effect can't apply itself, shown while it's on. */
+  note?: string
+  /** A toggle that ends by itself, by the turn steps. */
+  ends?: Pf2eEnds
+  /** A consumable's effect: rounds of its duration left (10 a minute), counted by the turn steps. */
+  rounds?: number
+  /** Read from the ability's text by utils/pf2eAbilityRules.ts rather than written here. */
+  derived?: boolean
 }

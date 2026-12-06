@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { RosterEntry } from '../types'
 import {
   authorLabel,
+  sigilSlugs,
+  conditionLabels,
   heroDead,
+  pf2eDeathAt,
   heroStable,
   deathSavesLine,
   downStatus,
@@ -98,6 +101,22 @@ describe('heroDead', () => {
     expect(dyingLine(s)).toBe('')
   })
 
+  it('reads a doomed PF2e hero as Dead at the lower Dying value, as the sheet engine does', () => {
+    expect(pf2eDeathAt({ doomed: 1 })).toBe(3)
+    expect(heroDead({ dying: 3, doomed: 1 })).toBe(true)
+    expect(downStatus({ dying: 3, doomed: 1 })).toBe('Dead')
+    expect(heroDead({ dying: 2, doomed: 1 })).toBe(false)
+    expect(pf2eDeathAt({})).toBe(4)
+  })
+
+  it('gives a PF2e hero with Diehard one more Dying step, from the summary or a live sheet', () => {
+    expect(pf2eDeathAt({ featNames: ['Diehard'] })).toBe(5)
+    expect(heroDead({ dying: 4, featNames: ['Diehard'] })).toBe(false)
+    expect(heroDead({ dying: 4, featNames: ['Diehard'], doomed: 1 })).toBe(true)
+    const live = { dying: 4, feats: [{ name: 'Diehard' }] } as Parameters<typeof heroDead>[0]
+    expect(heroDead(live)).toBe(false)
+  })
+
   it('not below Dying 4 or three failures', () => {
     expect(heroDead({ deathSaves: { successes: 0, failures: 2 } })).toBe(false)
     expect(heroDead({ dying: 3 })).toBe(false)
@@ -143,5 +162,29 @@ describe('hpTone / hpClass', () => {
     expect(hpClass(30, 30)).toBe('')
     expect(hpClass(10, 30)).toBe('hp--accent')
     expect(hpClass(0, 30)).toBe('hp--danger')
+  })
+})
+
+describe('conditionLabels', () => {
+  it('gives PF2e valued conditions their value, 1 when the sheet has none', () => {
+    expect(conditionLabels(['Frightened', 'Prone', 'Sickened'], 'pf2e', { Frightened: 2 })).toEqual(
+      ['Frightened 2', 'Prone', 'Sickened 1'],
+    )
+  })
+
+  it('leaves other systems by name', () => {
+    expect(conditionLabels(['Frightened'], 'nimble', { Frightened: 2 })).toEqual(['Frightened'])
+    expect(conditionLabels(['Frightened'], 'dnd5e')).toEqual(['Frightened'])
+  })
+})
+
+describe('sigilSlugs (class sigils are Nimble art)', () => {
+  const row = (system: 'nimble' | 'pf2e' | 'dnd5e', classSlug: string) =>
+    ({ character_system: system, summary: { classSlug } }) as unknown as RosterEntry
+
+  it('keeps a Nimble hero’s class slug and drops another system’s', () => {
+    const rows = [row('nimble', 'commander'), row('pf2e', 'commander'), row('dnd5e', 'fighter')]
+    sigilSlugs(rows)
+    expect(rows.map((r) => r.summary?.classSlug)).toEqual(['commander', undefined, undefined])
   })
 })

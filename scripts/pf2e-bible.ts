@@ -14,6 +14,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { safeOutDir } from './lib/safeOutDir'
 import {
   type AonDoc as Doc,
   classOfType as typeOf,
@@ -21,15 +22,20 @@ import {
   closedArchetypeFeat,
   closedArchetypes,
   closedBooks,
+  closedPrerequisite,
   heritageAncestry,
+  leadNamesClosed,
   loadAon,
   located,
   orcProblems,
   page,
   remaster,
+  openSource,
   shareable,
   slug,
   withoutArchetypes,
+  withoutClosedPrerequisites,
+  withoutClosedMentions,
   withoutDeities,
   withoutLegacy,
 } from './lib/aon'
@@ -63,16 +69,18 @@ const everything = loadAon(DATA)
 const DEITIES = everything.filter((d) => d.category === 'deity').map((d) => d.name)
 /** Setting and legacy-only archetypes: their own feats go, other feats lose their names. */
 const CLOSED_ARCHETYPES = closedArchetypes(everything, DEITIES)
+/** Legacy and setting books, left out of the ORC set wherever they're cited or named. */
+const CLOSED_BOOKS = closedBooks(everything)
 const docs = everything.filter(
   (d) =>
     !ORC_ONLY ||
     (remaster(d) &&
       !LORE.has(d.category) &&
       shareable(d, DEITIES) &&
-      !closedArchetypeFeat(d, CLOSED_ARCHETYPES)),
+      !closedArchetypeFeat(d, CLOSED_ARCHETYPES) &&
+      !closedPrerequisite(d, CLOSED_ARCHETYPES) &&
+      !leadNamesClosed(cleanMarkdown(d.markdown ?? '', 1, new Map()), CLOSED_BOOKS)),
 )
-/** Legacy and setting books, left out of the ORC set wherever they're cited. */
-const CLOSED_BOOKS = closedBooks(everything)
 const byId = new Map(docs.map((d) => [d.id, d]))
 const placed = new Set<string>()
 /** Entries already printed inside another (`<document>`), so book order doesn't repeat them. */
@@ -87,10 +95,15 @@ const byName = (a: Doc, b: Doc) =>
   a.name.localeCompare(b.name) || Number(remaster(b)) - Number(remaster(a))
 const byLevel = (a: Doc, b: Doc) => (a.level ?? 0) - (b.level ?? 0) || byName(a, b)
 
+/** A legacy name the ORC set doesn't print: a closed archetype or its dedication (Drow Shootist). */
+const closedName = (n: string) =>
+  ORC_ONLY && CLOSED_ARCHETYPES.has(n.replace(/ Dedication$/, '').trim())
+
 function edition(d: Doc) {
   const tag = remaster(d) ? 'Remaster (ORC)' : 'Legacy (OGL)'
+  const legacy = (d.legacy_name ?? []).filter((n) => !closedName(n))
   const later = d.remaster_name?.length ? ` · remastered as ${d.remaster_name.join(', ')}` : ''
-  const earlier = d.legacy_name?.length ? ` · replaces legacy ${d.legacy_name.join(', ')}` : ''
+  const earlier = legacy.length ? ` · replaces legacy ${legacy.join(', ')}` : ''
   return `_${tag}${later}${earlier}_`
 }
 
@@ -99,7 +112,13 @@ function entry(d: Doc, h: number) {
   placed.add(d.id)
   const cleaned = cleanMarkdown(d.markdown ?? '', h, byId, embed, new Set([d.id]))
   const body = ORC_ONLY
-    ? withoutArchetypes(withoutDeities(withoutLegacy(cleaned, CLOSED_BOOKS)), CLOSED_ARCHETYPES)
+    ? withoutClosedPrerequisites(
+        withoutArchetypes(
+          withoutDeities(withoutClosedMentions(withoutLegacy(cleaned, CLOSED_BOOKS), CLOSED_BOOKS)),
+          CLOSED_ARCHETYPES,
+        ),
+        CLOSED_ARCHETYPES,
+      )
     : cleaned
   const [first = '', ...rest] = body.split('\n')
   const head = first.startsWith('#') ? first : `${'#'.repeat(h)} ${d.name}`
@@ -140,6 +159,11 @@ function byLevelSections(list: Doc[], label = 'Level') {
 
 const of = (...cats: string[]) => docs.filter((d) => cats.includes(d.category))
 
+const unsafe = safeOutDir(OUT, ROOT)
+if (unsafe) {
+  console.error(unsafe)
+  process.exit(1)
+}
 rmSync(OUT, { recursive: true, force: true })
 
 // --- Rules chapters, one file per book, in book order ---------------------
@@ -147,7 +171,7 @@ rmSync(OUT, { recursive: true, force: true })
   const rules = of('rules', 'sidebar')
   const books = new Map<string, Doc[]>()
   for (const d of rules) {
-    const b = d.primary_source ?? 'Unknown'
+    const b = openSource(d) ?? d.primary_source ?? 'Unknown'
     books.set(b, [...(books.get(b) ?? []), d])
   }
   const rank = (book: string) => (CORE.includes(book) ? CORE.indexOf(book) : CORE.length)
@@ -411,7 +435,7 @@ for (const c of classNames) {
   const other = feats.filter((d) => !placed.has(d.id))
   const bySource = new Map<string, Doc[]>()
   for (const d of other)
-    bySource.set(d.primary_source ?? '?', [...(bySource.get(d.primary_source ?? '?') ?? []), d])
+    bySource.set(openSource(d) ?? '?', [...(bySource.get(openSource(d) ?? '?') ?? []), d])
   write(
     'feats/other.md',
     'Other feats',

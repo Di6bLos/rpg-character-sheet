@@ -1,6 +1,15 @@
 // System-specific sheet data stored in characters.sheet (jsonb).
 // Every sheet shares SheetCommon so rosters and the GM console can read a
 // character's headline numbers without knowing its system.
+import type {
+  Pf2eActivation,
+  Pf2eEffectDef,
+  Pf2eItemDamage,
+  Pf2eItemKind,
+  Pf2eItemNumbers,
+  Pf2eRuneNumbers,
+  Pf2eRuneVsDamage,
+} from '~/data/pf2e/types'
 
 export interface SheetCommon {
   /** Race / ancestry. */
@@ -31,6 +40,8 @@ export interface LevelHistoryEntry {
   before: Record<string, unknown>
   /** What was picked (Nimble sheets built from class data), to replay the level. */
   nimble?: NimbleLevelInput
+  /** What was picked (PF2e sheets built from class data), to replay the level. */
+  pf2e?: Pf2eLevelInput
 }
 
 export interface NimbleLevelInput {
@@ -51,8 +62,79 @@ export interface InventoryItem {
   /** Nimble: short label such as Weapon or Armor. */
   tag?: string
   custom?: CustomItem
+  /** PF2e: what the inventory tracks about the item; `qty` stays the Bulk of one. */
+  pf2e?: Pf2eItemState
   /** Nimble: armor or a shield the hero is wearing; what they wear sets their Armor. */
   worn?: boolean
+}
+
+/**
+ * A Pathfinder 2e item on the sheet (Player Core pp. 269–271, GM Core pp. 219–225), with a
+ * copy of the numbers its data record gives so the sheet works without loading the data.
+ */
+export interface Pf2eItemState extends Pf2eItemNumbers {
+  /** AoN id of the record it was added from; absent for hand-written items. */
+  id?: string
+  kind?: Pf2eItemKind | 'weapon' | 'armor' | 'shield'
+  count: number
+  /** Bulk of one: 0.1 is light, 0 negligible (Player Core p. 269). */
+  bulk: number
+  level?: number
+  /** Price of one in copper pieces. */
+  price?: number
+  /** Worn, held, or stowed (carried in a pack). Armor carried rather than worn is 1 Bulk more. */
+  carry: 'worn' | 'held' | 'stowed'
+  usage?: string
+  traits?: string[]
+  /** Invested now (GM Core p. 219). */
+  invested?: boolean
+  /** Invested since daily preparations, even if taken off since: it counts against the 10. */
+  investedToday?: boolean
+  activations?: Pf2eActivation[]
+  /** Armor's category (light, medium, heavy, unarmored) and a weapon's melee or ranged, for runes. */
+  category?: string
+  ranged?: boolean
+  /** Runes etched on a weapon or armor (GM Core pp. 224–225). */
+  runes?: Pf2eItemRunes
+  /** A staff's charges left today (GM Core p. 278). */
+  charges?: number
+  /** A wand's day (GM Core p. 282): cast, overcharged, broken or destroyed. */
+  wand?: { cast: boolean; overcharged: boolean; broken: boolean }
+  /** The spell in a scroll or wand, at the item's rank. */
+  spell?: { id: string; name: string; rank: number }
+  /** An item that grants Shield Block while held, as its text says (Scale of Igroon). */
+  shieldBlock?: boolean
+  /**
+   * An injury poison applied to this weapon (GM Core p. 249): its affliction, spent by the next
+   * Strike that hits.
+   */
+  poisoned?: { name: string; dc: number; save: string; stages: string[]; maxDuration?: string }
+}
+
+export interface Pf2eItemRunes {
+  /** Weapon or armor potency +0–4. */
+  potency: number
+  /** Striking 0–4: extra weapon damage dice (striking, greater, major, mythic). */
+  striking: number
+  /** Resilient +0–4: item bonus to saves. */
+  resilient: number
+  property: Pf2ePropertyRune[]
+  /** A shield's reinforcing rune (GM Core p. 232), by name, with what it adds. */
+  reinforcing?: { id: string; name: string } & NonNullable<Pf2eRuneNumbers['reinforcing']>
+}
+
+export interface Pf2ePropertyRune {
+  id: string
+  name: string
+  level: number
+  damage?: Pf2eItemDamage
+  /** Persistent damage on a hit (wounding), a condition the target tracks. */
+  persistent?: Pf2eItemDamage
+  /** Damage against some foes only (vitalizing against undead). */
+  vs?: Pf2eRuneVsDamage[]
+  crit?: string
+  /** Keen: a natural 19 that hits is a critical hit (GM Core p. 237). */
+  keen?: boolean
 }
 
 export type CustomItemEffectKind =
@@ -116,6 +198,24 @@ export interface Dnd5eSheet extends SheetCommon {
 }
 
 // --- Pathfinder 2e --------------------------------------------------------
+/** A PF2e level-up's picks (Player Core p. 29); ids are AoN ids. */
+export interface Pf2eLevelInput {
+  /** The four attribute boosts at 5th, 10th, 15th and 20th level, each to a different one. */
+  boosts: Pf2eAttr[]
+  /** Feat slot key (`class`, `skill`, `general`, `ancestry`) → feat id. */
+  feats: Record<string, string>
+  /** One skill per skill increase, in order. */
+  skills: string[]
+  /** Skills an Intelligence increase trains (Player Core p. 29). */
+  trained?: string[]
+  /** Spells learned, by pick key (`rank3`, `book`, `cantrip`) → spell ids. */
+  spells: Record<string, string[]>
+  /** Feature choices (a weapon group, a saving throw, a later subclass option) by key. */
+  choices: Record<string, string[]>
+  /** The free archetype variant turned on or off from this level (GM Core p. 84). */
+  freeArchetype?: boolean
+}
+
 export type Pf2eAttr = 'STR' | 'DEX' | 'CON' | 'INT' | 'WIS' | 'CHA'
 export type Pf2eRank = 'U' | 'T' | 'E' | 'M' | 'L'
 
@@ -136,6 +236,11 @@ export interface Pf2eStrike {
   name: string
   bonus: number
   agile: boolean
+  /** The attribute the attack roll uses (conditions like clumsy and enfeebled read it). */
+  attr?: Pf2eAttr
+  ranged?: boolean
+  /** The hero's proficiency rank with the weapon (weapon specialization reads it). */
+  rank?: Pf2eRank
   dmg: string
   type: string
   traits: string
@@ -147,9 +252,28 @@ export interface Pf2eFeat {
   action: string
   name: string
   desc: string
+  /** AoN id, for heroes made in the builder. */
+  id?: string
+  /** "once per day", "once per 10 minutes"… as the book puts it. */
+  frequency?: string
+  trigger?: string
+  requirements?: string
+  /** Its traits (Flourish, Attack, Press…), from the data. */
+  traits?: string[]
+  /** The archetype it was taken for (Player Core p. 215), shown grouped under it. */
+  archetype?: string
+  /** It is that archetype's dedication feat. */
+  dedication?: boolean
+  /** The feat that granted it (Basic Maneuver's fighter feat), which counts as one feat. */
+  via?: string
 }
 
 export interface Pf2eSheet extends SheetCommon {
+  /**
+   * The character's level, copied from the character by the sheet so rules on the sheet
+   * alone can tell when a later benefit starts (Warpriest's fifth doctrine at 15th).
+   */
+  level?: number
   heritage: string
   subclass: string
   deity: string
@@ -158,20 +282,229 @@ export interface Pf2eSheet extends SheetCommon {
   attrs: Record<Pf2eAttr, number>
   acRank: Pf2eRank
   hpPerLevel: number
-  shield: { name: string; hardness: number; hp: number; hpMax: number; bt: number; raised: boolean }
+  shield: {
+    name: string
+    /** Its circumstance bonus to AC while raised (Buckler +1, most +2); absent means +2. */
+    ac?: number
+    hardness: number
+    hp: number
+    hpMax: number
+    bt: number
+    raised: boolean
+  }
   /** Fortitude, Reflex, Will, Perception, Class DC. */
   saves: Pf2eProficiency[]
   tempHp: number
   dying: number
   wounded: number
+  /** Lowers the dying value at which the hero dies (Player Core p. 443). */
+  doomed?: number
   speed: string
   conditions: string[]
+  /** Values of valued conditions in `conditions` (frightened 2); absent means 1. */
+  conditionValues?: Record<string, number>
+  /**
+   * When each condition the player set an end for goes away: at the start or end of their next
+   * turn, or when the encounter ends (`PF2E_END_LABELS` in utils/pf2ePlay.ts). Absent: when
+   * they remove it.
+   */
+  conditionEnds?: Record<string, Pf2eConditionEnd>
+  /** Set during the hero's own turn to end "at the end of your next turn": this turn's end skips them. */
+  conditionHold?: string[]
+  /** Conditions no rest or effect lowers until a week passes (Resurrect's, Player Core p. 394). */
+  conditionsLocked?: string[]
+  /**
+   * Saved by the sheet editor for the battle board (`acParts` in utils/pf2ePlay.ts): the AC
+   * modifiers not from conditions or the raised shield, and the conditions effects give.
+   */
+  acParts?: {
+    mods: { value: number; type: 'status' | 'circumstance' | 'item' | 'untyped'; source: string }[]
+    given: Record<string, number>
+  }
+  /**
+   * Persistent damage conditions (Player Core p. 445), one per damage type: the dice or
+   * amount taken at the end of each turn, and the round of its last assisted recovery.
+   */
+  persistent?: { dice: string; type: string; assisted?: number }[]
+  /**
+   * Resistances, weaknesses and immunities the player wrote down (ancestry, items, the GM's
+   * call; p. 408). Effects add their own resistances on top.
+   */
+  defenses?: {
+    resistances: { type: string; value: number }[]
+    weaknesses: { type: string; value: number }[]
+    immunities: string[]
+  }
   skills: Pf2eSkill[]
   strikes: Pf2eStrike[]
   focus: { max: number; current: number; note: string }
   feats: Pf2eFeat[]
   bulkLimit: number
-  coins: { gp: number; sp: number; cp: number }
+  coins: { pp?: number; gp: number; sp: number; cp: number }
+  /** The sheet gave the hero encumbered for carrying too much (Player Core p. 269). */
+  bulkEncumbered?: boolean
+  /**
+   * Class slug from `data/pf2e` for heroes made in the builder; absent on hand-made
+   * sheets, which keep the free-text editing.
+   */
+  classSlug?: string
+  /** What the builder was given (AoN ids), so the build can be read back or redone. */
+  creation?: Pf2eCreation
+  /**
+   * Level-up choices later levels read, by key: a fighter's weapon group, a monk's path to
+   * perfection, an exemplar's epithets.
+   */
+  levelChoices?: Record<string, string[]>
+  /** Attributes holding a partial boost (Player Core p. 19: a boost to +4 or more). */
+  partialBoosts?: Pf2eAttr[]
+  /** The class's spellcasting, for casters (Player Core pp. 297–298). */
+  spellcasting?: Pf2eSpellcasting
+  /** Focus spells the hero knows; `focus` holds the pool. */
+  focusSpells?: Pf2eSpellRef[]
+  /** Spellcasting from multiclass archetypes, one entry per archetype (Player Core p. 215). */
+  archetypeCasting?: Pf2eArchetypeCasting[]
+  /**
+   * Effects from `data/pf2e/effects.ts`: toggles the hero has turned on (Rage) and effects
+   * from allies (Bless, Heroism +2), by name. `tempHp`: the temporary Hit Points a toggle
+   * gave (Rage), so they go when it ends.
+   */
+  effects?: {
+    on: string[]
+    given: { name: string; value?: number }[]
+    tempHp?: { from: string; amount: number }
+    /** A toggle's number at the rank its spell was cast (Competitive Edge +2), by name. */
+    values?: Record<string, number>
+    /** Effects of consumables the hero used (an elixir's bonus), on until they end. */
+    items?: Pf2eEffectDef[]
+  }
+  /**
+   * Uses of abilities with a frequency since daily preparations (which clear it): the name for
+   * a daily use, "name@period" for shorter ones (turn, round, minute, 10min, hour), with
+   * ":target" for a per-target limit (Battle Medicine), once per use.
+   */
+  used?: string[]
+  /**
+   * The turn tracker (Player Core pp. 436–437): `active` between Start turn and End turn,
+   * actions left, whether the reaction is spent, attacks made this turn (the multiple attack
+   * penalty), and the round count.
+   */
+  turn?: {
+    active: boolean
+    actions: number
+    reaction: boolean
+    attacks: number
+    round: number
+    /** A flourish action was used this turn (p. 413: one per turn). */
+    flourish?: boolean
+    /** Effects begun this turn that last until the end of the next one. */
+    carry?: string[]
+    /** A finisher was used this turn: no more attack actions (Player Core 2 p. 163). */
+    finisher?: boolean
+    /** The initiative rolled this encounter (one roll, p. 434), kept until it ends. */
+    initiative?: number
+    /** The GM tracker's round whose turn the tracker started for the hero (board turn steps). */
+    trackerRound?: number
+    /** Actions stunned and slowed took at the start of this turn (p. 446), shown struck out. */
+    lost?: { stunned: number; slowed: number; all?: string }
+    /** Extra actions gained during this turn (quickened mid-turn, the GM's call). */
+    extra?: number
+  }
+  /** The GM's tracker seat (combatant id) the sheet last joined, as Nimble's `gmCombatant`. */
+  gmCombatant?: string
+}
+
+/** A spell from `data/pf2e`: its AoN id, name and lowest rank (cantrips are rank 1). */
+export interface Pf2eSpellRef {
+  id: string
+  name: string
+  rank: number
+  /**
+   * A spontaneous caster's signature spell (Player Core p. 297): it heightens to any rank the
+   * hero has slots for, not only the rank it's known at.
+   */
+  signature?: boolean
+}
+
+/** One rank of spell slots; prepared casters fill each slot with a spell. */
+export interface Pf2eSlotRank {
+  max: number
+  /** Spontaneous: slots spent today. */
+  used: number
+  /** Prepared: the spell in each slot (an id, or null while empty) and whether it was cast. */
+  prepared?: { id: string | null; cast: boolean }[]
+}
+
+export interface Pf2eSpellcasting {
+  tradition: string
+  kind: 'prepared' | 'spontaneous'
+  attr: Pf2eAttr
+  /** Proficiency for the spell attack modifier and spell DC. */
+  rank: Pf2eRank
+  cantrips: Pf2eSpellRef[]
+  /** Spontaneous: the repertoire. Prepared: the spells the hero prepares from. */
+  spells: Pf2eSpellRef[]
+  /** Ranks 1–10, in order. */
+  slots: Pf2eSlotRank[]
+  /** A cleric's divine font: extra slots at the highest rank for heal or harm (p. 108). */
+  font?: { spell: string; max: number; used: number }
+}
+
+/**
+ * An archetype's spellcasting (Player Core p. 215): its own tradition, attribute and rank, the
+ * cantrips its dedication grants, and the slots its basic, expert and master spellcasting feats
+ * give by level. Also holds a class's second track of slots (`label`).
+ */
+export interface Pf2eArchetypeCasting extends Pf2eSpellcasting {
+  archetype: string
+  /**
+   * The panel's name when this is the class's own second track (an animist's "Apparition
+   * spells", War of Immortals p. 10) rather than an archetype's.
+   */
+  label?: string
+}
+
+/** The choices a Pathfinder 2e hero was built from (Player Core pp. 22–27); ids are AoN ids. */
+export interface Pf2eCreation {
+  ancestry: string
+  heritage: string
+  background: string
+  class: string
+  deity?: string
+  /** Alternate Ancestry Boosts (Player Core p. 23): two free boosts instead of the listed ones and flaws. */
+  freeAncestryBoosts: boolean
+  /** The ancestry's free boosts (both of them with `freeAncestryBoosts`). */
+  ancestryBoosts: Pf2eAttr[]
+  /** One of the background's two attributes, then its free boost. */
+  backgroundBoosts: Pf2eAttr[]
+  keyAttribute: Pf2eAttr
+  /** The four free boosts of Step 6. */
+  freeBoosts: Pf2eAttr[]
+  /** Subclass choice key → option ids (a muse, three ikons…). */
+  subclasses: Record<string, string[]>
+  /** Skills the player chose to be trained in. */
+  skills: string[]
+  /** Names for the Lore skills a background leaves to the player, in its order ("Desert"). */
+  lores?: string[]
+  /** Feat slot (`ancestry`, `class`, `class2` for a bonus class feat, `skill`) → feat id. */
+  feats: Record<string, string>
+  armor?: string
+  shield?: string
+  weapons: string[]
+  /** Other gear and consumables bought (AoN ids), with how many of each. */
+  items?: { id: string; count: number }[]
+  /**
+   * Spells picked at creation (AoN ids): cantrips, 1st-rank spells, and a wizard's 1st-rank
+   * curriculum spells (Player Core p. 197).
+   */
+  spells?: { cantrips: string[]; rank1: string[]; curriculum?: string[] }
+  /** A cleric's divine font when the deity offers both. */
+  font?: string
+  /** The tradition a draconic bloodline or dragon eidolon leaves to the player. */
+  tradition?: string
+  /** Focus spells and class cantrips (AoN ids); absent means the ones the features name. */
+  focus?: string[]
+  /** The free archetype variant (GM Core p. 84): an archetype feat at every even level. */
+  freeArchetype?: boolean
 }
 
 // --- Nimble ---------------------------------------------------------------
@@ -188,6 +521,8 @@ export interface NimbleAttack {
 }
 
 export type ConditionEnd = 'turnStart' | 'turnEnd' | 'round' | 'encounter'
+/** PF2e has no New round step (the reaction comes back with your turn), so no round end. */
+export type Pf2eConditionEnd = 'turnStart' | 'turnEnd' | 'encounter'
 
 export interface NimbleCustomSummon {
   kind: 'minion' | 'companion' | 'spirit' | 'construct' | 'other'
