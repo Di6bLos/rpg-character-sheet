@@ -217,6 +217,14 @@ describe('pf2e effects, second wave', () => {
     expect(speedNow(s).text).toBe('20 ft')
   })
 
+  it('entering a stance ends the one you were in (the Stance trait)', () => {
+    const s = hero(['Mountain Stance', 'Crane Stance', 'Mystic Armor'])
+    toggleEffect(s, 'Mystic Armor', 1)
+    toggleEffect(s, 'Mountain Stance', 1)
+    expect(toggleEffect(s, 'Crane Stance', 1)).toMatch(/Mountain Stance ends/)
+    expect(s.effects!.on).toEqual(['Mystic Armor', 'Crane Stance'])
+  })
+
   it('a raised shield and the Shield spell are both circumstance bonuses: +2, not +3', () => {
     const s = hero(['Shield'], {
       shield: { name: 'Steel Shield', hardness: 5, hp: 20, hpMax: 20, bt: 10, raised: true },

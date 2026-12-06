@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // The battle board's sheet editor for the player's hero (see HeroScope): creates it, runs
 // the board's automatic turn steps and hands it to HeroScope (BOARD_HERO), which gives it
-// to the board. It renders nothing: it sits beside the board, so the board stays mounted
-// when the hero loads or changes. Nimble runs the board's turn steps (useBoardTurnSteps); a 5e
-// or PF2e hero's turn follows the tracker as on the full sheet (useDnd5eTrackerTurnSteps,
-// usePf2eTrackerTurnSteps). A 5e hero also gets the 5e sheet state (BattleDnd5eApis), and its
-// summons the GM drops to 0 HP drop on its sheet (useDnd5eBoardSummons).
-// `basic` (PF2e): the editor is only there for the GM's HP and condition changes.
+// to the board, with the live link to the table (`useBattleLiveHero`: Nimble and 5e). It renders
+// nothing: it sits beside the board, so the board stays mounted when the hero loads or changes.
+// Nimble runs the board's turn steps (useBoardTurnSteps); a 5e or PF2e hero's turn follows the
+// tracker as on the full sheet (useDnd5eTrackerTurnSteps, usePf2eTrackerTurnSteps). A 5e hero
+// also gets the 5e sheet state (BattleDnd5eApis), and its summons the GM drops to 0 HP drop on
+// its sheet (useDnd5eBoardSummons). `basic` (PF2e): the editor is only there for the GM's HP and
+// condition changes.
 import type { Character } from '~/types'
 import type { AnySheet } from '~/types/sheets'
 
@@ -30,13 +31,18 @@ const tracker = {
   round: toRef(props, 'round'),
 }
 const system = props.character.system
-if (system === 'nimble' && !props.basic)
+if (system === 'nimble' && !props.basic) {
   useBoardTurnSteps(editor, { ...tracker, downSummons: toRef(props, 'downSummons') })
-else if (system === 'pf2e') usePf2eTrackerTurnSteps(editor, tracker)
+  // Party cards stay live, and the turn passes once the hero is out of actions.
+  useBattleLiveHero(editor, tracker)
+} else if (system === 'pf2e') usePf2eTrackerTurnSteps(editor, tracker)
 else if (system === 'dnd5e') {
   useDnd5eTrackerTurnSteps(editor, tracker)
-  if (!props.basic)
+  if (!props.basic) {
     useDnd5eBoardSummons(editor, { ...tracker, downSummons: toRef(props, 'downSummons') })
+    // Party cards stay live (the automatic turn pass reads Nimble's actions, so it stays off).
+    useBattleLiveHero(editor, tracker)
+  }
 }
 
 const host = inject(BOARD_HERO, null)

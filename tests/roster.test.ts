@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RosterEntry } from '../types'
 import {
   authorLabel,
+  sigilSlugs,
   conditionLabels,
   heroDead,
   pf2eDeathAt,
@@ -194,5 +195,16 @@ describe('rosterAc', () => {
       summary: { ac: 17, conditions: ['Dragonform'] },
     })
     expect(rosterAc(hero)).toBe(17)
+  })
+})
+
+describe('sigilSlugs (class sigils are Nimble art)', () => {
+  const row = (system: 'nimble' | 'pf2e' | 'dnd5e', classSlug: string) =>
+    ({ character_system: system, summary: { classSlug } }) as unknown as RosterEntry
+
+  it('keeps a Nimble hero’s class slug and drops another system’s', () => {
+    const rows = [row('nimble', 'commander'), row('pf2e', 'commander'), row('dnd5e', 'fighter')]
+    sigilSlugs(rows)
+    expect(rows.map((r) => r.summary?.classSlug)).toEqual(['commander', undefined, undefined])
   })
 })

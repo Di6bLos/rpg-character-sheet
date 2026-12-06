@@ -12,6 +12,7 @@ import type {
 } from '~/types'
 import { safeFileName } from '~/utils/format'
 import { acFromParts } from '~/utils/pf2ePlay'
+import { sigilSlugs } from '~/utils/roster'
 
 type CampaignRow = Campaign & {
   campaign_members: (Pick<CampaignMember, 'user_id' | 'role' | 'character_id' | 'last_read_at'> & {
@@ -176,6 +177,8 @@ export const useCampaignStore = defineStore('campaign', () => {
     for (const r of rows)
       if (r.character_system === 'dnd5e' && r.summary?.exhaustion)
         r.summary.conditionValues = { Exhaustion: r.summary.exhaustion }
+    // Class sigils are Nimble's: other systems' heroes show initials (sigilSlugs).
+    sigilSlugs(rows)
     // Kept out of usage-analytics click labels.
     rememberNames(rows.flatMap((r) => [r.display_name, r.handle, r.character_name]))
     return rows

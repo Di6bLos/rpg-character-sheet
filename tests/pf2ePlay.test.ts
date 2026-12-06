@@ -23,6 +23,8 @@ import {
   stackMods,
   strikeDamage,
   takeDamage,
+  drainHp,
+  hpMaxNow,
 } from '../utils/pf2ePlay'
 import { defaultSheet } from '../utils/sheetDefaults'
 
@@ -385,5 +387,26 @@ describe('pf2e conditions the GM can set from the board (Player Core pp. 442–4
       acFromParts({ ac: 18, conditions: ['Off-guard'], shield: { ...shield, raised: true } }),
     ).toBe(18)
     expect(acFromParts({ conditions: [] })).toBeUndefined()
+  })
+})
+
+describe('drained (Player Core p. 443)', () => {
+  it('takes level × value off max HP and HP when it rises, and caps healing', () => {
+    const s = hero({ hp: 40, hpMax: 40, level: 3 })
+    s.conditions = ['Drained']
+    s.conditionValues = { Drained: 2 }
+    expect(hpMaxNow(s)).toBe(34)
+    expect(drainHp(s, 0)).toMatch(/lose 6 HP/)
+    expect(s.hp).toBe(34)
+    expect(heal(s, 20)).toMatch(/34\/34/)
+  })
+
+  it('gives max HP back as drained drops, but not the HP lost', () => {
+    const s = hero({ hp: 34, hpMax: 40, level: 3 })
+    s.conditions = ['Drained']
+    s.conditionValues = { Drained: 1 }
+    expect(drainHp(s, 2)).toBe('')
+    expect(s.hp).toBe(34)
+    expect(hpMaxNow(s)).toBe(37)
   })
 })

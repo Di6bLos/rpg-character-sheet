@@ -1385,7 +1385,9 @@ export function pf2eLevelProblems(
     )
   const raised = raiseSkills(ranks, increases, plan.skillMax)
   for (const p of raised.problems) add('skills', p)
-  const trained = picks.trained ?? []
+  // Only as many as the plan trains: a pick left from a boost since moved off INT is dropped,
+  // as applyPf2eLevel drops it.
+  const trained = (picks.trained ?? []).filter(Boolean).slice(0, plan.trained)
   if (trained.length !== plan.trained)
     add('skills', 'Choose a skill to train (your Intelligence went up)')
   for (const s of trained)
