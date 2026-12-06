@@ -662,11 +662,22 @@ export function passItemTime(s: Pf2eSheet, rounds: number): string[] {
  * is a spell's number at the rank it was cast (Competitive Edge +2 at 7th, False Vitality's
  * temp HP), kept while it's on.
  */
+/** A stance: a feat with the Stance trait, or one named like one (Mountain Stance). */
+function isStance(s: Pf2eSheet, name: string) {
+  const feat = s.feats.find((f) => f.name === name)
+  return !!feat?.traits?.includes('Stance') || name.endsWith(' Stance')
+}
+
 export function toggleEffect(s: Pf2eSheet, name: string, level: number, value?: number): string {
   const def = pf2eEffectDef(s, name)
   if (!def || def.mode !== 'toggle') return `${name} isn't something you turn on.`
   const effects = (s.effects ??= { on: [], given: [] })
   if (effects.on.includes(name)) return endToggle(s, name)
+  // The Stance trait: you can be in only one stance at a time, so entering one ends the other.
+  const left = isStance(s, name)
+    ? effects.on.filter((n) => n !== name && isStance(s, n)).map((n) => endToggle(s, n))
+    : []
+  const said = (line: string) => [...left, line].join(' ')
   effects.on = [...effects.on, name]
   // Turned on during your turn, it lasts through the end of your next one.
   if (def.ends === 'endOfNextTurn' && s.turn?.active) s.turn.carry = [...(s.turn.carry ?? []), name]
@@ -678,9 +689,11 @@ export function toggleEffect(s: Pf2eSheet, name: string, level: number, value?: 
       s.tempHp = amount
       effects.tempHp = { from: name, amount }
     }
-    return `${name}: ${amount} temporary Hit Points (you keep the higher of these and any you had).`
+    return said(
+      `${name}: ${amount} temporary Hit Points (you keep the higher of these and any you had).`,
+    )
   }
-  return `${name} is on.`
+  return said(`${name} is on.`)
 }
 
 /** Falling unconscious ends the toggles that say so (Rage); returns what ended, for the log. */
