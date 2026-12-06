@@ -72,6 +72,18 @@ describe('D20 Tests', () => {
     expect(s.conditions).toContain('Exhaustion')
   })
 
+  it('Danger Sense gives Advantage on DEX saves unless Incapacitated (SRD 5.2.1 p. 29)', () => {
+    const { sheet } = build('barbarian')
+    levelTo(sheet, 1, 2)
+    const adv = () => saveRow(sheet, 2, 'DEX').test.adv
+    expect(adv()).toContain('Danger Sense')
+    toggleCondition(sheet, 'Blinded', true)
+    toggleCondition(sheet, 'Deafened', true)
+    expect(adv()).toContain('Danger Sense')
+    toggleCondition(sheet, 'Stunned', true)
+    expect(adv()).not.toContain('Danger Sense')
+  })
+
   it('fails Strength and Dexterity saves while Paralyzed', () => {
     const s = hand({ conditions: ['Paralyzed'] })
     const r = rollD20(saveRow(s, 1, 'DEX').test)

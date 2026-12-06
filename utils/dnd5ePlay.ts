@@ -466,8 +466,7 @@ export function d20Test(
     if (part.dice) out.dice.push({ dice: part.dice, label: d.name })
   }
   if (t.kind === 'save' && a === 'DEX' && hero.has('Danger Sense')) {
-    const blind = ['Blinded', 'Deafened', 'Incapacitated'].some((c) => activeConditions(s).has(c))
-    if (!blind) out.adv.push('Danger Sense')
+    if (!activeConditions(s).has('Incapacitated')) out.adv.push('Danger Sense')
   }
   if (t.kind === 'save' && a && ['INT', 'WIS', 'CHA'].includes(a) && hero.has('Gnomish Cunning'))
     out.adv.push('Gnomish Cunning')
