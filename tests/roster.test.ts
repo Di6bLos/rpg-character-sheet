@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RosterEntry } from '../types'
 import {
   authorLabel,
+  nimbleSigil,
   sigilSlugs,
   conditionLabels,
   heroDead,
@@ -199,6 +200,13 @@ describe('rosterAc', () => {
 })
 
 describe('sigilSlugs (class sigils are Nimble art)', () => {
+  it('nimbleSigil gives a sheet’s class slug only to a Nimble hero', () => {
+    expect(nimbleSigil('nimble', 'artificer')).toBe('artificer')
+    expect(nimbleSigil('dnd5e', 'artificer')).toBeNull()
+    expect(nimbleSigil('pf2e', 'rogue')).toBeNull()
+    expect(nimbleSigil('nimble', undefined)).toBeNull()
+  })
+
   const row = (system: 'nimble' | 'pf2e' | 'dnd5e', classSlug: string) =>
     ({ character_system: system, summary: { classSlug } }) as unknown as RosterEntry
 

@@ -9,7 +9,7 @@ import { exhaustionOf } from '~/utils/dnd5eConditions'
 import { acNow, isDead as dnd5eDead, speedNow } from '~/utils/dnd5ePlay'
 import { slotsLeft } from '~/utils/dnd5eSpells'
 import { armorNow } from '~/utils/nimblePlay'
-import { hpClass } from '~/utils/roster'
+import { hpClass, nimbleSigil } from '~/utils/roster'
 
 const emit = defineEmits<{ 'go-hero': [] }>()
 
@@ -126,7 +126,7 @@ const label = computed(
       class="hs__face"
       :name="draft.name"
       :src="portrait"
-      :class-slug="sheet.classSlug || null"
+      :class-slug="nimbleSigil(draft.system, sheet.classSlug)"
       :dead="dead"
       :size="36"
     />

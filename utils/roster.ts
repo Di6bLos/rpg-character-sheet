@@ -117,6 +117,14 @@ export function sigilSlugs(rows: RosterEntry[]) {
   for (const r of rows) if (r.character_system !== 'nimble' && r.summary) delete r.summary.classSlug
 }
 
+/** A sheet's class slug for its avatar's sigil: Nimble heroes only (see `sigilSlugs`). */
+export function nimbleSigil(
+  system: GameSystem | null | undefined,
+  classSlug: string | null | undefined,
+): string | null {
+  return system === 'nimble' && classSlug ? classSlug : null
+}
+
 /**
  * Every HP bar's band, on every system: secondary (teal) above half, accent (amber) at
  * half or less, danger (red) at 0. `.meter--accent` / `.meter--danger`, or `hpClass` with

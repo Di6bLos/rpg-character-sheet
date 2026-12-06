@@ -150,13 +150,7 @@ const abilities = computed(() =>
 <template>
   <section class="panel hero" :class="{ 'hero--touch': touch }" aria-label="Your hero">
     <header class="hero__id">
-      <UiAvatar
-        :name="draft.name"
-        :src="portrait"
-        :class-slug="sheet.classSlug || null"
-        :dead="dead"
-        :size="38"
-      />
+      <UiAvatar :name="draft.name" :src="portrait" :dead="dead" :size="38" />
       <div class="hero__who">
         <h2 class="hero__name">
           {{ draft.name }}<span v-if="dead" class="hero__dead"> (dead)</span>
