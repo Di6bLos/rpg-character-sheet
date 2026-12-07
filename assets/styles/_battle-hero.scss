@@ -82,6 +82,11 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
+
+  // Touch: 8px between the 44px save buttons.
+  .hero--touch & {
+    gap: 8px;
+  }
 }
 
 .hero__stat {
@@ -89,10 +94,35 @@
   flex-direction: column;
   align-items: center;
   padding: 2px 0;
+  border: 1px solid transparent;
   border-radius: min(var(--radius-control), 6px);
   background: var(--inset);
+  font: inherit;
   font-size: 11px;
   color: var(--page-soft);
+
+  // A save button: a click rolls it.
+  &:is(button) {
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    &:disabled {
+      cursor: default;
+    }
+  }
+
+  .hero--touch &:is(button) {
+    min-height: 44px;
+    justify-content: center;
+  }
 
   b {
     font-size: 13px;

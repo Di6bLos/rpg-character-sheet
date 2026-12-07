@@ -131,7 +131,12 @@ const chips = computed(() => [
   ...(sheet.value.effects ?? []).map((e) => ({ key: `e:${e.key}`, label: e.name, status: true })),
 ])
 
-// --- Abilities and saves -------------------------------------------------------------
+// --- Abilities and saves: a click rolls the save (result bar and party chat) ----------
+const checks = useBoardChecks()
+function rollSave(k: Dnd5eAbility) {
+  const c = checks.saves.value.find((x) => x.name === `${k} save`)
+  if (c) checks.roll(c)
+}
 const ABILITIES: Dnd5eAbility[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']
 const abilities = computed(() =>
   ABILITIES.map((k) => {
@@ -141,7 +146,7 @@ const abilities = computed(() =>
       mod: sign(abilityMod(sheet.value.abilities[k])),
       save: save.test.fail ? 'fails' : sign(save.test.bonus),
       prof: save.prof > 0,
-      title: `${DND5E_ABILITY_NAME[k]} ${sheet.value.abilities[k]} · save ${save.test.fail ? 'fails' : sign(save.test.bonus)}${save.prof > 0 ? ' (proficient)' : ''}`,
+      title: `${DND5E_ABILITY_NAME[k]} ${sheet.value.abilities[k]} · roll a save, ${save.test.fail ? 'fails' : sign(save.test.bonus)}${save.prof > 0 ? ' (proficient)' : ''}`,
     }
   }),
 )
@@ -283,16 +288,20 @@ const abilities = computed(() =>
     <div class="hero__block">
       <span class="sect">Abilities &amp; saves</span>
       <div class="hero__stats hero__stats--six">
-        <div
+        <button
           v-for="s in abilities"
           :key="s.k"
+          type="button"
           class="hero__stat"
           :class="{ 'hero__stat--adv': s.prof }"
           :title="s.title"
+          :aria-label="s.title"
+          :disabled="!canEdit"
+          @click="rollSave(s.k)"
         >
           <b>{{ s.mod }}</b>
           <span>{{ s.k }}{{ s.prof ? ' ✦' : '' }} {{ s.save }}</span>
-        </div>
+        </button>
       </div>
     </div>
 

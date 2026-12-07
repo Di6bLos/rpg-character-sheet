@@ -26,7 +26,7 @@ defineProps<{
 }>()
 
 const FILTER_KEY = 'lantern-battle-filter'
-const FILTERS: ActionFilter[] = ['ready', 'all', 'attack', 'spell', 'react', 'ability']
+const FILTERS: ActionFilter[] = ['ready', 'all', 'attack', 'spell', 'react', 'ability', 'skill']
 
 const { canEdit, draft } = useSheet<AnySheet>()
 const undo = useActionUndo()
@@ -92,6 +92,17 @@ watch(filter, (f) => {
 })
 const query = ref('')
 
+// --- Skills (the Skills chip): the hero's skill checks, rolled with the sheet's rules --------
+const checks = useBoardChecks()
+const skillList = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  return q
+    ? checks.skills.value.filter(
+        (c) => c.name.toLowerCase().includes(q) || c.sub.toLowerCase().includes(q),
+      )
+    : checks.skills.value
+})
+
 /** The tile whose details are open (touch); it stays in Ready now while they are. */
 const openKey = ref<string | null>(null)
 function onDetails(key: string, open: boolean) {
@@ -147,7 +158,28 @@ const empty = computed(() =>
     </details>
     <BattleActionFilters v-model:filter="filter" v-model:query="query" :ready-count="readyCount" />
     <p v-if="filter === 'ready'" class="actions__note">{{ note }}</p>
-    <div class="actions__list">
+    <div v-if="filter === 'skill'" class="actions__list">
+      <section class="actions__group" aria-labelledby="battle-skills-h">
+        <h3 id="battle-skills-h" class="actions__title">Skill checks</h3>
+        <div class="actions__skills">
+          <button
+            v-for="c in skillList"
+            :key="c.key"
+            type="button"
+            class="actions__skill"
+            :disabled="!canEdit"
+            :aria-label="`Roll ${c.name}, ${c.value} (${c.sub})`"
+            @click="checks.roll(c)"
+          >
+            <span class="actions__skill-name">{{ c.name }}</span>
+            <span class="actions__skill-sub">{{ c.sub }}</span>
+            <b class="actions__skill-value">{{ c.value }}</b>
+          </button>
+        </div>
+      </section>
+      <p v-if="!skillList.length" class="actions__empty">No skill matches that search.</p>
+    </div>
+    <div v-else class="actions__list">
       <section v-for="s in sections" :key="s.id" class="actions__group">
         <h3 class="actions__title">{{ s.title }}</h3>
         <div class="actions__tiles">
@@ -201,6 +233,69 @@ const empty = computed(() =>
 </template>
 
 <style scoped lang="scss">
+.actions__skills {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+
+  .actions--touch & {
+    gap: 8px;
+  }
+}
+
+.actions__skill {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    'name value'
+    'sub value';
+  align-items: center;
+  column-gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--inset);
+  color: var(--page-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .actions--touch & {
+    min-height: 44px;
+  }
+}
+
+.actions__skill-name {
+  grid-area: name;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.actions__skill-sub {
+  grid-area: sub;
+  font-size: 11px;
+  color: var(--page-muted);
+}
+
+.actions__skill-value {
+  grid-area: value;
+  font-size: 15px;
+}
+
 .actions__odds {
   color: var(--accent);
 }
