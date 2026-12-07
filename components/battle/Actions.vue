@@ -30,6 +30,7 @@ const FILTERS: ActionFilter[] = ['ready', 'all', 'attack', 'spell', 'react', 'ab
 
 const { canEdit, draft } = useSheet<AnySheet>()
 const undo = useActionUndo()
+const battleResult = useBattleResult()
 // On touch (touch desktops too) the filter chips and search are touch-sized too.
 const { touch } = useBoardLayout()
 const announce = useAnnounce()
@@ -218,21 +219,16 @@ const empty = computed(() =>
       @sent="allySent"
     />
     <!-- The phone shows it in its own result bar under the tab. -->
-    <p v-if="lastResult && !sheet" class="actions__result" role="status">
-      <span class="actions__last" :title="lastDetail || undefined">{{ lastResult }}</span>
-      <span class="actions__posted">Posted to party chat</span>
-      <button
-        v-if="undo?.label.value"
-        type="button"
-        class="actions__undo"
-        data-track="Undo action"
-        :aria-label="`Undo ${undo.label.value}`"
-        :title="`Put your sheet back as it was before ${undo.label.value} (the dice stay rolled)`"
-        @click="undo.undo()"
-      >
-        Undo
-      </button>
-    </p>
+    <BattleResultBanner
+      v-if="!sheet"
+      :text="lastResult"
+      :detail="lastDetail"
+      note="Posted to party chat"
+      :seq="battleResult.seq.value"
+      :hold="!!(draft.sheet as { ownDice?: boolean }).ownDice"
+      :undo-label="undo?.label.value ?? ''"
+      @undo="undo?.undo()"
+    />
   </section>
 </template>
 
@@ -322,51 +318,6 @@ const empty = computed(() =>
   margin: 0;
   font-size: 13px;
   color: var(--page-muted);
-}
-
-.actions__result {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: min(var(--radius-control), 8px);
-  background: var(--ok-bg);
-  color: var(--ok-text);
-  font-size: 12px;
-}
-
-.actions__last {
-  min-width: 0;
-  font-weight: 600;
-}
-
-.actions__posted {
-  margin-left: auto;
-  font-size: 11px;
-  opacity: 0.85;
-}
-
-// A text button in the result's own colour, so it reads as part of the line.
-.actions__undo {
-  all: unset;
-  align-self: center;
-  padding: 2px 8px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--ok-text) 45%, transparent);
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-
-  &:hover {
-    background: color-mix(in srgb, var(--ok-text) 12%, transparent);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
 }
 
 // --- Compact (phone, tablet) -------------------------------------------------------------

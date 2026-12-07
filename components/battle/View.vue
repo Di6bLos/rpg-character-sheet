@@ -94,6 +94,7 @@ const gmSelected = computed(() => {
   return init.order.value.find((c) => c.kind === 'monster' || c.kind === 'npc')?.id ?? null
 })
 const gmHeroId = computed(() => seatedHero(gmSelected.value))
+const gmRoll = useGmRoll()
 /**
  * Picks what the GM's left column shows, opening the column if it was closed. The phone
  * has no left column: the pick shows on the Creature tab, and from another tab a toast
@@ -165,6 +166,13 @@ function onGridHero(characterId: string) {
         <template v-else-if="tab === 'creature' && gmControls">
           <BattleGmHero v-if="gmHeroId" :character-id="gmHeroId" :roster="roster" />
           <BattleStatBlock v-else :init="init" :combatant-id="gmSelected" />
+          <!-- On the phone the roll shows here too, where the GM pressed Roll. -->
+          <BattleResultBanner
+            class="battle-roll"
+            :text="gmRoll.text.value"
+            note="Only you see this"
+            :seq="gmRoll.seq.value"
+          />
         </template>
         <BattleActions v-else-if="tab === 'actions' && hero" compact sheet />
         <BattleDnd5eHero v-else-if="tab === 'hero' && system === 'dnd5e'" compact />
@@ -194,12 +202,10 @@ function onGridHero(characterId: string) {
           />
           <BattleEnemies :init="init" :gm="gmControls" />
         </template>
-        <BattleComms
-          v-else-if="tab === 'chat' || tab === 'scribe'"
-          compact
-          :only="tab === 'scribe' ? 'lore' : 'chat'"
-          :roster="roster"
-        />
+        <BattleComms v-else-if="tab === 'chat'" compact :roster="roster" />
+        <section v-else-if="tab === 'dice'" class="panel battle-dice" aria-label="Dice">
+          <DiceRoller chat />
+        </section>
       </template>
       <template #turn>
         <BattleGmTurnBar v-if="gmControls" compact :init="init" :roster="roster" />
@@ -234,22 +240,24 @@ function onGridHero(characterId: string) {
         />
       </template>
       <template #left>
-        <BattleDnd5eHero v-if="system === 'dnd5e'" />
-        <BattleHero v-else-if="hero" />
-        <BattleHeroBasic v-else-if="basicEntry" :entry="basicEntry" />
-        <p v-else-if="basicHeroId" class="panel battle-empty" role="status">Loading your hero…</p>
-        <BattleGmHero
-          v-else-if="gmControls && gmHeroId"
-          :character-id="gmHeroId"
-          :roster="roster"
-        />
-        <BattleStatBlock v-else-if="gmControls" :init="init" :combatant-id="gmSelected" />
-        <BoardRoster
-          v-else-if="campaign"
-          :roster="roster"
-          :system="campaign.system"
-          :turn-character-id="turnCharacterId"
-        />
+        <BattleLeftColumn>
+          <BattleDnd5eHero v-if="system === 'dnd5e'" />
+          <BattleHero v-else-if="hero" />
+          <BattleHeroBasic v-else-if="basicEntry" :entry="basicEntry" />
+          <p v-else-if="basicHeroId" class="panel battle-empty" role="status">Loading your hero…</p>
+          <BattleGmHero
+            v-else-if="gmControls && gmHeroId"
+            :character-id="gmHeroId"
+            :roster="roster"
+          />
+          <BattleStatBlock v-else-if="gmControls" :init="init" :combatant-id="gmSelected" />
+          <BoardRoster
+            v-else-if="campaign"
+            :roster="roster"
+            :system="campaign.system"
+            :turn-character-id="turnCharacterId"
+          />
+        </BattleLeftColumn>
       </template>
       <template #turn>
         <BattleDnd5eTurnBar v-if="system === 'dnd5e'" :init="init" />
@@ -380,6 +388,16 @@ function onGridHero(characterId: string) {
 </template>
 
 <style scoped lang="scss">
+.battle-roll {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+
+.battle-dice {
+  padding: 12px 14px;
+}
+
 .battle-empty {
   margin: 0;
   padding: 14px 16px;

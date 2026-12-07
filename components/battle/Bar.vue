@@ -191,7 +191,6 @@ const endOpen = ref(false)
 
     <template v-if="tablet && gmControls">
       <BattleGmPhoneMenu tablet :init="init" />
-      <DiceButton chat icon />
       <BattleUndoButton />
     </template>
     <div v-else-if="gmControls" class="bar__tools">
@@ -239,7 +238,6 @@ const endOpen = ref(false)
         :class="{ bar__sheet: tablet }"
         >{{ tablet ? 'Sheet ↗' : 'Open full sheet ↗' }}</NuxtLink
       >
-      <DiceButton v-if="tablet" chat icon />
       <BattleUndoButton />
     </div>
 

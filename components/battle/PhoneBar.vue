@@ -154,7 +154,6 @@ async function onSignOut() {
     </NuxtLink>
     <BattleGmPhoneMenu v-if="role === 'gm'" :init="init" />
     <slot name="tools" />
-    <DiceButton chat icon />
     <BattleUndoButton v-if="role === 'gm' || (role === 'player' && campaign.myCharacterId)" icon />
     <UiDialog v-if="gmControls" v-model="tableOpen" title="Table" width="960px">
       <BoardTableAdmin />

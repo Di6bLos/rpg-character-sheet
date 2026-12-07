@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // The linked stat block's sections (traits, actions, bloodied, last stand…) and GM notes.
 // An entry with dice in its text gets a Roll button: the first dice expression rolls
-// (thrown in the GM's dice tray) and shows the dice and total in a result bar pinned to the
-// bottom of the panel, like the player's result bar under their actions. Monster rolls stay
-// with the GM: nothing goes to party chat or the battle log. In a Nimble campaign an attack follows
+// (thrown in the GM's dice tray) and shows the dice and total in the Encounter panel's result
+// banner (`useGmRoll`), as the player's result shows under their actions. Monster rolls stay
+// with the GM: each goes to the GM's own battle log as a note only they see, never to the
+// party. In a Nimble campaign an attack follows
 // the attack rules (`monsterRollKind`): a 1 on the Primary Die misses, its max crits and
 // explodes (Core p. 12); minions and flunkies miss on a 1 but never crit (GM's Guide p. 24).
 import type { CampaignNpc, StatEntry } from '~/types'
@@ -15,12 +16,22 @@ const props = defineProps<{ npc: CampaignNpc; name: string }>()
 const system = useBattleSystem()
 // On touch the Roll buttons are 44px targets, 8px apart.
 const { touch } = useBoardLayout()
-const last = ref<{ key: string; text: string } | null>(null)
-// A new creature starts with no result showing.
+const gmRoll = useGmRoll()
+const auth = useAuthStore()
+const chat = useBoardChat()
+/** The entry rolled last, marked on its button. */
+const last = ref<{ key: string } | null>(null)
 watch(
   () => [props.npc.id, props.name],
   () => (last.value = null),
 )
+
+/** Shows the roll in the Encounter banner and logs it for the GM alone. */
+function report(key: string, text: string) {
+  last.value = { key }
+  gmRoll.set(text)
+  if (auth.userId) void chat.send(text, auth.userId, 'action')
+}
 
 const sections = computed(() => (props.npc.stat_block.sections ?? []).filter((s) => s.items.length))
 
@@ -38,7 +49,7 @@ function roll(it: StatEntry, key: string, section: string) {
   const mod = found.dice.mod ? ` ${found.dice.mod > 0 ? '+' : '−'} ${Math.abs(found.dice.mod)}` : ''
   const detail = rolls.length > 1 || mod ? `${rolls.join(' + ')}${mod} = ` : ''
   const text = `${found.text}: ${detail}${total}`
-  last.value = { key, text: `${props.name} · ${it.n || 'Roll'}: ${text}` }
+  report(key, `${props.name} · ${it.n || 'Roll'}: ${text}`)
 }
 
 /** A Nimble monster attack: Miss on a 1, an exploding crit on the max (unless `noCrit`). */
@@ -54,7 +65,7 @@ function rollAttack(
   const dice = r.dice.join(' + ')
   const mod = found.dice.mod ? ` ${found.dice.mod > 0 ? '+' : '−'} ${Math.abs(found.dice.mod)}` : ''
   const detail = r.miss ? `rolled a 1` : `${dice}${mod}${r.crit ? ' + crit dice' : ''} = ${r.total}`
-  last.value = { key, text: `${props.name} · ${label}: ${found.text}: ${result} (${detail})` }
+  report(key, `${props.name} · ${label}: ${found.text}: ${result} (${detail})`)
   showOutcome({
     label,
     total: r.miss ? null : r.total,
@@ -85,10 +96,6 @@ function rollAttack(
       <h3 class="sbe__title">Notes</h3>
       <p class="sbe__entry sbe__notes">{{ npc.gm_notes }}</p>
     </section>
-    <p v-if="last" class="sbe__bar" role="status">
-      <span class="sbe__last">{{ last.text }}</span>
-      <span class="sbe__posted">Only you see this</span>
-    </p>
   </div>
 </template>
 
@@ -134,36 +141,6 @@ function rollAttack(
 
 .sbe__roll.is-last {
   box-shadow: 0 0 0 2px var(--accent);
-}
-
-// Pinned to the bottom of the scrolling column, so the result stays in view.
-.sbe__bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin: 4px 0 0;
-  padding: 8px 12px;
-  border-radius: min(var(--radius-control), 8px);
-  background: var(--ok-bg);
-  color: var(--ok-text);
-  font-size: 12px;
-  box-shadow: 0 -6px 12px -6px rgba(0, 0, 0, 0.35);
-}
-
-.sbe__last {
-  min-width: 0;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.sbe__posted {
-  margin-left: auto;
-  font-size: 11px;
-  opacity: 0.85;
 }
 
 .sbe__notes {

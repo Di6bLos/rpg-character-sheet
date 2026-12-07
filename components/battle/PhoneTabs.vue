@@ -17,7 +17,7 @@ const LABELS: Record<PhoneTab, string> = {
   hero: 'Hero',
   party: 'Party',
   chat: 'Chat',
-  scribe: 'Scribe',
+  dice: 'Dice',
   encounter: 'Encounter',
   creature: 'Creature',
 }
@@ -29,8 +29,7 @@ const ICONS: Record<PhoneTab, string> = {
   hero: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z',
   party: 'M12 3 5 6v5c0 4.4 3 8.2 7 10 4-1.8 7-5.6 7-10V6l-7-3Z',
   chat: 'M4 5h16v11H9l-5 4V5Z',
-  scribe:
-    'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8L18 15Z',
+  dice: 'M7 3.5h10A3.5 3.5 0 0 1 20.5 7v10a3.5 3.5 0 0 1-3.5 3.5H7A3.5 3.5 0 0 1 3.5 17V7A3.5 3.5 0 0 1 7 3.5ZM8.5 8.5h.01M15.5 15.5h.01M12 12h.01',
   encounter: 'M4 6h16M4 12h16M4 18h16',
   creature: 'M12 3l8 9-8 9-8-9 8-9Z',
 }

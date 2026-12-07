@@ -6,14 +6,13 @@ const KEY = 'lantern-battle-phone-tab'
 let store: Record<string, string> = {}
 
 /** Loads the composable fresh, with Nuxt's auto-imports stubbed. */
-async function setup(role: PhoneRole, scribe = false, saved?: string) {
+async function setup(role: PhoneRole, saved?: string) {
   if (saved) store[KEY] = saved
   vi.stubGlobal('ref', ref)
   vi.stubGlobal('watch', watch)
   const { usePhoneTab } = await import('~/composables/usePhoneTab')
   const r = ref<PhoneRole>(role)
-  const s = ref(scribe)
-  return { r, s, tab: usePhoneTab(r, s, ref(true)) }
+  return { r, tab: usePhoneTab(r, ref(true)) }
 }
 
 beforeEach(() => {
@@ -29,7 +28,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('usePhoneTab', () => {
   it('starts a player on their saved chat tab', async () => {
-    const { tab } = await setup('player', false, 'chat')
+    const { tab } = await setup('player', 'chat')
     expect(tab.value).toBe('chat')
   })
 
@@ -39,7 +38,7 @@ describe('usePhoneTab', () => {
   })
 
   it('restores the saved tab on watcher to player and does not save the fallback', async () => {
-    const { r, tab } = await setup('watcher', false, 'hero')
+    const { r, tab } = await setup('watcher', 'hero')
     expect(tab.value).toBe('party')
     r.value = 'player'
     await nextTick()
@@ -61,16 +60,10 @@ describe('usePhoneTab', () => {
     expect(store[KEY]).toBe('party')
   })
 
-  it('falls back without overwriting the saved pick when Scribe goes away', async () => {
-    const { s, tab } = await setup('player', true, 'scribe')
-    expect(tab.value).toBe('scribe')
-    s.value = false
-    await nextTick()
-    expect(tab.value).toBe('actions')
+  it('opens Chat for a saved Scribe tab (Scribe is a toggle there now)', async () => {
+    const { tab } = await setup('player', 'scribe')
+    expect(tab.value).toBe('chat')
     expect(store[KEY]).toBe('scribe')
-    s.value = true
-    await nextTick()
-    expect(tab.value).toBe('scribe')
   })
 
   it('survives a throwing localStorage', async () => {

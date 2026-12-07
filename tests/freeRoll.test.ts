@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { onDiceShown, type ShownRoll } from '../utils/dice'
-import { canTakeOdds, freeRoll, freeText, parseFreeRoll } from '../utils/freeRoll'
+import { freeRoll, freeText, hasD20, parseFreeRoll, withD20 } from '../utils/freeRoll'
 
 /** An rng that rolls these faces in turn on any die size. */
 function faces(sides: number, ...values: number[]) {
@@ -29,9 +29,11 @@ describe('parseFreeRoll', () => {
 
   it('writes the expression tidily and knows when advantage applies', () => {
     expect(freeText(parseFreeRoll('1d8+2D6-1')!)).toBe('1d8 + 2d6 - 1')
-    expect(canTakeOdds(parseFreeRoll('d20+5'))).toBe(true)
-    expect(canTakeOdds(parseFreeRoll('2d20'))).toBe(false)
-    expect(canTakeOdds(parseFreeRoll('1d20+1d4'))).toBe(false)
+    expect(hasD20(parseFreeRoll('d20+5'))).toBe(true)
+    expect(hasD20(parseFreeRoll('2d20+1d4'))).toBe(true)
+    expect(hasD20(parseFreeRoll('2d6-1d20'))).toBe(false)
+    expect(freeText(withD20(parseFreeRoll('1d4+2')))).toBe('1d4 + 1d20 + 2')
+    expect(freeText(withD20(null))).toBe('1d20')
   })
 })
 
@@ -60,7 +62,20 @@ describe('freeRoll', () => {
     expect(shown[1]).toMatchObject({ dice: [7, 15], dropped: [1], odds: 1 })
   })
 
-  it('ignores advantage on anything but a lone d20, and subtracts negative groups', () => {
+  it('keeps the highest or lowest of any number of d20s, other dice as rolled', () => {
+    const shown: ShownRoll[] = []
+    const stop = onDiceShown((r) => shown.push(r))
+    expect(freeRoll(parseFreeRoll('3d20+1d4')!, 'adv', faces(20, 4, 18, 9)).line).toBe(
+      '3d20 + 1d4 with advantage: 19 (4, 18, 9, kept 18; 1)',
+    )
+    expect(freeRoll(parseFreeRoll('3d20')!, 'dis', faces(20, 12, 3, 9)).total).toBe(3)
+    stop()
+    expect(shown[0]).toMatchObject({ dice: [4, 18, 9], dropped: [0, 2], odds: -1 })
+    expect(shown[1]).toMatchObject({ sides: 4, dropped: [], odds: 0 })
+    expect(shown[2]).toMatchObject({ dice: [12, 3, 9], dropped: [0, 2], odds: 1 })
+  })
+
+  it('ignores advantage with no d20, and subtracts negative groups', () => {
     expect(freeRoll(parseFreeRoll('2d6')!, 'adv', faces(6, 3)).line).toBe('2d6: 6 (3, 3)')
     expect(freeRoll(parseFreeRoll('1d8-1d4')!, '', faces(8, 6, 2)).total).toBe(5)
   })

@@ -29,33 +29,23 @@ describe('keyboardOpen', () => {
 })
 
 describe('phone tabs', () => {
-  it('player with Scribe', () =>
-    expect(phoneTabs('player', true, true)).toEqual(['actions', 'hero', 'party', 'chat', 'scribe']))
-  it('player without Scribe', () =>
-    expect(phoneTabs('player', false, true)).toEqual(['actions', 'hero', 'party', 'chat']))
-  it('gm gets a Scribe tab when it is available', () => {
-    expect(phoneTabs('gm', true, true)).toEqual([
-      'encounter',
-      'creature',
-      'party',
-      'chat',
-      'scribe',
-    ])
-    expect(phoneTabs('gm', false, true)).toEqual(['encounter', 'creature', 'party', 'chat'])
-  })
-  it('watcher', () => expect(phoneTabs('watcher', true, true)).toEqual(['party', 'chat', 'scribe']))
+  it('player', () =>
+    expect(phoneTabs('player', true)).toEqual(['actions', 'hero', 'party', 'chat', 'dice']))
+  it('gm', () =>
+    expect(phoneTabs('gm', true)).toEqual(['encounter', 'creature', 'party', 'chat', 'dice']))
+  it('watcher', () => expect(phoneTabs('watcher', true)).toEqual(['party', 'chat', 'dice']))
   it('watcher with a stale Actions tab falls back to Party', () =>
-    expect(pickTab('watcher', true, true, 'actions')).toBe('party'))
-  it('keeps a valid saved tab', () => expect(pickTab('player', true, true, 'chat')).toBe('chat'))
-  it('scribe saved but unavailable → default', () =>
-    expect(pickTab('player', false, true, 'scribe')).toBe('actions'))
+    expect(pickTab('watcher', true, 'actions')).toBe('party'))
+  it('keeps a valid saved tab', () => expect(pickTab('player', true, 'dice')).toBe('dice'))
+  it('the retired Scribe tab opens Chat (Scribe is a toggle there)', () =>
+    expect(pickTab('player', true, 'scribe')).toBe('chat'))
   it('role', () => expect(phoneRole({ gmControls: false, hero: false })).toBe('watcher'))
 })
 
 describe('a player without actions', () => {
   it('gets Hero first and no Actions tab', () => {
-    expect(phoneTabs('player', true, false)).toEqual(['hero', 'party', 'chat', 'scribe'])
-    expect(pickTab('player', false, false, 'actions')).toBe('hero')
-    expect(pickTab('player', false, true, null)).toBe('actions')
+    expect(phoneTabs('player', false)).toEqual(['hero', 'party', 'chat', 'dice'])
+    expect(pickTab('player', false, 'actions')).toBe('hero')
+    expect(pickTab('player', true, null)).toBe('actions')
   })
 })
