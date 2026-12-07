@@ -12,7 +12,7 @@ import type {
 } from '~/types/sheets'
 import { canRestore, restoreLevel } from '~/utils/levelHistory'
 import { syncCompanions } from '~/utils/nimbleBuild'
-import { wornArmor } from '~/utils/nimbleWornArmor'
+import { itemsRemoved } from '~/utils/nimbleItems'
 
 const { draft, saveNow } = useSheet()
 const snackbar = useSnackbarStore()
@@ -22,11 +22,15 @@ const d5 = computed(() => draft.value.sheet as Dnd5eSheet)
 const pf = computed(() => draft.value.sheet as Pf2eSheet)
 const nb = computed(() => draft.value.sheet as NimbleSheet)
 
-// Deleting a worn armor or shield row takes it off: Armor follows what is still worn.
+// Deleting inventory rows takes off what they carried, as the Inventory panel's − does:
+// an equipped weapon's attack and worn armor or shields. Only a pure deletion counts
+// (every row left was there before), not a level restore swapping the list.
 watch(
-  () => (system.value === 'nimble' ? nb.value.inventory.filter((i) => i.worn).length : 0),
+  () => (system.value === 'nimble' ? [...nb.value.inventory] : []),
   (now, before) => {
-    if (now < before) nb.value.ac = wornArmor(nb.value, draft.value.level).value
+    if (system.value !== 'nimble' || now.length >= before.length) return
+    if (!now.every((i) => before.includes(i))) return
+    itemsRemoved(nb.value, before.filter((i) => !now.includes(i)), draft.value.level)
   },
 )
 
