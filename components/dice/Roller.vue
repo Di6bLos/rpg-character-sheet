@@ -2,8 +2,9 @@
 // The free dice roller: die buttons that build an expression ("2d6 + 1d4"), the expression
 // itself to type into, Advantage / Disadvantage (on every die, `oddsPlan`: a lone die rolls
 // two and keeps one, d20s keep one, other dice roll one more and keep their count; each click
-// more stacks one level, a die more, and the other chip takes a level off first; picked with no dice written,
-// it adds a d20; × clears the dice and the odds; the chips are `DiceOdds`), and Roll. The
+// more stacks one level, a die more, and the other chip takes a level off first; picked with
+// no dice written, it adds a d20; Clear resets the odds and × the dice and the odds; the chips
+// are `DiceOdds`, flowing inline with Skills and Post), and Roll. The
 // dice show in the tray (shared with the table on the battle board, as every player roll is);
 // with `chat`, "Post to party chat" sends the result line as a chat message, and while the
 // viewer plays a hero a Skills button opens the skill checks modal (`useBattleSkills`), which
@@ -183,10 +184,16 @@ function clear() {
 
 .roller__opts {
   flex-wrap: wrap;
-  justify-content: space-between;
+}
+
+// The chips and their Clear flow with Skills and Post: in a narrow column Clear wraps beside
+// Skills rather than onto a line of its own.
+.roller__opts .roller__odds {
+  display: contents;
 }
 
 .roller__post {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;

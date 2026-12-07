@@ -3,7 +3,8 @@
 // −2 is 2× advantage, +1 disadvantage). Each click adds a level, shown as "×2"; a click on the
 // other chip takes a level off first, as they cancel out; `max` caps the levels (1 where
 // advantage doesn't stack, 5e). The free dice roller (`DiceRoller`) and the skill checks modal
-// (`BattleSkillDialog`) use it; clearing is the parent's (the roller's ×).
+// (`BattleSkillDialog`) use it. Clear, beside them while a level is on, sets it back to none
+// (the roller's × also clears its dice).
 import { FREE_MAX_ODDS } from '~/utils/freeRoll'
 
 const props = withDefaults(
@@ -47,12 +48,23 @@ function step(by: -1 | 1) {
     >
       Disadvantage<span v-if="disLevel > 1" class="odds__count">×{{ disLevel }}</span>
     </button>
+    <button
+      v-if="odds"
+      type="button"
+      class="btn btn--ghost btn--sm odds__clear"
+      aria-label="Clear advantage and disadvantage"
+      @click="odds = 0"
+    >
+      Clear
+    </button>
   </div>
 </template>
 
 <style scoped lang="scss">
 .odds {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
 }
 
@@ -63,7 +75,8 @@ function step(by: -1 | 1) {
 }
 
 @media (hover: none) and (pointer: coarse) {
-  .odds__chip {
+  .odds__chip,
+  .odds__clear {
     min-height: 44px;
   }
 }

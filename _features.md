@@ -396,6 +396,7 @@ Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then type
 - [x] Dice tray Advantage / Disadvantage on every kind of die: a lone die rolls two, d20s keep one, other dice roll one more and drop the worst
 - [x] Advantage / Disadvantage stack: each click adds a die (×2, ×3), the other chip cancels a level, × clears the dice and the odds
 - [x] Advantage / Disadvantage on the skill checks modal too (stacking in Nimble, once in 5e)
+- [x] A Clear button beside Advantage / Disadvantage
 - [x] Dice tray as a toggle under the hero card on tablets; on phones a Dice bottom tab, and the Scribe a toggle inside the Chat tab
 - [x] GM monster rolls in the GM's own battle log ("Only you"), never the party's
 - [x] Monster roll banner in the Encounter panel, mirroring the player's; banners hide after a countdown drawn as a border running out around their Undo / Dismiss button
