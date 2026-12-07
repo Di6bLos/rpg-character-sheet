@@ -398,6 +398,15 @@ describe('pf2e level-up: feats and prerequisites', () => {
     expect(pf2eLevelProblems(pf2eLevelPlan(s, 5, data, picks)!, picks, s)).toEqual([])
   })
 
+  it('ignores a skill picked to train once the boost moves off Intelligence', () => {
+    const picks = autoLevelPicks(s, 5, data, BOOSTS)
+    const plan = pf2eLevelPlan(s, 5, data, picks)!
+    expect(plan.trained).toBe(0)
+    // Left over from a moment the boosts raised Intelligence; the select is gone now.
+    picks.trained = ['Arcana']
+    expect(pf2eLevelProblems(plan, picks, s)).toEqual([])
+  })
+
   it('a partial boost takes a second boost to raise the attribute', () => {
     const base = { STR: 4, DEX: 3, CON: 2, INT: 0, WIS: 1, CHA: 0 }
     const once = boostAttrs(base, [], ['STR', 'DEX', 'CON', 'WIS'])

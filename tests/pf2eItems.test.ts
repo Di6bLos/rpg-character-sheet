@@ -271,15 +271,17 @@ describe('pf2e runes (GM Core pp. 224–237)', () => {
     expect(addedDice({ runeDice: fire, extra: sneak }, true)).toEqual(fire)
   })
 
-  it('adds armor potency to AC, and resilient to saves only while invested', () => {
+  // Runes make armor invested; until it is, they do nothing (GM Core p. 224).
+  it('adds armor potency to AC and resilient to saves only while invested', () => {
     const s = hero()
     const mail = itemFromDef({ set: 'armor', def: item(armor, 'Chain Mail') })
     s.inventory.push(mail)
     etchRune(mail, item(runes, 'Armor Potency (+1)'))
     etchRune(mail, item(runes, 'Resilient'))
-    expect(adjusted(s, 18, { kind: 'ac' }).value).toBe(19)
+    expect(adjusted(s, 18, { kind: 'ac' }).value).toBe(18)
     expect(adjusted(s, 5, { kind: 'save', save: 'Fortitude' }).value).toBe(5)
     expect(setInvested(s, 0, true)).toMatch(/^Invested/)
+    expect(adjusted(s, 18, { kind: 'ac' }).value).toBe(19)
     expect(adjusted(s, 5, { kind: 'save', save: 'Fortitude' }).value).toBe(6)
     mail.pf2e!.carry = 'stowed'
     expect(adjusted(s, 18, { kind: 'ac' }).value).toBe(18)
@@ -298,6 +300,8 @@ describe('pf2e specific arms, shield runes, poisons and companion items', () => 
     const eel = itemFromDef({ set: 'item', def: named(arms, 'Electric Eelskin') })
     expect(eel.pf2e).toMatchObject({ kind: 'armor', carry: 'worn', category: 'light' })
     s.inventory.push(eel)
+    expect(adjusted(s, 18, { kind: 'ac' }).value).toBe(18)
+    setInvested(s, 1, true)
     expect(adjusted(s, 18, { kind: 'ac' }).value).toBe(19)
   })
 

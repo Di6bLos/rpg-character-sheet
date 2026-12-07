@@ -10,6 +10,7 @@ import type {
   Pf2eRuneNumbers,
   Pf2eRuneVsDamage,
 } from '~/data/pf2e/types'
+import type { Dnd5eRecharge, Dnd5eSpellcastingKind, Dnd5eUses } from '~/data/dnd5e/types'
 
 export interface SheetCommon {
   /** Race / ancestry. */
@@ -42,6 +43,8 @@ export interface LevelHistoryEntry {
   nimble?: NimbleLevelInput
   /** What was picked (PF2e sheets built from class data), to replay the level. */
   pf2e?: Pf2eLevelInput
+  /** What was picked (5e sheets built from class data), to replay the level. */
+  dnd5e?: Dnd5eLevelInput
 }
 
 export interface NimbleLevelInput {
@@ -64,8 +67,14 @@ export interface InventoryItem {
   custom?: CustomItem
   /** PF2e: what the inventory tracks about the item; `qty` stays the Bulk of one. */
   pf2e?: Pf2eItemState
-  /** Nimble: armor or a shield the hero is wearing; what they wear sets their Armor. */
+  /** Nimble and 5e: armor or a shield the hero is wearing; what they wear sets their Armor. */
   worn?: boolean
+  /** 5e: a magic item the hero is attuned to (at most 3, SRD 5.2.1 p. 204). */
+  attuned?: boolean
+  /** 5e: made with the Artificer's Replicate Magic Item, from a plan. */
+  replicated?: boolean
+  /** 5e: charges spent from a magic item that has them. */
+  chargesUsed?: number
 }
 
 /**
@@ -180,6 +189,123 @@ export interface Dnd5eWeapon {
   dmg: string
   type: string
   range: string
+  /** The weapon's data slug when the builder added it; its numbers follow the hero's level-ups. */
+  slug?: string
+  /** A magic bonus to its attack and damage rolls (a +1 weapon), and the item that gives it. */
+  magic?: number
+  enchant?: string
+}
+
+/** A feature on the sheet. `from` marks one the builder added ("Fighter 2", "Elf", "Alert"). */
+export interface Dnd5eFeatureEntry extends NamedEntry {
+  from?: string
+}
+
+/** What a built hero is trained in, by the books' names ("Athletics", "Martial weapons"). */
+export interface Dnd5eProficiencies {
+  skills: string[]
+  /** Skills with Expertise (twice the Proficiency Bonus, SRD 5.2.1 p. 182). */
+  expertise: string[]
+  tools: string[]
+  languages: string[]
+  weapons: string[]
+  armor: string[]
+}
+
+/** A spell a built hero has: a class spell, or one a subclass, species, feat or option gives. */
+export interface Dnd5eSpellRef {
+  slug: string
+  name: string
+  /** 0 for a cantrip. */
+  level: number
+  /** What gives it ("Wizard", "High Elf", "Magic Initiate", "Life Domain"). */
+  from: string
+  ability: Dnd5eAbility
+  /**
+   * Always prepared and not counted against the class's prepared spells (subclass, species,
+   * feat and option spells). Class picks leave it out.
+   */
+  always?: boolean
+  /** Casts without a slot this often. */
+  free?: Dnd5eUses
+  /** Casts at will, without a slot (Armor of Shadows). */
+  atWill?: boolean
+  /** In the wizard's spellbook but not prepared. */
+  book?: boolean
+}
+
+/** The class's spellcasting numbers at the hero's level (SRD 5.2.1 p. 106). */
+export interface Dnd5eCasting {
+  ability: Dnd5eAbility
+  kind: Dnd5eSpellcastingKind
+  /** The class whose spell list it uses. */
+  list: string
+  saveDc: number
+  attack: number
+  /** Spell slots per spell level 1–9. */
+  slots: number[]
+  /** Pact Magic slots (Warlock). */
+  pact?: { slots: number; level: number }
+  cantrips: number
+  prepared: number
+}
+
+/**
+ * One spellcasting class's own numbers on a hero with more than one class (SRD 5.2.1 p. 25):
+ * its spells are prepared and cast with its ability, as if single-classed; the slots are the
+ * hero's (`Dnd5eSheet.castingStats`).
+ */
+export interface Dnd5eClassCasting extends Omit<Dnd5eCasting, 'slots'> {
+  classSlug: string
+  /** The class, or the subclass whose casting it is ("Eldritch Knight"). */
+  className: string
+  /** The class's level. */
+  level: number
+  /** The highest spell level this class prepares (lower than the slots may go). */
+  maxSpellLevel: number
+}
+
+/** A class a built hero has levels in (multiclassing, SRD 5.2.1 p. 24). */
+export interface Dnd5eClassLevel {
+  slug: string
+  name: string
+  level: number
+  hitDie: number
+  subclassSlug?: string
+  subclass?: string
+}
+
+/** A limited-use feature at the hero's level (Rage, Channel Divinity, Sorcery Points). */
+export interface Dnd5eResource {
+  name: string
+  /** What gives it ("Barbarian", "Battle Master", "Dragonborn"). */
+  from: string
+  max: number
+  recharge: Dnd5eRecharge
+  /** Uses a Short Rest gives back when the recharge is a Long Rest. */
+  short?: number | 'all'
+  dice?: string
+}
+
+/** The level 1 choices a built 5e hero was made from (SRD 5.2.1 pp. 19–23). */
+export interface Dnd5eCreation {
+  classSlug: string
+  speciesSlug: string
+  backgroundSlug: string
+  /** How the scores were made; `manual` covers rolled scores typed in. */
+  method: 'standard' | 'pointBuy' | 'manual'
+  /** Scores before the background's increases. */
+  base: Record<Dnd5eAbility, number>
+  /** The background's +2/+1 or +1/+1/+1. */
+  bonus: Partial<Record<Dnd5eAbility, number>>
+  /** Starting equipment: the class's and the background's option letter (the last is gold). */
+  equipment: { class: string; background: string }
+  /**
+   * A background the player made (`backgroundSlug` "custom", SRD 5.2.1 p. 193): its name, its
+   * three abilities and the gear bought with its 50 GP (data slugs). Its feat, skills and tool
+   * are picks in `choices` like any other.
+   */
+  custom?: { name: string; abilities: Dnd5eAbility[]; gear: string[] }
 }
 
 export interface Dnd5eSheet extends SheetCommon {
@@ -194,7 +320,232 @@ export interface Dnd5eSheet extends SheetCommon {
   /** Condition names from DND5E_CONDITIONS (the GM can set them from the battle board). */
   conditions: string[]
   weapons: Dnd5eWeapon[]
-  features: NamedEntry[]
+  features: Dnd5eFeatureEntry[]
+  // Built from data/dnd5e by the hero builder and the data-driven level-up. All absent on a
+  // hand-made sheet, which keeps the free-text level-up.
+  /** Class slug; empty or absent means a hand-made sheet. */
+  classSlug?: string
+  subclassSlug?: string
+  /**
+   * Every class with its level and subclass, the first class first (SRD 5.2.1 p. 24); one entry
+   * for a single class. `classSlug` and `subclassSlug` stay the first class's, and a save from
+   * before multiclassing has neither this nor `hitDice`: read it as one class at the sheet's
+   * level.
+   */
+  classes?: Dnd5eClassLevel[]
+  /** Hit Point Dice by size, one per class level; the same size pools (SRD 5.2.1 p. 24). */
+  hitDice?: { die: number; count: number }[]
+  /** Each casting class's DC, attack and spells when the hero has more than one class. */
+  castingClasses?: Dnd5eClassCasting[]
+  speciesSlug?: string
+  backgroundSlug?: string
+  creation?: Dnd5eCreation
+  /** Every pick, keyed "L<level>:<choice>" (`L1:class:skills`, `L4:asi`, `L4:asi>asi`). */
+  choices?: Record<string, string[]>
+  proficiencies?: Dnd5eProficiencies
+  /** Feats taken, with the level each came at. */
+  featsTaken?: { slug: string; name: string; level: number }[]
+  /** Option-group picks: invocations, metamagic, maneuvers, artificer plans. */
+  options?: { group: string; slug: string; name: string; level: number }[]
+  /** Weapon kinds whose mastery property the hero can use (weapon slugs). */
+  masteries?: string[]
+  castingStats?: Dnd5eCasting
+  spells?: Dnd5eSpellRef[]
+  resources?: Dnd5eResource[]
+  senses?: { name: string; range: number }[]
+  defenses?: { resistances: string[]; immunities: string[]; conditionImmunities: string[] }
+  size?: string
+  coins?: Dnd5eCoins
+  // Play state, kept by the sheet's play engine (utils/dnd5ePlay.ts and friends). All optional,
+  // so a sheet from before it loads as it was.
+  /** "Manual dice" from the player's profile (`profiles.own_dice`), copied on by the sheet editor. */
+  ownDice?: boolean
+  /** The turn tracker (SRD 5.2.1 pp. 9–13). */
+  turn?: Dnd5eTurn
+  /** In an encounter (from New encounter, or the GM seating the hero, until it ends). */
+  inEncounter?: boolean
+  /** New encounter was started and Initiative isn't rolled yet. */
+  awaitingInitiative?: boolean
+  /** This round's turn is over (End turn); New round starts the next. */
+  turnDone?: boolean
+  /** The GM's tracker seat (combatant id) the sheet last joined, as Nimble's `gmCombatant`. */
+  gmCombatant?: string
+  /** Uses spent of each limited resource, by `Dnd5eResource.name`. */
+  used?: Record<string, number>
+  /** Spell slots spent, per spell level 1–9. */
+  slotsUsed?: number[]
+  /** Pact Magic slots spent. */
+  pactUsed?: number
+  /** Free casts spent (a feat's or species' spell), by `<slug>|<from>`. */
+  freeUsed?: Record<string, number>
+  /** The spell the hero is concentrating on (SRD 5.2.1 p. 179). */
+  concentration?: { slug: string; name: string; level: number; school?: string }
+  /** Effects on the hero from its own features and spells, or an ally's (`DND5E_EFFECTS`). */
+  effects?: Dnd5eEffect[]
+  /** Exhaustion level 0–6 (SRD 5.2.1 p. 181); "Exhaustion" is in `conditions` while above 0. */
+  exhaustion?: number
+  /**
+   * AC now (`acNow`: Shield, Haste, Mage Armor…) and the base `ac` it was worked out from,
+   * saved when either changes so the board's roster and hero card show it while `base` still
+   * matches `ac`.
+   */
+  currentAc?: { value: number; base: number }
+  /** When each condition the player set an end for goes away; absent: when they remove it. */
+  conditionEnds?: Record<string, Dnd5eConditionEnd>
+  /** Hit Point Dice spent (a hero has one per level, SRD 5.2.1 p. 185), all sizes together. */
+  hitDiceUsed?: number
+  /**
+   * Hit Point Dice spent by die size (`hitDice`'s pools); absent on a save from before it, whose
+   * `hitDiceUsed` then counts against the largest dice first (`hitDicePools`).
+   */
+  hitDiceSpent?: Record<number, number>
+  /** Heroic Inspiration (SRD 5.2.1 p. 8): spend it to reroll a die. */
+  heroicInspiration?: boolean
+  /** The Abjurer's Arcane Ward: Hit Points it has left (it takes damage first). */
+  arcaneWard?: number
+  /** The Diviner's Portent: the foretold d20 rolls not yet used. */
+  portent?: number[]
+  /** Wild Shape's known Beast forms, entered by hand (the data has no stat blocks). */
+  beastForms?: Dnd5eBeastForm[]
+  /** The Beast form the hero is in (a `beastForms` name), while Wild Shape lasts. */
+  beastForm?: string
+  /** The Artificer's Spell-Storing Item: the spell in it and its uses left. */
+  storedSpell?: { slug: string; name: string; level: number; uses: number }
+  /** Companions and summons out now (utils/dnd5eSummons.ts), in the order they came. */
+  summons?: Dnd5eSummon[]
+  /** A name and image per summon kind (`Dnd5eSummon.def`), copied onto each one. */
+  summonLooks?: Record<string, Dnd5eSummonLook>
+  /** The last stat block option picked per summon kind (Land, Skeletal…), used on the next cast. */
+  summonPicks?: Record<string, string>
+  /**
+   * Choices the hero makes again in play (utils/dnd5eChoices.ts), by feature name: Fiendish
+   * Resilience's damage type, Dread Allegiance's god, Transmuter's Stone's benefit…
+   */
+  picksNow?: Record<string, string[]>
+}
+
+/**
+ * A companion or summon out now (data/dnd5e/summons.ts has its stat block). Its numbers are
+ * worked out from the hero when it arrives and kept here, so the GM's tracker (Sync summons)
+ * and the hero card read them without the data.
+ */
+export interface Dnd5eSummon {
+  id: string
+  /** The stat block's id (`steel-defender`, `summon-undead`). */
+  def: string
+  name: string
+  /** The stat block option (Skeletal, Beast of the Sky, Fiend), when it has some. */
+  kind?: string
+  hp: number
+  hpMax: number
+  tempHp?: number
+  ac: number
+  /** The spell's level it was cast at (summon spells). */
+  level?: number
+  /** The spell whose Concentration holds it; it vanishes when that ends. */
+  concentration?: string
+  /** Seated in the GM's initiative by Sync summons. */
+  combatant: boolean
+  /** The round it last acted in on its own (a spirit takes one turn a round). */
+  acted?: number
+  /** Uses spent of its own limited actions (Repair, Healing Touch), by action name. */
+  used?: Record<string, number>
+  /** Picks made when it arrived: modifications, a shared Resistance. */
+  picks?: Record<string, string[]>
+  /** Cast without Concentration (Fey Reinforcements, Create Thrall): it lasts 1 minute. */
+  noConcentration?: boolean
+  portrait?: string
+  beast?: string
+}
+
+export interface Dnd5eSummonLook {
+  name?: string
+  portrait?: string
+  beast?: string
+}
+
+/** A Beast form for Wild Shape (SRD 5.2.1 p. 44), its stat block's numbers as typed. */
+export interface Dnd5eBeastForm {
+  name: string
+  /** Challenge Rating as printed ("1/4", "1"). */
+  cr: string
+  ac: number
+  /** Speeds as printed ("40 ft, climb 30 ft"). */
+  speed: string
+  fly?: boolean
+  attacks: { name: string; bonus: number; damage: string; type: string }[]
+  notes?: string
+}
+
+export interface Dnd5eCoins {
+  gp: number
+  cp?: number
+  sp?: number
+  ep?: number
+  pp?: number
+}
+
+/** When a condition or effect ends: your next turn's start or end, the next round, combat's end. */
+export type Dnd5eConditionEnd = 'turnStart' | 'turnEnd' | 'round' | 'encounter'
+
+/**
+ * An effect on the hero: `key` names its numbers in `DND5E_EFFECTS` (utils/dnd5eEffects.ts).
+ * `ends` is when it goes; `concentration` effects end with the hero's concentration, `long`
+ * ones on a Long Rest, `attack` ones with the next attack roll, `manual` ones when turned off.
+ */
+export interface Dnd5eEffect {
+  key: string
+  /** As shown ("Rage", "Shield", "Bless (ally)"). */
+  name: string
+  ends: Dnd5eConditionEnd | 'concentration' | 'long' | 'manual' | 'attack'
+  /** Set during this turn: "until the end of your next turn" skips this turn's end. */
+  held?: boolean
+  /** A number it carries (a Bardic Inspiration die's size, Parrying Stance's AC). */
+  value?: number
+  /** Who gave it (an ally's name). */
+  from?: string
+  /** A Bardic Inspiration die from a College of Valor bard (Combat Inspiration). */
+  valor?: boolean
+}
+
+/**
+ * The turn tracker (SRD 5.2.1 pp. 9–13): `active` between Start turn and End turn. On your turn
+ * you have an action (more with Action Surge or Haste), a Bonus Action, movement and one free
+ * object interaction; the Reaction is one a round, back at the start of your turn.
+ */
+export interface Dnd5eTurn {
+  active: boolean
+  /** Actions left this turn. */
+  actions: number
+  /** Actions this turn has had (1, plus Action Surge or Haste), for the circles. */
+  actionsMax: number
+  bonus: boolean
+  reaction: boolean
+  /** The free object interaction is still unused. */
+  object: boolean
+  /** Feet moved this turn. */
+  moved: number
+  /** Attacks left in the Attack action taken this turn (Extra Attack, SRD 5.2.1 p. 10). */
+  attacks: number
+  round: number
+  /** The Initiative rolled this encounter. */
+  initiative?: number
+  /** The GM tracker's round whose turn the tracker started for the hero. */
+  trackerRound?: number
+  /**
+   * Once-a-turn things used this turn: Sneak Attack, Savage Attacker, Cleave, Nick, a spell
+   * slot (SRD 5.2.1 p. 105), Great Weapon Master's extra damage…
+   */
+  once: string[]
+}
+
+/**
+ * A 5e level-up's picks (SRD 5.2.1 p. 23): the Hit Die result (rolled, or the fixed value)
+ * before CON, and every choice by its key.
+ */
+export interface Dnd5eLevelInput {
+  hpRoll: number
+  picks: Record<string, string[]>
 }
 
 // --- Pathfinder 2e --------------------------------------------------------
