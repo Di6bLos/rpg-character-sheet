@@ -30,7 +30,11 @@ watch(
   (now, before) => {
     if (system.value !== 'nimble' || now.length >= before.length) return
     if (!now.every((i) => before.includes(i))) return
-    itemsRemoved(nb.value, before.filter((i) => !now.includes(i)), draft.value.level)
+    itemsRemoved(
+      nb.value,
+      before.filter((i) => !now.includes(i)),
+      draft.value.level,
+    )
   },
 )
 
