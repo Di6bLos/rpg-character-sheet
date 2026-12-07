@@ -29,6 +29,11 @@ export interface SheetCommon {
   /** The player's free-text story of where the character comes from (not the rules background). */
   backstory: string
   /**
+   * The part of the story only the player and their GM may read. Never in `campaign_roster`,
+   * `campaign_hero_card` or `campaign_backstory`; the GM reads it from `characters` (RLS).
+   */
+  secretBackstory?: string
+  /**
    * The sheet as it was before each level-up, so lowering the level can undo
    * what the higher levels granted. Added by the level-up dialog.
    */

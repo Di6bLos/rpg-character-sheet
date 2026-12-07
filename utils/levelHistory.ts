@@ -21,6 +21,7 @@ const PLAY_STATE = new Set([
   'wornTracked',
   'notes',
   'backstory',
+  'secretBackstory',
   'gold',
   'coins',
   'xp',

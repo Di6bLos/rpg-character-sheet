@@ -279,7 +279,7 @@ From the ui-ux-reviewer pass (code read) plus browser checks on 2026-11-17 (chro
 ## Future updates
 
 - conditions review https://nimble.nexus/rules/conditions
-- GM only backstory section
+- [x] GM only backstory section (`secretBackstory`: the player writes it in the Background panel or the editor, only they and the GM read it; the GM sees it in the Journal's story dialog)
 - [x] Fix the the delete campaign section text. its not wrapping, getting cut off my container an button (dialogs opened from the board's bars inherited `white-space: nowrap`)
 
 ## Usage analytics (playtest: Battle vs Party vs Sheet)
