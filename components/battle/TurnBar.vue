@@ -194,7 +194,7 @@ const subLine = computed(() => [headTail.value, subRest.value].filter(Boolean).j
       <button
         v-if="steps.includes('initiative')"
         type="button"
-        class="btn btn--sm"
+        class="btn btn--sm btn--pulse"
         :disabled="!canEdit"
         @click="initiative()"
       >

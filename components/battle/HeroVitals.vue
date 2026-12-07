@@ -14,6 +14,7 @@
 // weaknesses and shield apply; the picker's Persistent damage sets persistent damage. 5e
 // damage takes its type too (resistance, vulnerability, immunity on the hero's sheet), and a
 // 5e hero shows Passive Perception and what they concentrate on.
+import { nimbleWoundsHelp } from '~/utils/vitalsHelp'
 import type { HeroCard, RosterEntry } from '~/types'
 import type { HeroLive } from '~/composables/useHeroCard'
 import { sign } from '~/utils/dice'
@@ -342,7 +343,9 @@ async function adjust(sign: 1 | -1) {
     </div>
 
     <div v-if="live.woundsMax && !ownHp()" class="hc__wounds">
-      <span class="hc__sect">Wounds</span>
+      <span class="hc__sect">
+        <UiHelp label="About Wounds" :text="nimbleWoundsHelp(live.woundsMax)">Wounds</UiHelp>
+      </span>
       <span class="hc__pips" role="img" :aria-label="`${live.wounds} of ${live.woundsMax} Wounds`">
         <i v-for="n in live.woundsMax" :key="n" :class="{ 'is-on': n <= live.wounds }" />
       </span>

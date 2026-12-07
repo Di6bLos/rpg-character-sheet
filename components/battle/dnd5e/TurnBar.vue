@@ -101,7 +101,7 @@ const steps = computed(() => model.value.steps)
       <button
         v-if="steps.includes('initiative')"
         type="button"
-        class="btn btn--sm"
+        class="btn btn--sm btn--pulse"
         :disabled="!canEdit"
         @click="model.rollInitiative()"
       >

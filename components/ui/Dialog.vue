@@ -87,6 +87,8 @@ function onBackdrop(event: MouseEvent) {
   background: transparent;
   color: inherit;
   overflow: visible;
+  /* A <dialog> inherits from its DOM parent even in the top layer: the board's bars set nowrap. */
+  white-space: normal;
 
   &::backdrop {
     background: rgba(5, 4, 3, 0.72);

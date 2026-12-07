@@ -114,7 +114,7 @@ function toggleEquip(item: InventoryItem) {
   if (attack) sheet.value.attacks = [...sheet.value.attacks, attack]
 }
 
-function setCoins(kind: 'gp' | 'sp', event: Event) {
+function setCoins(kind: 'gp' | 'sp' | 'cp', event: Event) {
   if (!canEdit.value) return
   const value = Math.floor(Number((event.target as HTMLInputElement).value)) || 0
   sheet.value.coins[kind] = Math.max(0, Math.min(MAX_COINS, value))
@@ -310,7 +310,7 @@ function setCoins(kind: 'gp' | 'sp', event: Event) {
     </details>
 
     <div class="coins">
-      <div v-for="k in ['gp', 'sp'] as const" :key="k" class="tile coin">
+      <div v-for="k in ['gp', 'sp', 'cp'] as const" :key="k" class="tile coin">
         <input
           :id="`nb-coin-${k}`"
           type="number"
@@ -526,7 +526,7 @@ function setCoins(kind: 'gp' | 'sp', event: Event) {
 
 .coins {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 

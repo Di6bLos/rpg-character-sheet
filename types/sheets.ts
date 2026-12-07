@@ -1049,7 +1049,8 @@ export interface NimbleSheet extends SheetCommon {
   abilities: NimbleAbility[]
   spells: NimbleSpells
   mana: { current: number; max: number; temp: number }
-  coins: { gp: number; sp: number }
+  /** Gold and silver are the book's; copper is a table addition. */
+  coins: { gp: number; sp: number; cp: number }
   languages: string
   heightWeight: string
 }
