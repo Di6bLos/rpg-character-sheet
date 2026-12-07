@@ -6,7 +6,7 @@
 // combatant with no stat block shows the numbers only. Off Nimble (`useBattleFeatures().pips`
 // false) there is no Actions tile.
 import type { TurnRow, useInitiative } from '~/composables/useInitiative'
-import { statTop } from '~/composables/useCombatantNpcs'
+import { statArmor, statTop } from '~/composables/useCombatantNpcs'
 import { statBlockSubtitle } from '~/utils/npcStatBlock'
 
 const props = defineProps<{
@@ -28,6 +28,14 @@ function toggleCondition(name: string, on: boolean) {
   if (!row) return
   const list = row.conditions ?? []
   void props.init.setConditions(row, on ? [...list, name] : list.filter((x) => x !== name))
+}
+
+/** PF2e persistent damage on a creature: a condition chip like "1d6 persistent fire". */
+function addPersistent(type: string, dice: string | null) {
+  const row = c.value
+  if (!row || !dice) return
+  const list = (row.conditions ?? []).filter((x) => !x.endsWith(` persistent ${type}`))
+  void props.init.setConditions(row, [...list, `${dice} persistent ${type}`])
 }
 
 const KIND = { pc: 'Hero', npc: 'NPC', monster: 'Monster', summon: 'Summon' } as const
@@ -85,7 +93,7 @@ function resetName(event: KeyboardEvent) {
 }
 
 // --- Tiles -----------------------------------------------------------------------------
-const armor = computed(() => statTop(npc.value, 'Armor') || String(c.value?.ac ?? '—'))
+const armor = computed(() => statArmor(npc.value) || String(c.value?.ac ?? '—'))
 const speed = computed(() => statTop(npc.value, 'Speed') || '—')
 function onMax(event: Event) {
   const v = Number((event.target as HTMLInputElement).value)
@@ -118,7 +126,7 @@ function onMax(event: Event) {
       <div class="sbk__tiles" :class="{ 'sbk__tiles--3': !features.pips }">
         <div class="sbk__tile">
           <b>{{ armor }}</b
-          ><span>Armor</span>
+          ><span>{{ features.nimbleHero ? 'Armor' : 'AC' }}</span>
         </div>
         <div class="sbk__tile">
           <b>{{ speed }}</b
@@ -149,6 +157,7 @@ function onMax(event: Event) {
         :conditions="c.conditions ?? []"
         note="Conditions on creatures stay until you remove them; the party sees them on the initiative strip."
         @toggle="toggleCondition"
+        @persistent="addPersistent"
       />
 
       <template v-if="npc">

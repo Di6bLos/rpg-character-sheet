@@ -1,15 +1,18 @@
 import { AUTO_CONDITIONS, CONDITIONS } from '~/data/nimble/core'
 import type { GameSystem } from '~/types'
-import { DND5E_CONDITIONS, PF2E_CONDITIONS } from '~/utils/sheetDefaults'
+import { DND5E_CONDITIONS } from '~/utils/sheetDefaults'
+import { PF2E_CONDITION_DEFS } from '~/utils/pf2ePlay'
 import { SPELL_STATUSES } from '~/utils/nimbleConditions'
 
 /** What the battle board offers for a campaign's game system. */
 export interface BattleFeatures {
-  /** The sheet-editor hero column, action tiles and turn steps (HeroScope). */
+  /** The sheet-editor hero column, action tiles and turn steps (HeroScope): Nimble and 5e. */
+  heroEditor: boolean
+  /** Nimble's own hero rules on the board (Armor, Wounds, mana, condition ends). */
   nimbleHero: boolean
   /** Action pips on cards. */
   pips: boolean
-  /** Sync summons and summon tokens. */
+  /** Sync summons and summon tokens: Nimble and 5e. */
   summons: boolean
   /** The GM's Nimble / classic initiative switch. */
   initiativeModes: boolean
@@ -18,16 +21,17 @@ export interface BattleFeatures {
 }
 
 /**
- * Nimble's features (the hero editor, pips, summons, initiative modes) and PF2e's points; 5e
- * and PF2e otherwise get the plain board. The GM's HP and condition controls on a hero are
+ * Nimble's features (pips, summons, initiative modes; 5e has summons too) and PF2e's points; the hero editor for
+ * Nimble and 5e; PF2e otherwise gets the plain board (HeroBasic, TurnBasic). The GM's HP and condition controls on a hero are
  * on for every system (each sheet applies them with its own rules), so they have no flag.
  */
 export function battleFeatures(system: GameSystem): BattleFeatures {
   const on = system === 'nimble'
   return {
+    heroEditor: on || system === 'dnd5e',
     nimbleHero: on,
     pips: on,
-    summons: on,
+    summons: on || system === 'dnd5e',
     initiativeModes: on,
     gmPoints: system === 'pf2e',
   }
@@ -40,7 +44,7 @@ export function battleFeatures(system: GameSystem): BattleFeatures {
  */
 export function conditionNames(system: GameSystem): string[] {
   if (system === 'dnd5e') return [...DND5E_CONDITIONS]
-  if (system === 'pf2e') return [...PF2E_CONDITIONS]
+  if (system === 'pf2e') return PF2E_CONDITION_DEFS.map((d) => d.name)
   return [...CONDITIONS, ...SPELL_STATUSES]
     .filter((x) => !AUTO_CONDITIONS.includes(x.name) && x.name !== 'Helped')
     .map((x) => x.name)

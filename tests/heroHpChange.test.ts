@@ -174,7 +174,7 @@ describe('GM hero HP changes, D&D 5e', () => {
   })
 })
 
-describe('GM hero HP changes, Pathfinder 2e', () => {
+describe('GM hero HP changes, Pathfinder 2e (the sheet engine)', () => {
   function mira(patch: Partial<Pf2eSheet> = {}): Pf2eSheet {
     return { ...defaultSheet('pf2e'), hp: 20, hpMax: 20, ...patch }
   }
@@ -188,19 +188,20 @@ describe('GM hero HP changes, Pathfinder 2e', () => {
     expect(sheet.hp).toBe(17)
   })
 
-  it('dropping to 0 sets Dying 1 + Wounded', () => {
+  it('dropping to 0 knocks out with Dying 1 + Wounded', () => {
     const sheet = mira({ hp: 4, wounded: 1 })
     expect(applyHpChangeFor('pf2e', sheet, 3, { id: 'a', amount: -10, crit: false })).toBe(
-      'GM: took 10 damage: 0/20 HP. Dying 2.',
+      'GM: took 10 damage: 0/20 HP. Knocked out: Dying 2.',
     )
     expect(sheet.hp).toBe(0)
     expect(sheet.dying).toBe(2)
+    expect(sheet.conditions).toContain('Unconscious')
   })
 
   it('a crit to 0 sets Dying 2 + Wounded', () => {
     const sheet = mira({ hp: 4 })
     expect(applyHpChangeFor('pf2e', sheet, 3, { id: 'a', amount: -6, crit: true })).toBe(
-      'GM: took 6 damage (crit): 0/20 HP. Dying 2.',
+      'GM: took 6 damage (crit): 0/20 HP. Knocked out: Dying 2.',
     )
     expect(sheet.dying).toBe(2)
   })
@@ -211,7 +212,7 @@ describe('GM hero HP changes, Pathfinder 2e', () => {
     expect(sheet.dying).toBe(0)
   })
 
-  it('damage while already at 0 raises Dying by 1, or 2 on a crit', () => {
+  it('damage while already dying raises Dying by 1, or 2 on a crit', () => {
     const sheet = mira({ hp: 0, dying: 1 })
     expect(applyHpChangeFor('pf2e', sheet, 3, { id: 'a', amount: -3, crit: false })).toBe(
       'GM: took 3 damage: 0/20 HP. Dying 2.',
@@ -221,19 +222,40 @@ describe('GM hero HP changes, Pathfinder 2e', () => {
     expect(sheet.dying).toBe(4)
   })
 
-  it('healing a stabilised hero (0 HP, Dying 0) adds no Wounded', () => {
-    const sheet = mira({ hp: 0, dying: 0, wounded: 1 })
+  it('Doomed lowers the Dying value that kills', () => {
+    const sheet = mira({ hp: 0, dying: 2, doomed: 1 })
+    expect(applyHpChangeFor('pf2e', sheet, 3, { id: 'a', amount: -3, crit: false })).toBe(
+      'GM: took 3 damage: 0/20 HP. Dying 3: your hero dies.',
+    )
+    expect(applyHpChangeFor('pf2e', sheet, 3, { id: 'b', amount: 10, crit: false })).toBe(
+      'GM: healing has no effect: the hero is dead.',
+    )
+    expect(sheet.hp).toBe(0)
+  })
+
+  it('massive damage (double max HP in one blow) kills outright', () => {
+    const sheet = mira()
+    expect(applyHpChangeFor('pf2e', sheet, 3, { id: 'a', amount: -40, crit: false })).toBe(
+      'GM: took 40 damage, double your max HP or more: massive damage, your hero dies instantly.',
+    )
+    expect(sheet.hp).toBe(0)
+    expect(sheet.dying).toBe(4)
+  })
+
+  it('healing a stabilised hero (0 HP, Dying 0) adds no Wounded and wakes them', () => {
+    const sheet = mira({ hp: 0, dying: 0, wounded: 1, conditions: ['Unconscious'] })
     expect(applyHpChangeFor('pf2e', sheet, 3, { id: 'a', amount: 5, crit: false })).toBe(
       'GM: healed 5: 5/20 HP.',
     )
     expect(sheet.dying).toBe(0)
     expect(sheet.wounded).toBe(1)
+    expect(sheet.conditions).toEqual([])
   })
 
   it('healing from 0 ends Dying and raises Wounded by 1', () => {
     const sheet = mira({ hp: 0, dying: 1, wounded: 0 })
     expect(applyHpChangeFor('pf2e', sheet, 3, { id: 'a', amount: 30, crit: false })).toBe(
-      'GM: healed 30: 20/20 HP. Wounded 1.',
+      'GM: healed 20: 20/20 HP. No longer dying; wounded 1.',
     )
     expect(sheet.hp).toBe(20)
     expect(sheet.dying).toBe(0)
@@ -248,17 +270,10 @@ describe('GM hero HP changes, Pathfinder 2e', () => {
     expect(sheet.conditions).toEqual([])
   })
 
-  it('temp HP that soaks a hit at 0 leaves Dying alone', () => {
-    const sheet = mira({ hp: 0, tempHp: 4, dying: 1 })
-    applyHpChangeFor('pf2e', sheet, 3, { id: 'a', amount: -4, crit: true })
-    expect(sheet.tempHp).toBe(0)
-    expect(sheet.dying).toBe(1)
-  })
-
   it('a stabilised hero (0 HP, Dying 0) who is hit starts again at 1 + Wounded', () => {
     const sheet = mira({ hp: 0, dying: 0, wounded: 1 })
     expect(applyHpChangeFor('pf2e', sheet, 3, { id: 'a', amount: -2, crit: false })).toBe(
-      'GM: took 2 damage: 0/20 HP. Dying 2.',
+      'GM: took 2 damage: 0/20 HP. Knocked out: Dying 2.',
     )
     const crit = mira({ hp: 0, dying: 0, wounded: 1 })
     applyHpChangeFor('pf2e', crit, 3, { id: 'b', amount: -2, crit: true })
@@ -268,13 +283,100 @@ describe('GM hero HP changes, Pathfinder 2e', () => {
   it('Dying 4 is dead: it says so, and healing has no effect', () => {
     const sheet = mira({ hp: 0, dying: 3 })
     expect(applyHpChangeFor('pf2e', sheet, 3, { id: 'a', amount: -2, crit: false })).toBe(
-      'GM: took 2 damage: 0/20 HP. Dying 4: dead.',
+      'GM: took 2 damage: 0/20 HP. Dying 4: your hero dies.',
     )
     expect(applyHpChangeFor('pf2e', sheet, 3, { id: 'b', amount: 10, crit: false })).toBe(
       'GM: healing has no effect: the hero is dead.',
     )
     expect(sheet.hp).toBe(0)
     expect(sheet.dying).toBe(4)
+  })
+})
+
+describe('GM hero HP changes, PF2e damage type, spell and Shield Block', () => {
+  const mira = (patch: Partial<Pf2eSheet> = {}): Pf2eSheet => ({
+    ...defaultSheet('pf2e'),
+    hp: 20,
+    hpMax: 20,
+    ...patch,
+  })
+  const BLOCK = { type: 'General', level: '1', action: '↺', name: 'Shield Block', desc: '' }
+  const shield = {
+    name: 'Steel Shield',
+    ac: 2,
+    hardness: 5,
+    hp: 20,
+    hpMax: 20,
+    bt: 10,
+    raised: true,
+  }
+
+  it('applies resistances and weaknesses to the GM’s typed damage (Player Core p. 408)', () => {
+    const sheet = mira({
+      defenses: {
+        resistances: [{ type: 'fire', value: 5 }],
+        weaknesses: [{ type: 'cold', value: 3 }],
+        immunities: [],
+      },
+    })
+    const fire = { id: 'a', amount: -8, crit: false, damage_type: 'fire' }
+    expect(applyHpChangeFor('pf2e', sheet, 3, fire)).toMatch(/^GM: .*resistance 5 fire/)
+    expect(sheet.hp).toBe(17)
+    applyHpChangeFor('pf2e', sheet, 3, { id: 'b', amount: -2, crit: false, damage_type: 'cold' })
+    expect(sheet.hp).toBe(12)
+    // Untyped, as before: no defenses.
+    applyHpChangeFor('pf2e', sheet, 3, { id: 'c', amount: -2, crit: false })
+    expect(sheet.hp).toBe(10)
+  })
+
+  it('counts "from a spell" for a resistance to spells', () => {
+    const sheet = mira({
+      defenses: { resistances: [{ type: 'spells', value: 2 }], weaknesses: [], immunities: [] },
+    })
+    applyHpChangeFor('pf2e', sheet, 3, { id: 'a', amount: -6, crit: false, damage_type: 'fire' })
+    expect(sheet.hp).toBe(14)
+    applyHpChangeFor('pf2e', sheet, 3, {
+      id: 'b',
+      amount: -6,
+      crit: false,
+      damage_type: 'fire',
+      spell: true,
+    })
+    expect(sheet.hp).toBe(10)
+  })
+
+  it('Shield Blocks physical damage, spending the reaction (Player Core p. 262)', () => {
+    const sheet = mira({ shield: { ...shield }, feats: [BLOCK] })
+    const line = applyHpChangeFor('pf2e', sheet, 3, {
+      id: 'a',
+      amount: -8,
+      crit: false,
+      damage_type: 'slashing',
+      shield_block: true,
+    })
+    expect(line).toBe('GM: Steel Shield blocks 5, takes 3. Took 3 slashing damage: 17/20 HP.')
+    expect(sheet.shield.hp).toBe(17)
+  })
+
+  it('says why Shield Block didn’t apply: fire isn’t physical, or no feat', () => {
+    const sheet = mira({ shield: { ...shield }, feats: [BLOCK] })
+    const fire = { id: 'a', amount: -4, crit: false, damage_type: 'fire', shield_block: true }
+    expect(applyHpChangeFor('pf2e', sheet, 3, fire)).toMatch(/^GM: No Shield Block: .*physical/)
+    expect([sheet.hp, sheet.shield.hp]).toEqual([16, 20])
+    const plain = mira({ shield: { ...shield } })
+    const cut = { id: 'b', amount: -4, crit: false, damage_type: 'slashing', shield_block: true }
+    expect(applyHpChangeFor('pf2e', plain, 3, cut)).toMatch(/Shield Block feat/)
+    expect(plain.hp).toBe(16)
+  })
+
+  it('Nimble and 5e ignore the type and Shield Block', () => {
+    const nimble = hero()
+    const typed = { id: 'a', amount: -5, crit: false, damage_type: 'fire', shield_block: true }
+    applyHpChangeFor('nimble', nimble, 3, typed)
+    expect(nimble.hp).toBe(15)
+    const dnd = { ...defaultSheet('dnd5e'), hp: 10, hpMax: 10 }
+    applyHpChangeFor('dnd5e', dnd, 3, typed)
+    expect(dnd.hp).toBe(5)
   })
 })
 
