@@ -9,7 +9,8 @@
 import type { TurnModel } from '~/utils/turnSteps'
 
 const props = defineProps<{ turn: TurnModel }>()
-const { draft, canEdit, campaignId } = useSheet()
+// Away from the GM's encounter, Rejoin is the way back in: no New encounter.
+const { draft, canEdit, campaignId, trackerAway } = useSheet()
 const captioned = computed(() => !!props.turn.reaction)
 </script>
 
@@ -149,7 +150,7 @@ const captioned = computed(() => !!props.turn.reaction)
       </div>
       <div class="row" style="gap: 6px; margin-left: auto; flex-wrap: wrap">
         <button
-          v-if="turn.steps.includes('encounter')"
+          v-if="turn.steps.includes('encounter') && !trackerAway"
           type="button"
           class="btn btn--ghost btn--sm"
           :disabled="!canEdit"

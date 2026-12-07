@@ -48,7 +48,8 @@ against later work.
 - Added leaving and rejoining an encounter, and blocked rests during encounters (`da2211a`).
   Leaving takes the hero out of combat (everything works as outside a fight, rests included)
   while the tracker keeps their place; rejoining restores the sheet exactly as it was when they
-  left: HP, uses, spells, conditions and turn.
+  left: HP, uses, spells, conditions and turn. While away, Rejoin is the only way back in (no New or Join
+  encounter).
 - Added a free dice roller on the sheet and board, with expressions, advantage/disadvantage,
   optional party chat posting, and a Skills dialog (`509b020`, `9b8da70`).
 - Added ally healing and buffs across the three systems (`f8aad22`).

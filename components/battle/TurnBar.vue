@@ -13,7 +13,8 @@ import { turnHeadline } from '~/utils/turnSteps'
 
 const props = defineProps<{ init: ReturnType<typeof useInitiative>; compact?: boolean }>()
 
-const { draft, canEdit } = useSheet<NimbleSheet>()
+// Away from the GM's encounter, Rejoin is the way back in: no New / Join encounter.
+const { draft, canEdit, trackerAway } = useSheet<NimbleSheet>()
 const { touch } = useBoardLayout()
 const announce = useAnnounce()
 const result = useBattleResult()
@@ -102,7 +103,10 @@ const otherActing = computed(() => {
 
 const sub = computed(() =>
   [
-    joining.value ? "The GM's encounter is running: join it and roll Initiative." : '',
+    joining.value && !trackerAway.value
+      ? "The GM's encounter is running: join it and roll Initiative."
+      : '',
+    trackerAway.value ? 'You left the encounter: Rejoin to come back as you left.' : '',
     sheet.value.inEncounter && sheet.value.initiative != null
       ? `Initiative ${sheet.value.initiative}`
       : '',
@@ -182,7 +186,7 @@ const subLine = computed(() => [headTail.value, subRest.value].filter(Boolean).j
 
     <div class="turn__steps">
       <button
-        v-if="steps.includes('encounter')"
+        v-if="steps.includes('encounter') && !trackerAway"
         type="button"
         class="btn btn--sm"
         :class="{ 'btn--ghost': !joining }"
