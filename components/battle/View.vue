@@ -10,7 +10,8 @@
 // the slot's `system`). PF2e (`features.heroEditor` false) gives a seated player a read-only hero card
 // (HeroBasic) and a basic turn line with Roll initiative (TurnBasic); the other heroes are in
 // the party list (right column, tablet drawer, phone Party tab), not repeated in the centre.
-import { downSummonKeys } from '~/utils/initiative'
+import { downSummonKeys, slainInOrder } from '~/utils/initiative'
+import { heroGone } from '~/utils/roster'
 import type { PhoneTab } from '~/utils/boardLayout'
 
 const { campaign, campaignId, isGm, gmControls, roster } = useCampaignBoard()
@@ -22,7 +23,21 @@ const tablet = computed(() => layout.value === 'tablet')
 const phoneFrame = ref<{ tab: PhoneTab; go: (tab: PhoneTab) => void } | null>(null)
 const snackbar = useSnackbarStore()
 
-const init = useInitiative(campaignId, isGm)
+// Next turn and New round pass over slain monsters and dead heroes (not the dying).
+const init = useInitiative(campaignId, isGm, {
+  skip: (row) =>
+    slainInOrder(
+      row,
+      row.kind === 'pc'
+        ? {
+            dead: heroGone(
+              roster.value.find((r) => r.character_id === row.character_id)?.summary,
+              features.value.nimbleHero,
+            ),
+          }
+        : null,
+    ),
+})
 useRosterRefresh(init.activeId)
 // The top bar's Undo for the GM's last turn change.
 const gmUndo = provideGmUndo(init)

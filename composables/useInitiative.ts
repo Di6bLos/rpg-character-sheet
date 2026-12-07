@@ -53,7 +53,11 @@ function fromCombatant(c: Combatant): TurnRow {
 export function useInitiative(
   campaignId: Ref<string>,
   isGm: Ref<boolean>,
-  options: { channel?: string } = {},
+  options: {
+    channel?: string
+    /** Combatants Next turn, the automatic pass and New round go past (`slainInOrder`). */
+    skip?: (row: TurnRow) => boolean
+  } = {},
 ) {
   const snackbar = useSnackbarStore()
   const rows = ref<TurnRow[]>([])
@@ -315,7 +319,7 @@ export function useInitiative(
 
   /** Next turn. Resolves to an undo (the toast's Undo), or null when the turn didn't move. */
   async function nextTurn(): Promise<(() => Promise<void>) | null> {
-    const next = turnAfter(order.value, turnId.value, round.value)
+    const next = turnAfter(order.value, turnId.value, round.value, options.skip)
     if (!next || !encounter.value) return null
     const prev = { active_combatant: encounter.value.active_combatant, round: round.value }
     const saved = await saveEncounter({ active_combatant: next.active, round: next.round })
@@ -333,7 +337,7 @@ export function useInitiative(
    */
   async function advanceFrom(expected: string): Promise<(() => Promise<void>) | null> {
     if (!isGm.value || !encounter.value || turnId.value !== expected) return null
-    const next = turnAfter(order.value, turnId.value, round.value)
+    const next = turnAfter(order.value, turnId.value, round.value, options.skip)
     if (!next) return null
     const stored = encounter.value.active_combatant
     if (!stored) return null
@@ -359,7 +363,7 @@ export function useInitiative(
    * an undo that puts the turn and round back (null when nothing moved).
    */
   async function newRound(): Promise<(() => Promise<void>) | null> {
-    const next = newRoundStart(order.value, round.value)
+    const next = newRoundStart(order.value, round.value, options.skip)
     if (!next || !encounter.value) return null
     const prev = { active_combatant: encounter.value.active_combatant, round: round.value }
     if (!(await saveEncounter({ active_combatant: next.active, round: next.round }))) return null

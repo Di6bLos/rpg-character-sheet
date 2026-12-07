@@ -6,6 +6,7 @@ import {
   sigilSlugs,
   conditionLabels,
   heroDead,
+  heroGone,
   pf2eDeathAt,
   heroStable,
   deathSavesLine,
@@ -85,6 +86,18 @@ describe('downStatus / deathSavesLine / dyingLine', () => {
     expect(downStatus(null)).toBe('Down')
     expect(downStatus({ dying: true })).toBe('Down')
   })
+})
+
+describe('heroGone', () => {
+  it('reads a Nimble hero dead at max Wounds, not at 0 HP', () => {
+    expect(heroGone({ wounds: 6, woundsMax: 6, hp: 0 }, true)).toBe(true)
+    expect(heroGone({ wounds: 2, woundsMax: 6, hp: 0 }, true)).toBe(false)
+  })
+  it('uses the death saves and Dying off Nimble', () => {
+    expect(heroGone({ deathSaves: { successes: 0, failures: 3 } }, false)).toBe(true)
+    expect(heroGone({ dying: 2 }, false)).toBe(false)
+  })
+  it('is false without a summary', () => expect(heroGone(undefined, true)).toBe(false))
 })
 
 describe('heroDead', () => {
