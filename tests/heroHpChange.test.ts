@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Dnd5eSheet, NimbleSheet, Pf2eSheet } from '../types/sheets'
-import { applyHpChange, applyHpChangeFor, freshChanges } from '../utils/heroHpChange'
+import {
+  applyHpChange,
+  applyHpChangeFor,
+  estimateHp,
+  freshChanges,
+  overlayPendingHp,
+  type PendingHp,
+} from '../utils/heroHpChange'
 import { defaultSheet, normalizeSheet } from '../utils/sheetDefaults'
 
 function hero(patch: Partial<NimbleSheet> = {}): NimbleSheet {
@@ -398,5 +405,52 @@ describe('GM hero HP changes dispatch', () => {
     expect(applyHpChangeFor('nimble', sheet, 3, { id: 'a', amount: -9, crit: false })).toBe(
       'GM: took 4 damage: 16/20 HP. Warded: you take 4, your warder 5.',
     )
+  })
+})
+
+describe("the GM's HP guess before the sheet applies it", () => {
+  it('takes temp HP first, then HP down to 0', () => {
+    expect(estimateHp({ hp: 10, tempHp: 4 }, 20, -6)).toEqual({ hp: 8, tempHp: 0 })
+    expect(estimateHp({ hp: 10, tempHp: 4 }, 20, -3)).toEqual({ hp: 10, tempHp: 1 })
+    expect(estimateHp({ hp: 5, tempHp: 0 }, 20, -50)).toEqual({ hp: 0, tempHp: 0 })
+  })
+
+  it('heals up to the maximum and leaves temp HP alone', () => {
+    expect(estimateHp({ hp: 15, tempHp: 2 }, 20, 9)).toEqual({ hp: 20, tempHp: 2 })
+    expect(estimateHp({ hp: 0, tempHp: 0 }, 20, 4)).toEqual({ hp: 4, tempHp: 0 })
+  })
+
+  it('never heals a hero already over the maximum down to it', () => {
+    expect(estimateHp({ hp: 25, tempHp: 0 }, 20, 3)).toEqual({ hp: 25, tempHp: 0 })
+  })
+
+  const pending = (base: number, guess: number, until = 1000): Map<string, PendingHp> =>
+    new Map([['a', { base: { hp: base, tempHp: 0 }, guess: { hp: guess, tempHp: 0 }, until }]])
+
+  it('keeps the guess while the roster still shows the old HP', () => {
+    const { shown, left } = overlayPendingHp(
+      new Map([['a', { hp: 20, tempHp: 0 }]]),
+      pending(20, 14),
+      500,
+    )
+    expect(shown.get('a')).toEqual({ hp: 14, tempHp: 0 })
+    expect(left.has('a')).toBe(true)
+  })
+
+  it("drops the guess once the sheet's HP arrives", () => {
+    const { shown, left } = overlayPendingHp(
+      new Map([['a', { hp: 16, tempHp: 0 }]]),
+      pending(20, 14),
+      500,
+    )
+    expect(shown.has('a')).toBe(false)
+    expect(left.has('a')).toBe(false)
+  })
+
+  it('drops a guess that has waited too long or whose hero left', () => {
+    expect(
+      overlayPendingHp(new Map([['a', { hp: 20, tempHp: 0 }]]), pending(20, 14), 2000).left.size,
+    ).toBe(0)
+    expect(overlayPendingHp(new Map(), pending(20, 14), 500).left.size).toBe(0)
   })
 })

@@ -396,7 +396,7 @@ Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then type
 - add skills to the action panel as another pill. make the search drop below the buttons when theres no room
 - add summons as tokens to the tracker
 - allow GM to select multiple monsters from the index at once when adding to battle
-- when gm changes the players hp, there is is a delay on the GM side
+- [x] when gm changes the players hp, there is is a delay on the GM side (the GM sees a guess at once, `guessHp`; the hero's sheet saves as soon as it applies the change)
 - [x] add tooltip to wounds/death saves (Nimble Wounds, 5e death saves, sheet and board)
 - nimble: casting shadowblast is removed from the ready now, shouldnt i be able to recast at a disadvantage? investigate rules
 - easy way to roll saves (str, int, dex, wis) make them clickable in the character sheet and from the battle window
