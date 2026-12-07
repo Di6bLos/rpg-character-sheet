@@ -4,6 +4,7 @@
 // the next damage (Uncanny Dodge, Deflect Attacks, Parry…, utils/dnd5eDefense.ts), temp HP, then at 0 HP the death saves (Death save, Stabilize) and after
 // damage the Concentration save. Same rules and state as the sheet's Vitals
 // (useDnd5eVitals, SRD 5.2.1 pp. 16–18); the last of those results shows beneath.
+import { DND5E_DEATH_SAVES_HELP } from '~/utils/vitalsHelp'
 const {
   canEdit,
   sheet,
@@ -160,7 +161,9 @@ const last = computed(() => resultIn('vit:hp'))
 
     <div v-if="showSaves" class="hp__saves">
       <div class="hp__row">
-        <span class="sect">Death saves</span>
+        <span class="sect">
+          <UiHelp label="About death saves" :text="DND5E_DEATH_SAVES_HELP">Death saves</UiHelp>
+        </span>
         <span class="hp__hint">{{ stable ? 'Stable' : dying ? 'Dying' : 'Not needed' }}</span>
       </div>
       <div class="hp__row">

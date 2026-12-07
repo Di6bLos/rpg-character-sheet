@@ -212,7 +212,7 @@ const sub = computed(() => [round.value, result.value].filter(Boolean).join(' ·
     <button
       v-else-if="canRoll"
       type="button"
-      class="btn btn--sm"
+      class="btn btn--sm btn--pulse"
       :disabled="busy || !canEdit"
       :title="
         !canEdit

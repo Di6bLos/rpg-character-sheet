@@ -7,6 +7,7 @@
 // Speed, Initiative, Proficiency and Passive Perception; conditions; typed damage folded;
 // Short and Long Rest. Damage and healing go through utils/dnd5ePlay.ts (SRD 5.2.1 pp. 16–18).
 // The logic is useDnd5eVitals, shared with the battle board's hero column.
+import { DND5E_DEATH_SAVES_HELP } from '~/utils/vitalsHelp'
 import { DND5E_DAMAGE_TYPES } from '~/utils/dnd5ePlay'
 
 const {
@@ -205,7 +206,9 @@ const {
     <div class="tile vit-pair">
       <div class="vit-col vit-col--wounds">
         <div class="vit-head">
-          <span class="caps">Death saves</span>
+          <span class="caps">
+            <UiHelp label="About death saves" :text="DND5E_DEATH_SAVES_HELP">Death saves</UiHelp>
+          </span>
           <span class="hint">{{ stable ? 'Stable' : dying ? 'Dying' : 'Not needed' }}</span>
         </div>
         <div class="death-row">

@@ -508,7 +508,7 @@ describe('nimble inventory', () => {
   it('counts slots: small items share one, potions pair up, weapons each take theirs', () => {
     const sheet = hero({
       stats: { STR: 2, DEX: 0, INT: 0, WIL: 0 },
-      coins: { gp: 1200, sp: 0 },
+      coins: { gp: 1200, sp: 0, cp: 0 },
       inventory: [
         { name: 'Staff', qty: '1' }, // two-handed: 2
         { name: 'Dagger', qty: '2' }, // 2
@@ -593,7 +593,7 @@ describe('nimble sheet upgrades', () => {
   it('fills the new fields on an older save and moves gold to coins', () => {
     const old = { hp: 7, hpMax: 9, gold: '12 gp', mana: { current: 2, max: 4 } }
     const sheet = normalizeSheet('nimble', old)
-    expect(sheet.coins).toEqual({ gp: 12, sp: 0 })
+    expect(sheet.coins).toEqual({ gp: 12, sp: 0, cp: 0 })
     expect('gold' in sheet).toBe(false)
     expect(sheet.mana).toEqual({ current: 2, max: 4, temp: 0 })
     expect(sheet).toMatchObject({ tempHp: 0, dying: false, hitDiceUsed: 0, conditions: [] })
@@ -699,7 +699,7 @@ describe('nimble sheet upgrades', () => {
 
   it('keeps coins that were already saved', () => {
     const sheet = normalizeSheet('nimble', { gold: '99 gp', coins: { gp: 3, sp: 4 } })
-    expect(sheet.coins).toEqual({ gp: 3, sp: 4 })
+    expect(sheet.coins).toEqual({ gp: 3, sp: 4, cp: 0 })
   })
 
   it('reads the old gold text without partial matches', () => {
@@ -713,7 +713,7 @@ describe('nimble sheet upgrades', () => {
 
   it('keeps old gold text it cannot convert in the notes', () => {
     const sheet = normalizeSheet('nimble', { gold: '30 gp, 4 cp', notes: 'Owes Bram' })
-    expect(sheet.coins).toEqual({ gp: 30, sp: 0 })
+    expect(sheet.coins).toEqual({ gp: 30, sp: 0, cp: 0 })
     expect(sheet.notes).toBe('Owes Bram\n\nOld Gold field: 30 gp, 4 cp')
     expect(normalizeSheet('nimble', { gold: '12 gp' }).notes).toBe('')
   })

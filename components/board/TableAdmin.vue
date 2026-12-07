@@ -220,7 +220,7 @@ async function confirmDeleteCampaign() {
   </section>
 
   <section v-if="campaign" class="panel danger" aria-labelledby="danger-h">
-    <div>
+    <div class="danger__text">
       <h2 id="danger-h">Delete this campaign</h2>
       <p class="small muted">
         Removes the board, journal, messages, invites, NPCs and initiative for every player, along
@@ -339,5 +339,10 @@ async function confirmDeleteCampaign() {
   p {
     max-width: 640px;
   }
+}
+
+.danger__text {
+  flex: 1 1 320px;
+  min-width: 0;
 }
 </style>

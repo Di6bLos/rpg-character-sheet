@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Vitals panel of the Nimble sheet: HP and temp HP, Wounds, Hit Dice with the Field
 // Rest (catch breath, or make camp for each die's maximum), the headline numbers and Safe Rest.
+import { nimbleWoundsHelp } from '~/utils/vitalsHelp'
 import type { NimbleSheet } from '~/types/sheets'
 import { sign } from '~/utils/dice'
 import { keyStatValue } from '~/utils/nimbleBuild'
@@ -160,7 +161,9 @@ function confirmRest() {
     <div class="tile vit-pair">
       <div class="vit-col vit-col--wounds">
         <div class="vit-head">
-          <span class="caps">Wounds</span>
+          <span class="caps">
+            <UiHelp label="About Wounds" :text="nimbleWoundsHelp(woundsMax)">Wounds</UiHelp>
+          </span>
           <span class="hint">{{ sheet.wounds }} / {{ woundsMax }}</span>
         </div>
         <div class="row" style="gap: 6px">

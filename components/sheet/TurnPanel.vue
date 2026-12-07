@@ -160,7 +160,7 @@ const captioned = computed(() => !!props.turn.reaction)
         <button
           v-if="turn.steps.includes('initiative')"
           type="button"
-          class="btn btn--sm"
+          class="btn btn--sm btn--pulse"
           :disabled="!canEdit"
           @click="turn.rollInitiative()"
         >

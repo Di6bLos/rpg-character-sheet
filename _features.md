@@ -280,7 +280,7 @@ From the ui-ux-reviewer pass (code read) plus browser checks on 2026-11-17 (chro
 
 - conditions review https://nimble.nexus/rules/conditions
 - GM only backstory section
-- Fix the the delete campaign section text. its not wrapping, getting cut off my container an button
+- [x] Fix the the delete campaign section text. its not wrapping, getting cut off my container an button (dialogs opened from the board's bars inherited `white-space: nowrap`)
 
 ## Usage analytics (playtest: Battle vs Party vs Sheet)
 
@@ -383,3 +383,21 @@ Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then type
 - [x] Manual dice for PF2e ability uses (their checks, Strikes, damage and healing) and spell casts (attack, damage, healing): `withTypedDice` in utils/dice.ts, `usePf2eTypedRoll`
 - [x] 44px touch areas for the "?" help words and rules words (pseudo-element, no layout change); the reaction circle filled in its own colour
 - [x] Accessibility and touch sweep (44px skill rolls, group folds, full-text folds, coins)
+
+
+## future updates
+- Add ability for players to cast help spells on their allies.
+- Make sure the advantage and disadvantage functions are working properly in the battle board, and connected to the dice 
+- if a creature is slain skip their token automatically in the turn order
+- [x] add copper pieces to inventory (Nimble gains cp; 5e and PF2e already had it)
+- make a party inventory option
+- add dice tray to roll any dice outside of combat, lets discuss the UI. Im thinking take up the spot in the initiative tracker above the player card (on desktop)
+- [x] add pulse animation to initiative buttons (`.btn--pulse`, a steady ring with reduced motion)
+- add skills to the action panel as another pill. make the search drop below the buttons when theres no room
+- add summons as tokens to the tracker
+- allow GM to select multiple monsters from the index at once when adding to battle
+- when gm changes the players hp, there is is a delay on the GM side
+- [x] add tooltip to wounds/death saves (Nimble Wounds, 5e death saves, sheet and board)
+- nimble: casting shadowblast is removed from the ready now, shouldnt i be able to recast at a disadvantage? investigate rules
+- easy way to roll saves (str, int, dex, wis) make them clickable in the character sheet and from the battle window
+- [x] remove monster rolls from battle log. those should be GM only
