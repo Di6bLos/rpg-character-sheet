@@ -715,6 +715,21 @@ function classLores(cls: Pf2eClassDef) {
     .map((m) => m[1]!)
 }
 
+/**
+ * The attribute a Lore uses: Intelligence (Player Core p. 245), unless the class's text names
+ * another ("you use Charisma as your modifier on Esoteric Lore checks", Thaumaturge).
+ */
+export function loreAttr(cls: Pf2eClassDef | undefined, lore: string): Pf2eAttr {
+  for (const f of cls?.features ?? []) {
+    const m =
+      /\buse (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) as your modifier on ([A-Z][\w'-]*(?: [A-Z][\w'-]*)* Lore) checks/.exec(
+        plain(f.text),
+      )
+    if (m && m[2] === lore) return ATTR_BY_NAME[m[1]!]!
+  }
+  return 'INT'
+}
+
 /** Trained skills at 1st level (Player Core p. 24, Step 7), from the class's printed lines. */
 export function skillPlan(c: Pf2eCreation, data: Pf2eBuildData): Pf2eSkillPlan {
   const { background, cls, deity, subclassPicks } = resolve(c, data)
@@ -1655,7 +1670,8 @@ export function buildPf2eSheet(c: Pf2eCreation, data: Pf2eBuildData): Pf2eSheet 
       }),
       ...(lores.length ? lores : ['Lore']).map((name) => {
         const rank: Pf2eRank = trained.includes(name) ? 'T' : 'U'
-        return { name, attr: 'INT' as const, rank, value: proficiency(rank, level) + mods.INT }
+        const attr = loreAttr(cls, name)
+        return { name, attr, rank, value: proficiency(rank, level) + mods[attr] }
       }),
     ],
     strikes: [

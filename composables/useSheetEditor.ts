@@ -224,8 +224,20 @@ export function provideSheetEditor(
     }
     clearTimeout(timer)
     dirty.value = false
+    const was = { row: savedRow, key: saved }
     savedRow = next
     saved = key
+    // A refused or lost request (an expired session, no network) while the page is still here
+    // (a tab switch hides it too): back to unsaved, and the autosave tries again.
+    const retry = () => {
+      if (saved === key) {
+        savedRow = was.row
+        saved = was.key
+      }
+      dirty.value = true
+      clearTimeout(timer)
+      timer = setTimeout(saveQuietly, AUTOSAVE_MS)
+    }
     void fetch(`${url}/rest/v1/${request.path}`, {
       method: request.method,
       keepalive: true,
@@ -236,7 +248,11 @@ export function provideSheetEditor(
         Prefer: 'return=minimal',
       },
       body: request.body,
-    }).catch(() => undefined)
+    })
+      .then((res) => {
+        if (!res.ok) retry()
+      })
+      .catch(retry)
   }
 
   function flushWhenHidden() {

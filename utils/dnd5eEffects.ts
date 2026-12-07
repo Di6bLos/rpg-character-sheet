@@ -284,7 +284,7 @@ export const DND5E_EFFECTS: Record<string, Dnd5eEffectDef> = {
     key: 'bardic-inspiration',
     name: 'Bardic Inspiration',
     note: 'Once, after failing a D20 Test, roll the die and add it, possibly turning the failure into a success.',
-    ends: 'manual',
+    ends: 'long',
     ally: true,
   },
   helped: {

@@ -139,6 +139,25 @@ describe('closing the page', () => {
     expect(JSON.parse(String(init.body))).toEqual({ p_id: 'hero', p_set: { hp: 12 }, p_drop: [] })
   })
 
+  it.each([
+    ['the server refuses it', () => Promise.resolve(new Response(null, { status: 401 }))],
+    ['the network is down', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('a hide-save is sent again the normal way when %s', async (_why, reply) => {
+    fetchMock.mockImplementationOnce(reply)
+    const e = editor()
+    await nextTick()
+    e.draft.value.sheet.hp = 12
+    await nextTick()
+    ;(document as unknown as { visibilityState: string }).visibilityState = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.runAllTimersAsync()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(store.save).toHaveBeenCalledTimes(1)
+    const row = (store.save.mock.calls[0] as unknown as [string, { sheet: { hp: number } }])[1]
+    expect(row.sheet.hp).toBe(12)
+  })
+
   it('sends nothing while held', async () => {
     const e = editor()
     e.held.value = true

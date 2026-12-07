@@ -18,6 +18,7 @@ import {
   degreeOf,
   heal,
   heroicRecovery,
+  hpMaxNow,
   initiativeCheck,
   isDead,
   nightsRest,
@@ -40,7 +41,9 @@ const level = computed(() => draft.value.level)
 
 const dead = computed(() => isDead(sheet.value))
 const dying = computed(() => sheet.value.dying > 0 && !dead.value)
-const hpTone = computed(() => toneFor(sheet.value.hp, sheet.value.hpMax))
+// Drained takes level × its value off max HP (Player Core p. 443).
+const maxHp = computed(() => hpMaxNow(sheet.value, level.value))
+const hpTone = computed(() => toneFor(sheet.value.hp, maxHp.value))
 
 /** The next damage is from a critical hit, or blocked by the raised shield; both reset after it. */
 const crit = ref(false)
@@ -315,7 +318,7 @@ function confirmRest() {
               −
             </button>
             <div class="hp-value" aria-live="polite">
-              {{ sheet.hp }}<span> / {{ sheet.hpMax }}</span>
+              {{ sheet.hp }}<span> / {{ maxHp }}</span>
             </div>
             <button
               type="button"
@@ -330,7 +333,7 @@ function confirmRest() {
         </div>
         <SheetHpBar
           :hp="sheet.hp"
-          :max="sheet.hpMax"
+          :max="maxHp"
           :temp="sheet.tempHp"
           :tone="hpTone"
           :disabled="!canEdit || dead"

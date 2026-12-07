@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Dnd5eSheet } from '../types/sheets'
 import { setExhaustion, toggleCondition } from '../utils/dnd5eConditions'
-import { addEffect } from '../utils/dnd5eEffects'
+import { addEffect, hasEffect } from '../utils/dnd5eEffects'
 import {
   acNow,
   attacksPerAction,
@@ -70,6 +70,18 @@ describe('D20 Tests', () => {
     setExhaustion(s, 2)
     expect(saveRow(s, 1, 'DEX').test.bonus).toBe(-2)
     expect(s.conditions).toContain('Exhaustion')
+  })
+
+  it('Danger Sense gives Advantage on DEX saves unless Incapacitated (SRD 5.2.1 p. 29)', () => {
+    const { sheet } = build('barbarian')
+    levelTo(sheet, 1, 2)
+    const adv = () => saveRow(sheet, 2, 'DEX').test.adv
+    expect(adv()).toContain('Danger Sense')
+    toggleCondition(sheet, 'Blinded', true)
+    toggleCondition(sheet, 'Deafened', true)
+    expect(adv()).toContain('Danger Sense')
+    toggleCondition(sheet, 'Stunned', true)
+    expect(adv()).not.toContain('Danger Sense')
   })
 
   it('fails Strength and Dexterity saves while Paralyzed', () => {
@@ -223,6 +235,15 @@ describe('damage and dying', () => {
 })
 
 describe('rests and uses', () => {
+  it('an ally’s Bardic Inspiration is gone after a Long Rest (it lasts an hour, SRD 5.2.1 p. 33)', () => {
+    const s = hand()
+    addEffect(s, 'bardic-inspiration', { value: 8, name: 'Bardic Inspiration d8' })
+    shortRest(s)
+    expect(hasEffect(s, 'bardic-inspiration')).toBe(true)
+    longRest(s, 1)
+    expect(hasEffect(s, 'bardic-inspiration')).toBe(false)
+  })
+
   it('spends Hit Point Dice for their roll + CON, at least 1', () => {
     const s = hand({
       hp: 5,
