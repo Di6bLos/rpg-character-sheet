@@ -290,6 +290,24 @@ export function wearItem(sheet: NimbleSheet, item: InventoryItem, level: number)
   return `${on ? 'Wearing' : 'Took off'} ${item.name}: Armor ${armor.value} (${armor.parts.join(', ')}).${notes}`
 }
 
+/** Removes one inventory row and what came with it (see `itemsRemoved`). */
+export function removeItem(sheet: NimbleSheet, item: InventoryItem, level: number): void {
+  sheet.inventory = sheet.inventory.filter((i) => i !== item)
+  itemsRemoved(sheet, [item], level)
+}
+
+/**
+ * After rows have left the inventory: an equipped weapon's attack goes with the last item
+ * of its name, and Armor follows what is still worn when worn gear went.
+ */
+export function itemsRemoved(sheet: NimbleSheet, removed: InventoryItem[], level: number): void {
+  const carried = new Set(sheet.inventory.map((i) => i.name))
+  const gone = new Set(removed.map((i) => i.name).filter((name) => !carried.has(name)))
+  if (gone.size) sheet.attacks = sheet.attacks.filter((a) => !gone.has(a.name))
+  if (removed.some((i) => i.worn !== undefined)) sheet.wornTracked = true
+  if (removed.some((i) => i.worn)) sheet.ac = wornArmor(sheet, level).value
+}
+
 export function isWeapon(item: InventoryItem): boolean {
   return item.custom ? item.custom.kind === 'weapon' : !!weaponByName(item.name)
 }

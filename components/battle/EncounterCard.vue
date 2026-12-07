@@ -9,11 +9,10 @@
 // Compact (phone Encounter tab, one column): 44px targets 8px apart, and no tooltip (a
 // tap selects; the Creature tab shows the whole stat block).
 import type { CampaignNpc, RosterEntry } from '~/types'
-import { heroArmor } from '~/utils/nimbleConditions'
 import type { TurnRow, useInitiative } from '~/composables/useInitiative'
-import { statTop } from '~/composables/useCombatantNpcs'
+import { statArmor, statTop } from '~/composables/useCombatantNpcs'
 import { heroTurnActions } from '~/utils/nimblePlay'
-import { heroDead, heroDown } from '~/utils/roster'
+import { conditionLabels, heroDead, heroDown, rosterAc } from '~/utils/roster'
 
 const props = defineProps<{
   init: ReturnType<typeof useInitiative>
@@ -46,23 +45,21 @@ const down = computed(
     !features.value.nimbleHero &&
     heroDown(props.hero?.summary?.hp, props.hero?.summary?.hpMax),
 )
-/** Dead: three failed 5e death saves or PF2e Dying 4 (DownStatus's rule). */
+/** Dead: three failed 5e death saves or PF2e's death value (DownStatus's rule). */
 const deadHero = computed(() => down.value && heroDead(props.hero?.summary))
 const armor = computed(() =>
   isPc.value
-    ? String(
-        heroArmor(
-          props.hero?.summary?.ac,
-          props.hero?.summary?.conditions,
-          props.hero?.character_level,
-        ) ??
-          props.c.ac ??
-          '—',
-      )
-    : statTop(props.npc, 'Armor') || String(props.c.ac ?? '—'),
+    ? String(rosterAc(props.hero) ?? props.c.ac ?? '—')
+    : statArmor(props.npc) || String(props.c.ac ?? '—'),
 )
 const conditions = computed(() =>
-  isPc.value ? (props.hero?.summary?.conditions ?? []) : (props.c.conditions ?? []),
+  isPc.value
+    ? conditionLabels(
+        props.hero?.summary?.conditions ?? [],
+        props.hero?.character_system,
+        props.hero?.summary?.conditionValues,
+      )
+    : (props.c.conditions ?? []),
 )
 const foot = computed(() => conditions.value.join(' · '))
 
@@ -125,10 +122,12 @@ function onInit(event: Event) {
 }
 
 // --- Tooltip ----------------------------------------------------------------------
+/** "Armor" on Nimble's board, "AC" on 5e's and PF2e's. */
+const armorWord = computed(() => (features.value.nimbleHero ? 'Armor' : 'AC'))
 const tipSub = computed(() =>
   [
     props.npc?.level ? `Level ${props.npc.level}` : '',
-    `Armor ${armor.value}`,
+    `${armorWord.value} ${armor.value}`,
     statTop(props.npc, 'Speed') ? `Speed ${statTop(props.npc, 'Speed')}` : '',
   ]
     .filter(Boolean)
@@ -208,7 +207,7 @@ const tipKeys = computed(() =>
             ✎
           </button>
         </template>
-        <span class="ec__armor" title="Armor">
+        <span class="ec__armor" :title="armorWord">
           <svg
             class="ec__shield"
             width="11"
@@ -222,8 +221,8 @@ const tipKeys = computed(() =>
           >
             <path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6l-8-3Z" />
           </svg>
-          <span class="ec__armor-word">Armor </span><span class="sr-only ec__armor-sr">Armor </span
-          >{{ armor }}
+          <span class="ec__armor-word">{{ armorWord }} </span
+          ><span class="sr-only ec__armor-sr">{{ armorWord }} </span>{{ armor }}
         </span>
         <label class="ec__init" title="Initiative" @click.stop>
           <span class="sr-only">Initiative for {{ c.name }}</span>

@@ -10,10 +10,9 @@
 // DownStatus row ("Down · 1 saved · 2 failed" for 5e, "Down · Dying 2" for PF2e),
 // concentration is a chip, and the GM's cards show Passive Perception.
 import type { RosterEntry } from '~/types'
-import { heroArmor } from '~/utils/nimbleConditions'
 import { plural } from '~/utils/format'
 import { heroTurnActions } from '~/utils/nimblePlay'
-import { dyingLine, heroDead, heroDown, hpClass } from '~/utils/roster'
+import { conditionLabels, dyingLine, heroDead, heroDown, hpClass, rosterAc } from '~/utils/roster'
 import { pf2ePointsLine } from '~/utils/heroCardStats'
 
 const props = defineProps<{
@@ -44,7 +43,7 @@ const heroes = computed(() =>
 const toggles = computed(() => !props.compact && heroes.value.length > 0)
 const partyClosed = computed(() => right.state.value.split <= 0)
 
-/** Nimble: Wounds at max. 5e / PF2e: three failed death saves or Dying 4 (DownStatus row). */
+/** Nimble: Wounds at max. 5e / PF2e: three failed death saves or PF2e's death value (DownStatus row). */
 function isDead(r: RosterEntry) {
   const s = r.summary
   if (basicDown(r)) return heroDead(s)
@@ -77,7 +76,11 @@ function downLabel(r: RosterEntry): string {
 }
 
 function conditions(r: RosterEntry): string[] {
-  const list = r.summary?.conditions ?? []
+  const list = conditionLabels(
+    r.summary?.conditions ?? [],
+    r.character_system,
+    r.summary?.conditionValues,
+  )
   const conc = r.summary?.concentration
   return !features.value.nimbleHero && conc ? [...list, `Concentrating · ${conc}`] : list
 }
@@ -136,7 +139,7 @@ function mana(r: RosterEntry): string {
 
 /** The card's accessible name: everything it shows, since aria-label replaces its content. */
 function armorOf(r: RosterEntry) {
-  return heroArmor(r.summary?.ac, r.summary?.conditions, r.character_level)
+  return rosterAc(r)
 }
 /** "Armor" (Nimble) or "AC" (5e, PF2e), as each sheet names it. */
 const armorWord = computed(() => (features.value.nimbleHero ? 'Armor' : 'AC'))

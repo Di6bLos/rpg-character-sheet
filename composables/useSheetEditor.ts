@@ -1,10 +1,19 @@
 import type { InjectionKey, Ref } from 'vue'
 import type { Character } from '~/types'
-import type { AnySheet, NimbleSheet } from '~/types/sheets'
+import type { AnySheet, Dnd5eSheet, NimbleSheet, Pf2eSheet } from '~/types/sheets'
+import { supabaseEnv } from '~/lib/supabase'
 import { portraitUrl } from '~/stores/character'
 import { showOutcome } from '~/utils/dice'
+import {
+  beginEncounter as beginDnd5eEncounter,
+  endEncounter as endDnd5eEncounter,
+  setInitiative as setDnd5eInitiative,
+} from '~/utils/dnd5ePlay'
 import { applyHpChangeFor } from '~/utils/heroHpChange'
+import { jsonKey } from '~/utils/jsonKey'
 import { beginEncounter, endEncounter, initiativeRoll } from '~/utils/nimblePlay'
+import { endPf2eEncounter, inEncounter as pf2eInEncounter, newTurn } from '~/utils/pf2eActions'
+import { acParts } from '~/utils/pf2ePlay'
 import { seatChange, type Seat } from '~/utils/turnSteps'
 
 export interface SheetEditor<T extends AnySheet = AnySheet> {
@@ -45,6 +54,7 @@ export function useSheet<T extends AnySheet = AnySheet>(): SheetEditor<T> {
 }
 
 const AUTOSAVE_MS = 1500
+const KEEPALIVE_MAX = 60_000
 
 /** Creates and provides the editing state for one character sheet page. */
 export function provideSheetEditor(
@@ -67,6 +77,24 @@ export function provideSheetEditor(
 
   let pendingSave: Promise<void> | null = null
 
+  /** The row's editable fields as a save writes them. */
+  function changes() {
+    const { name, level, sheet, portrait_path } = draft.value
+    return {
+      name: name.trim() || 'Unnamed',
+      level,
+      // The sheet is plain JSON (jsonb). A JSON round-trip copies it even when
+      // reactive proxies ended up nested inside (e.g. arrays rebuilt with
+      // .filter() on the reactive draft), which structuredClone rejects.
+      sheet: JSON.parse(JSON.stringify(sheet)) as AnySheet,
+      portrait_path,
+    }
+  }
+
+  /** What the database holds, and as `jsonKey`: a save that would write the same is skipped. */
+  let savedRow = changes()
+  let saved = jsonKey(savedRow)
+
   /**
    * Saves the draft. A call made while a save is in flight runs after it. Each save is
    * tracked per character, so a load elsewhere (the board after a layout swap) waits for it.
@@ -82,7 +110,13 @@ export function provideSheetEditor(
       return saveInOrder()
     }
     if (!canEdit.value || held.value || !dirty.value) return
-    pendingSave = persist()
+    const next = changes()
+    const key = jsonKey(next)
+    if (key === saved) {
+      dirty.value = false
+      return
+    }
+    pendingSave = persist(next, key)
     try {
       await pendingSave
     } finally {
@@ -90,21 +124,14 @@ export function provideSheetEditor(
     }
   }
 
-  async function persist() {
+  async function persist(next: ReturnType<typeof changes>, key: string) {
     saving.value = true
     // Cleared up front so edits made while the request is in flight re-mark it.
     dirty.value = false
     try {
-      const { name, level, sheet, portrait_path } = draft.value
-      await store.save(draft.value.id, {
-        name: name.trim() || 'Unnamed',
-        level,
-        // The sheet is plain JSON (jsonb). A JSON round-trip copies it even when
-        // reactive proxies ended up nested inside (e.g. arrays rebuilt with
-        // .filter() on the reactive draft), which structuredClone rejects.
-        sheet: JSON.parse(JSON.stringify(sheet)) as AnySheet,
-        portrait_path,
-      })
+      await store.save(draft.value.id, next)
+      savedRow = next
+      saved = key
     } catch (err) {
       dirty.value = true
       snackbar.error(err, 'Could not save the sheet')
@@ -138,24 +165,134 @@ export function provideSheetEditor(
   onBeforeUnmount(saveQuietly)
 
   // "Manual dice" is the player's (account menu, `profiles.own_dice`); copy it
-  // onto the Nimble sheet they edit, where the rules read `sheet.ownDice`.
+  // onto the Nimble or 5e sheet they edit, where the rules read `sheet.ownDice`.
   const auth = useAuthStore()
   watch(
     () => auth.profile?.own_dice,
     (on) => {
-      if (on === undefined || !canEdit.value || draft.value.system !== 'nimble') return
-      const sheet = draft.value.sheet as NimbleSheet
-      if (sheet.ownDice !== on) sheet.ownDice = on
+      const system = draft.value.system
+      if (on === undefined || !canEdit.value || (system !== 'nimble' && system !== 'dnd5e')) return
+      const sheet = draft.value.sheet as NimbleSheet | Dnd5eSheet
+      if ((sheet.ownDice ?? false) !== on) sheet.ownDice = on
     },
     { immediate: true },
   )
 
-  // The GM's encounter, for a Nimble hero the player edits in a campaign: its initiative
-  // rules (Classic starts heroes with full actions, read as `sheet.classicInitiative`),
-  // and whether the hero is seated on the tracker. Being seated joins the encounter
-  // (New encounter, then Roll Initiative); leaving the tracker ends it, and while seated
-  // the turn steps are only Roll Initiative, Start turn and End turn (`gmEncounter`).
-  const tracked = computed(() => canEdit.value && draft.value.system === 'nimble')
+  /**
+   * The request that writes `next` within the browser's 64 KiB keepalive budget: the whole row,
+   * or, when that is too big (a levelled sheet's `levelHistory`), only the sheet's changed
+   * top-level keys through `merge_character_sheet`. Null when neither fits.
+   */
+  function keepaliveRequest(next: ReturnType<typeof changes>) {
+    const fits = (body: string) => new TextEncoder().encode(body).length <= KEEPALIVE_MAX
+    const id = draft.value.id
+    const row = JSON.stringify(next)
+    if (fits(row)) {
+      return { path: `characters?id=eq.${encodeURIComponent(id)}`, method: 'PATCH', body: row }
+    }
+    const { sheet, ...columns } = next
+    const { sheet: was, ...wasColumns } = savedRow
+    if (jsonKey(columns) !== jsonKey(wasColumns)) return null
+    const now = sheet as unknown as Record<string, unknown>
+    const before = was as unknown as Record<string, unknown>
+    const set = Object.fromEntries(
+      Object.entries(now).filter(([k, v]) => jsonKey(v) !== jsonKey(before[k])),
+    )
+    const drop = Object.keys(before).filter((k) => !(k in now))
+    const body = JSON.stringify({ p_id: id, p_set: set, p_drop: drop })
+    return fits(body) ? { path: 'rpc/merge_character_sheet', method: 'POST', body } : null
+  }
+
+  /**
+   * Last-chance save while the page hides or unloads (tab or browser close): a `keepalive`
+   * request outlives the page, where the autosave timer and the supabase-js call would not.
+   */
+  function flushOnHide() {
+    if (!canEdit.value || held.value || !dirty.value) return
+    const next = changes()
+    const key = jsonKey(next)
+    if (key === saved) {
+      dirty.value = false
+      return
+    }
+    const token = auth.session?.access_token
+    const { url, anonKey } = supabaseEnv()
+    const request = keepaliveRequest(next)
+    if (!token || !url || !anonKey || !request) {
+      saveQuietly()
+      return
+    }
+    clearTimeout(timer)
+    dirty.value = false
+    const was = { row: savedRow, key: saved }
+    savedRow = next
+    saved = key
+    // A refused or lost request (an expired session, no network) while the page is still here
+    // (a tab switch hides it too): back to unsaved, and the autosave tries again.
+    const retry = () => {
+      if (saved === key) {
+        savedRow = was.row
+        saved = was.key
+      }
+      dirty.value = true
+      clearTimeout(timer)
+      timer = setTimeout(saveQuietly, AUTOSAVE_MS)
+    }
+    void fetch(`${url}/rest/v1/${request.path}`, {
+      method: request.method,
+      keepalive: true,
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: request.body,
+    })
+      .then((res) => {
+        if (!res.ok) retry()
+      })
+      .catch(retry)
+  }
+
+  function flushWhenHidden() {
+    if (document.visibilityState === 'hidden') flushOnHide()
+  }
+
+  window.addEventListener('pagehide', flushOnHide)
+  document.addEventListener('visibilitychange', flushWhenHidden)
+  onBeforeUnmount(() => {
+    window.removeEventListener('pagehide', flushOnHide)
+    document.removeEventListener('visibilitychange', flushWhenHidden)
+  })
+
+  // PF2e: the AC parts the battle board stacks with the roster's conditions and shield
+  // (`acParts`), kept in step with the sheet so the party sees the hero's AC as it is.
+  watch(
+    () =>
+      canEdit.value && draft.value.system === 'pf2e'
+        ? jsonKey(acParts(draft.value.sheet as Pf2eSheet))
+        : null,
+    (parts) => {
+      if (parts === null) return
+      const sheet = draft.value.sheet as Pf2eSheet
+      if (jsonKey(sheet.acParts ?? null) !== parts) sheet.acParts = JSON.parse(parts)
+    },
+    { immediate: true },
+  )
+
+  // The GM's encounter, for a Nimble, PF2e or 5e hero the player edits in a campaign: its
+  // initiative rules (Nimble: Classic starts heroes with full actions, read as
+  // `sheet.classicInitiative`), and whether the hero is seated on the tracker. Being seated
+  // joins the encounter (Nimble: New encounter, then Roll Initiative); leaving the tracker
+  // ends it, and while seated the Nimble turn steps are only Roll Initiative, Start turn and
+  // End turn (`gmEncounter`). PF2e: leaving ends the encounter (endPf2eEncounter: Rage and
+  // the encounter's effects end), a new fight clears the last one's turn, and the tracker's
+  // Initiative is the sheet's (`turn.initiative`). 5e follows Nimble's seat (dnd5eSeat).
+  const nimble = computed(() => draft.value.system === 'nimble')
+  const tracked = computed(
+    () => canEdit.value && ['nimble', 'pf2e', 'dnd5e'].includes(draft.value.system),
+  )
   const encounter = useCampaignEncounter(
     computed(() => (tracked.value ? campaignId.value : null)),
     computed(() => (tracked.value ? draft.value.id : null)),
@@ -163,7 +300,7 @@ export function provideSheetEditor(
   watch(
     [encounter.mode, campaignId],
     ([mode, campaign]) => {
-      if (!tracked.value) return
+      if (!tracked.value || !nimble.value) return
       const sheet = draft.value.sheet as NimbleSheet
       // No campaign: the default Nimble rule. Unknown yet (loading, or a failed load):
       // keep what the sheet has.
@@ -188,6 +325,8 @@ export function provideSheetEditor(
     seat,
     (now, before) => {
       if (!tracked.value) return
+      if (draft.value.system === 'pf2e') return pf2eSeat(now, before)
+      if (draft.value.system === 'dnd5e') return dnd5eSeat(now, before)
       const sheet = draft.value.sheet as NimbleSheet
       const change = seatChange(before, now, sheet)
       if (change === 'begin') lastRoll.value = beginEncounter(sheet)
@@ -198,18 +337,79 @@ export function provideSheetEditor(
     },
     { immediate: true },
   )
+  /**
+   * PF2e's seat: leaving the GM's tracker ends the encounter; a new fight (another seat than
+   * the one saved) first clears the last one. A roll made before the GM seats the hero stays.
+   */
+  function pf2eSeat(now: Seat, before: Seat | undefined) {
+    const sheet = draft.value.sheet as Pf2eSheet
+    const state = {
+      inEncounter: pf2eInEncounter(sheet),
+      awaitingInitiative: sheet.turn?.initiative === undefined && !sheet.turn?.active,
+      gmCombatant: sheet.gmCombatant,
+    }
+    const change = seatChange(before, now, state)
+    if (change === 'end') lastRoll.value = endPf2eEncounter(sheet)
+    else if (change === 'begin' && state.gmCombatant && state.gmCombatant !== now)
+      endPf2eEncounter(sheet)
+    if (now === null) return
+    const joined = now || undefined
+    if (sheet.gmCombatant !== joined) sheet.gmCombatant = joined
+  }
+  /**
+   * 5e's seat, as Nimble's (the same sheet fields): being seated starts a new encounter that
+   * waits for Initiative, leaving the tracker ends it (Rage, Dodge and the like end).
+   */
+  function dnd5eSeat(now: Seat, before: Seat | undefined) {
+    const sheet = draft.value.sheet as Dnd5eSheet
+    const change = seatChange(before, now, {
+      inEncounter: !!sheet.inEncounter,
+      awaitingInitiative: !!sheet.awaitingInitiative,
+      ...(sheet.gmCombatant ? { gmCombatant: sheet.gmCombatant } : {}),
+    })
+    if (change === 'begin') lastRoll.value = beginDnd5eEncounter(sheet)
+    else if (change === 'end') lastRoll.value = endDnd5eEncounter(sheet)
+    if (now === null) return
+    const joined = now || undefined
+    if (sheet.gmCombatant !== joined) sheet.gmCombatant = joined
+  }
   const gmEncounter = computed(() => tracked.value && encounter.seated.value === true)
   // The GM typed this hero's Initiative while the sheet waits for it: take that score
   // (starting actions and "when you roll Initiative" effects) instead of asking for a
   // roll that would overwrite it. Only on the change seen here, so an old score on the
   // tracker is never applied to a new encounter.
   watch(encounter.hero, (now, before) => {
-    if (!tracked.value || !now?.rolled || before?.rolled !== false) return
+    if (!tracked.value || !now?.rolled) return
+    if (draft.value.system === 'pf2e') return pf2eTrackerInitiative(now.initiative)
+    if (draft.value.system === 'dnd5e') {
+      const sheet = draft.value.sheet as Dnd5eSheet
+      if (before?.rolled !== false || !sheet.awaitingInitiative) return
+      setDnd5eInitiative(sheet, now.initiative)
+      lastRoll.value = `GM set your Initiative: ${now.initiative}.`
+      return
+    }
+    if (before?.rolled !== false) return
     const sheet = draft.value.sheet as NimbleSheet
     if (!sheet.awaitingInitiative) return
     const { message } = initiativeRoll(sheet, draft.value.level, Math.random, now.initiative)
     lastRoll.value = `GM set your Initiative. ${message}`
   })
+
+  /**
+   * PF2e: the tracker's Initiative for the seated hero is the sheet's, rolled there, on the
+   * board or typed by the GM, so the sheet won't roll another this encounter.
+   */
+  function pf2eTrackerInitiative(total: number) {
+    const sheet = draft.value.sheet as Pf2eSheet
+    const turn = (sheet.turn ??= newTurn())
+    if (turn.initiative === total) return
+    const was = turn.initiative
+    turn.initiative = total
+    lastRoll.value =
+      was === undefined
+        ? `Initiative ${total}, as the GM's tracker has it.`
+        : `Initiative ${total}: the GM's tracker changed it from ${was}.`
+  }
 
   /**
    * The sheet's ±1 HP buttons. 5e and PF2e follow the same rules as the GM's changes (temp HP
@@ -238,6 +438,10 @@ export function provideSheetEditor(
       snackbar.show('Portraits can be up to 5 MB', 'error')
       return
     }
+    if (held.value) {
+      snackbar.show('Finish or cancel Reconfigure before changing the portrait', 'error')
+      return
+    }
     uploadingPortrait.value = true
     const previous = draft.value.portrait_path
     let uploaded: string | null = null
@@ -245,7 +449,8 @@ export function provideSheetEditor(
       uploaded = await store.uploadPortrait(draft.value.id, file)
       draft.value.portrait_path = uploaded
       await saveNow()
-      if (previous && previous !== uploaded) await store.removePortrait(previous)
+      // A hold that began during the upload kept the new path from saving yet.
+      if (previous && previous !== uploaded && !held.value) await store.removePortrait(previous)
     } catch (err) {
       if (uploaded && draft.value.portrait_path === uploaded) {
         // The new path never reached the database; put the old one back and

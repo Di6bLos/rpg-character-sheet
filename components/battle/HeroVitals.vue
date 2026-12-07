@@ -9,13 +9,18 @@
 // For the viewer's own hero the page passes the hero column's HP (`own-hp`).
 // Every system's sheet applies the GM's changes with its own rules; only Nimble conditions
 // end on their own timing. Where Nimble shows the GM mana, PF2e
-// (`gmPoints`) shows hero and focus points.
+// (`gmPoints`) shows hero and focus points. PF2e damage also takes its type, From a spell and
+// Shield Block (offered while the hero's shield is raised), so the hero's resistances,
+// weaknesses and shield apply; the picker's Persistent damage sets persistent damage. 5e
+// damage takes its type too (resistance, vulnerability, immunity on the hero's sheet), and a
+// 5e hero shows Passive Perception and what they concentrate on.
 import type { HeroCard, RosterEntry } from '~/types'
-import { heroArmor } from '~/utils/nimbleConditions'
 import type { HeroLive } from '~/composables/useHeroCard'
 import { sign } from '~/utils/dice'
+import { DND5E_DAMAGE_TYPES } from '~/utils/dnd5ePlay'
+import { PF2E_DAMAGE_TYPES } from '~/utils/pf2eDamage'
 import { initiativeBonus, initiativeLabel } from '~/utils/heroCardStats'
-import { heroDown, hpTone } from '~/utils/roster'
+import { conditionLabels, heroDown, hpTone } from '~/utils/roster'
 
 const props = defineProps<{
   characterId: string
@@ -49,7 +54,7 @@ const downSummary = computed(() => {
   const l = props.live
   if (!l.deathSaves && !l.pf2e) return null
   if (!heroDown(l.hp, l.hpMax)) return null
-  return { deathSaves: l.deathSaves ?? undefined, dying: l.pf2e?.dying }
+  return { deathSaves: l.deathSaves ?? undefined, dying: l.pf2e?.dying, doomed: l.pf2e?.doomed }
 })
 /** PF2e's Wounded value while up. */
 const wounded = computed(() => {
@@ -72,7 +77,7 @@ function pct(n: number, max: number): number {
 }
 
 // --- GM: add or remove conditions (sent to the hero's sheet like HP) ------------------
-const { send: sendCondition } = useSendHeroCondition()
+const { send: sendCondition, sendPersistent } = useSendHeroCondition()
 /** Toggles sent but not in the roster yet, so the chips answer at once. */
 const pending = ref(new Map<string, boolean>())
 watch(
@@ -93,6 +98,20 @@ const shownConditions = computed(() => {
   return list
 })
 
+/** PF2e persistent damage, through gm_set_hero_persistent (null dice ends it). */
+async function setPersistent(type: string, dice: string | null) {
+  if (!(await sendPersistent(props.characterId, props.card.name, type, dice))) return
+  sent.value = dice
+    ? `${props.card.name}: ${dice} persistent ${type} damage.`
+    : `${props.card.name}: no longer taking persistent ${type} damage.`
+}
+
+/** Conditions as chips for the players, PF2e persistent damage too. */
+const shownLabels = computed(() => [
+  ...conditionLabels(props.live.conditions, props.card.system, props.live.conditionValues),
+  ...props.live.persistent.map((p) => `${p.dice} persistent ${p.type}`),
+])
+
 async function toggleCondition(name: string, on: boolean) {
   pending.value.set(name, on)
   if (!(await sendCondition(props.characterId, props.card.name, name, on))) {
@@ -105,14 +124,41 @@ async function toggleCondition(name: string, on: boolean) {
 // --- GM: send an HP change to the hero's sheet ---------------------------------------
 const amount = ref<number | null>(null)
 const crit = ref(false)
+/** PF2e: the damage's type ('' untyped), whether a spell dealt it, and Shield Block. */
+const pf2e = computed(() => props.card.system === 'pf2e')
+const dnd5e = computed(() => props.card.system === 'dnd5e')
+/** The damage types the GM picks from: PF2e's or 5e's; none for Nimble. */
+const damageTypes = computed<readonly string[]>(() =>
+  pf2e.value ? PF2E_DAMAGE_TYPES : dnd5e.value ? DND5E_DAMAGE_TYPES : [],
+)
+/** 5e: Passive Perception (the roster's, else the card's) and the spell held in Concentration. */
+const passive = computed(() =>
+  props.card.system === 'dnd5e'
+    ? (props.entry?.summary?.passivePerception ?? props.card.passivePerception)
+    : null,
+)
+const concentration = computed(() =>
+  dnd5e.value ? (props.entry?.summary?.concentration ?? '') : '',
+)
+const dmgType = ref('')
+const fromSpell = ref(false)
+const block = ref(false)
+const shieldUp = computed(() => !!props.live.shield?.name?.trim() && !!props.live.shield.raised)
+watch(shieldUp, (up) => up || (block.value = false))
 const { send } = useSendHeroHp()
 const sent = ref('')
 const uid = useId()
+function resetDamage() {
+  amount.value = null
+  crit.value = false
+  fromSpell.value = false
+  block.value = false
+}
 watch(
   () => props.characterId,
   () => {
-    amount.value = null
-    crit.value = false
+    resetDamage()
+    dmgType.value = ''
     sent.value = ''
   },
 )
@@ -126,10 +172,22 @@ async function adjust(sign: 1 | -1) {
   const name = props.card.name
   const n = step.value
   const isCrit = sign < 0 && crit.value
-  if (!(await send(id, name, sign * n, isCrit))) return
-  amount.value = null
-  crit.value = false
-  const what = sign < 0 ? `${n} damage${isCrit ? ' (crit)' : ''}` : `heal ${n}`
+  const typed = pf2e.value
+    ? { type: dmgType.value, spell: fromSpell.value, shieldBlock: block.value && shieldUp.value }
+    : dnd5e.value
+      ? { type: dmgType.value }
+      : {}
+  if (!(await send(id, name, sign * n, isCrit, typed))) return
+  resetDamage()
+  const kind = sign < 0 && typed.type ? ` ${typed.type}` : ''
+  const how = [
+    isCrit ? 'crit' : '',
+    typed.spell ? 'spell' : '',
+    typed.shieldBlock ? 'Shield Block' : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
+  const what = sign < 0 ? `${n}${kind} damage${how ? ` (${how})` : ''}` : `heal ${n}`
   sent.value = `Sent to ${name}: ${what}. Their sheet applies it.`
 }
 </script>
@@ -170,7 +228,7 @@ async function adjust(sign: 1 | -1) {
       </div>
       <p v-if="own" class="hc__hint">
         {{
-          features.nimbleHero
+          features.heroEditor
             ? 'Change your HP in the hero column on the left.'
             : 'Change your HP on your full sheet.'
         }}
@@ -215,6 +273,33 @@ async function adjust(sign: 1 | -1) {
           @click="crit = !crit"
         >
           Crit
+        </button>
+      </div>
+      <div v-if="damageTypes.length" class="hc__ctl hc__typed">
+        <label class="sr-only" :for="`${uid}-type`">Damage type</label>
+        <select :id="`${uid}-type`" v-model="dmgType" class="input hc__type">
+          <option value="">Untyped</option>
+          <option v-for="t in damageTypes" :key="t" :value="t">{{ t }}</option>
+        </select>
+        <button
+          v-if="pf2e"
+          type="button"
+          class="btn btn--ghost btn--sm hc__toggle"
+          :aria-pressed="fromSpell"
+          title="A spell dealt it (for resistances to spells)"
+          @click="fromSpell = !fromSpell"
+        >
+          Spell
+        </button>
+        <button
+          v-if="shieldUp"
+          type="button"
+          class="btn btn--ghost btn--sm hc__toggle"
+          :aria-pressed="block"
+          title="The hero Shield Blocks: their sheet checks the feat, the damage and the reaction"
+          @click="block = !block"
+        >
+          Shield Block
         </button>
       </div>
       <p class="hc__hint" role="status">{{ sent }}</p>
@@ -271,7 +356,7 @@ async function adjust(sign: 1 | -1) {
 
     <div class="hc__tiles">
       <div class="hc__tile">
-        <b>{{ heroArmor(card.ac, card.conditions, card.level) }}</b>
+        <b>{{ live.ac ?? '—' }}</b>
         <span>{{ features.nimbleHero ? 'Armor' : 'AC' }}</span>
       </div>
       <div class="hc__tile">
@@ -282,24 +367,36 @@ async function adjust(sign: 1 | -1) {
         <b>{{ sign(init) }}</b>
         <span>{{ initiativeLabel(card.system) }}</span>
       </div>
+      <div v-if="passive !== null" class="hc__tile">
+        <b>{{ passive }}</b>
+        <span>Passive</span>
+      </div>
     </div>
+    <p v-if="concentration" class="hc__conc">
+      Concentrating on <strong>{{ concentration }}</strong>
+    </p>
 
     <BattleConditionPicker
       v-if="controls"
       :name="card.name"
       :subject="characterId"
       :conditions="shownConditions"
+      :values="live.conditionValues"
+      :persistent="card.system === 'pf2e' ? live.persistent : undefined"
       :note="
         features.nimbleHero
           ? `Saved to ${card.name}'s sheet; it ends on its usual timing, or when you remove it.`
           : `Saved to ${card.name}'s sheet until you remove it.`
       "
       @toggle="toggleCondition"
+      @persistent="setPersistent"
     />
     <div v-else>
       <span class="hc__sect">Conditions</span>
-      <ul v-if="live.conditions.length" class="hc__chips">
-        <li v-for="c in live.conditions" :key="c">{{ c }}</li>
+      <ul v-if="shownLabels.length" class="hc__chips">
+        <li v-for="c in shownLabels" :key="c">
+          {{ c }}
+        </li>
       </ul>
       <p v-else class="hc__none">No conditions</p>
     </div>
@@ -432,6 +529,22 @@ async function adjust(sign: 1 | -1) {
   border-color: var(--danger);
 }
 
+.hc__typed {
+  flex-wrap: wrap;
+}
+
+.hc__type {
+  flex: 1 1 110px;
+  min-width: 0;
+  text-transform: capitalize;
+}
+
+.hc__toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--page-text);
+  font-weight: 700;
+}
+
 .hc__mana {
   :deep(.mana__bar) {
     max-width: none;
@@ -487,6 +600,20 @@ async function adjust(sign: 1 | -1) {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
+
+  // 5e adds Passive Perception.
+  &:has(> :nth-child(4)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.hc__conc {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: min(var(--radius-control), 8px);
+  border: 1px solid var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 12%, transparent);
+  font-size: 13px;
 }
 
 .hc__tile {

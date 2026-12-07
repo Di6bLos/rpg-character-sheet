@@ -8,9 +8,11 @@ import type {
   NimbleStat,
   Pf2eAttr,
   Pf2eSheet,
+  Pf2eStrike,
 } from '~/types/sheets'
 import { canRestore, restoreLevel } from '~/utils/levelHistory'
 import { syncCompanions } from '~/utils/nimbleBuild'
+import { itemsRemoved } from '~/utils/nimbleItems'
 
 const { draft, saveNow } = useSheet()
 const snackbar = useSnackbarStore()
@@ -19,6 +21,22 @@ const system = computed(() => draft.value.system)
 const d5 = computed(() => draft.value.sheet as Dnd5eSheet)
 const pf = computed(() => draft.value.sheet as Pf2eSheet)
 const nb = computed(() => draft.value.sheet as NimbleSheet)
+
+// Deleting inventory rows takes off what they carried, as the Inventory panel's − does:
+// an equipped weapon's attack and worn armor or shields. Only a pure deletion counts
+// (every row left was there before), not a level restore swapping the list.
+watch(
+  () => (system.value === 'nimble' ? [...nb.value.inventory] : []),
+  (now, before) => {
+    if (system.value !== 'nimble' || now.length >= before.length) return
+    if (!now.every((i) => before.includes(i))) return
+    itemsRemoved(
+      nb.value,
+      before.filter((i) => !now.includes(i)),
+      draft.value.level,
+    )
+  },
+)
 
 const ABILITIES: Dnd5eAbility[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']
 const ATTRS: Pf2eAttr[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']
@@ -401,6 +419,17 @@ const inventoryCols = computed(() => [
             />
           </div>
           <div class="field">
+            <label for="pf-e-shac">AC bonus</label
+            ><input
+              id="pf-e-shac"
+              v-model.number="pf.shield.ac"
+              class="input"
+              type="number"
+              min="0"
+              placeholder="2"
+            />
+          </div>
+          <div class="field">
             <label for="pf-e-shh">Hardness</label
             ><input
               id="pf-e-shh"
@@ -470,11 +499,24 @@ const inventoryCols = computed(() => [
         v-model="pf.strikes"
         title="Strikes"
         add-label="Add strike"
-        :blank="() => ({ name: '', bonus: 0, agile: false, dmg: '1d6', type: '', traits: '' })"
+        :blank="
+          (): Pf2eStrike => ({
+            name: '',
+            bonus: 0,
+            agile: false,
+            attr: 'STR',
+            ranged: false,
+            dmg: '1d6',
+            type: '',
+            traits: '',
+          })
+        "
         :columns="[
           { key: 'name', label: 'Strike', width: 'minmax(140px, 2fr)' },
           { key: 'bonus', label: 'Attack', type: 'number', width: '84px' },
+          { key: 'attr', label: 'Attribute', type: 'select', options: ATTRS, width: '90px' },
           { key: 'agile', label: 'Agile', type: 'checkbox', width: '60px' },
+          { key: 'ranged', label: 'Ranged', type: 'checkbox', width: '64px' },
           { key: 'dmg', label: 'Damage', width: '110px' },
           { key: 'type', label: 'Type', width: 'minmax(100px, 1fr)' },
           { key: 'traits', label: 'Traits (comma separated)', width: 'minmax(160px, 2fr)' },

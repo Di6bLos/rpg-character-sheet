@@ -384,14 +384,17 @@ export const CONDITIONS = [
     name: 'Charmed',
     desc: 'Sees the charmer as an ally; the charmer has advantage on social checks with you.',
   },
-  { name: 'Dazed', desc: 'Heroes lose 1 action on their next turn.' },
+  {
+    name: 'Dazed',
+    desc: 'Heroes lose 1 action; monsters take one less action on their next turn.',
+  },
   { name: 'Dying', desc: 'At 0 HP. Taking damage causes 2 Wounds, a crit 3.' },
   {
     name: 'Frightened',
     desc: 'Disadvantage while the source is nearby; speed halved moving toward it.',
   },
   { name: 'Grappled', desc: 'Can’t move. Attacks against you have advantage.' },
-  { name: 'Restrained', desc: 'Like Grappled, but from objects or spells; ignores size.' },
+  { name: 'Restrained', desc: 'Like Grappled, but from objects; ignores size.' },
   {
     name: 'Hampered',
     desc: 'Actions or movement reduced (Dazed, Grappled, Prone, difficult terrain).',
@@ -418,3 +421,17 @@ export const CONDITIONS = [
   { name: 'Taunted', desc: 'Disadvantage on attacks except against the most recent taunter.' },
   { name: 'Wounded', desc: 'Has any Wounds.' },
 ]
+
+/**
+ * What each weapon property does (Core p. 34), for the hover text on a weapon's properties.
+ * Light has no definition of its own in the book.
+ */
+export const WEAPON_PROPERTIES: Record<string, string> = {
+  '2-handed': 'Can be held in a single hand, but must be wielded in 2 hands to attack with it.',
+  load: 'Some weapons require extra actions to load before each shot.',
+  reach: 'How close an enemy must be to be affected by this attack. If unspecified, Reach 1.',
+  range:
+    'Attacks can be made from afar. If any enemy is adjacent to you, your Ranged attacks are made with disadvantage. Add 1 die of disadvantage to gain +2 Range.',
+  thrown: 'Treat a melee weapon as if it had Range. Once thrown, you no longer have it!',
+  vicious: 'Roll 1 additional die whenever you roll crit damage.',
+}

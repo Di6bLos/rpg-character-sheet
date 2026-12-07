@@ -3,7 +3,10 @@ import { supabase } from '~/lib/supabase'
 import type { HeroHpChange } from '~/types'
 import { applyHpChangeFor, freshChanges } from '~/utils/heroHpChange'
 
-type Row = Pick<HeroHpChange, 'id' | 'amount' | 'crit' | 'created_at'>
+type Row = Pick<
+  HeroHpChange,
+  'id' | 'amount' | 'crit' | 'damage_type' | 'spell' | 'shield_block' | 'created_at'
+>
 
 /**
  * Picks up HP changes the GM sent this hero (`hero_hp_changes`, from the battle
@@ -35,8 +38,18 @@ export function useHeroHpChanges() {
       return
     }
     const claimed = new Set((data ?? []).map((r: { id: string }) => r.id))
-    for (const row of fresh) {
-      if (!claimed.has(row.id)) continue
+    apply(fresh.filter((r) => claimed.has(r.id)))
+  }
+
+  // Claimed while a Reconfigure started holding the sheet: applied once it lets go, so
+  // the hold's own HP and cancel can't overwrite them.
+  const parked: Row[] = []
+  function apply(rows: Row[]) {
+    if (held.value) {
+      parked.push(...rows)
+      return
+    }
+    for (const row of [...parked.splice(0), ...rows]) {
       const { system, sheet, level } = draft.value
       const message = applyHpChangeFor(system, sheet, level, row)
       if (message) say(message)
@@ -54,7 +67,7 @@ export function useHeroHpChanges() {
   async function catchUp(id: string) {
     const { data } = await supabase
       .from('hero_hp_changes')
-      .select('id, amount, crit, created_at')
+      .select('id, amount, crit, damage_type, spell, shield_block, created_at')
       .eq('character_id', id)
       .order('created_at')
     await take((data ?? []) as Row[])
@@ -92,7 +105,11 @@ export function useHeroHpChanges() {
       { immediate: true },
     )
     watch(held, (on) => {
-      if (!on && channel) serial(() => catchUp(draft.value.id))
+      if (on) return
+      serial(async () => {
+        apply([])
+        if (channel) await catchUp(draft.value.id)
+      })
     })
   })
 

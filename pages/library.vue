@@ -3,20 +3,49 @@ import type { ReportTarget } from '~/components/ReportDialog.vue'
 import { LIBRARY_ACCEPT, LIBRARY_CATEGORIES } from '~/stores/library'
 import type { GameSystem, LibraryCategory, LibraryDocument } from '~/types'
 import { formatSize, shortDate } from '~/utils/format'
+import { ENTRY_SYSTEMS, entryTabLabel, isEntryTab, type EntryTab } from '~/utils/libraryEntries'
 import { SYSTEMS, systemLabel } from '~/utils/systems'
 
 definePageMeta({ middleware: 'auth' })
-useHead({ title: 'Library · Lantern' })
 
 const auth = useAuthStore()
 const store = useLibraryStore()
 const site = useSiteStore()
 const route = useRoute()
 
-/** Documents, or the shared NPC pool (hidden when admins switch the pool off). */
-const tab = computed(() =>
-  route.query.tab === 'npcs' && site.settings.npc_pool_library ? 'npcs' : 'documents',
+const TAB_TITLES = { rules: 'Rules', spells: 'Spells', classes: 'Classes' } as const
+type CompendiumTab = keyof typeof TAB_TITLES
+
+/**
+ * Documents, the basic rules, spells, classes, feats, backgrounds, species, or the shared NPC
+ * pool (hidden when admins switch it off).
+ */
+const tab = computed<CompendiumTab | EntryTab | 'npcs' | 'documents'>(() => {
+  const t = route.query.tab
+  if (typeof t === 'string' && t in TAB_TITLES) return t as CompendiumTab
+  if (isEntryTab(t)) return t
+  return t === 'npcs' && site.settings.npc_pool_library ? 'npcs' : 'documents'
+})
+
+/** Feats, Backgrounds and Species show for the systems that have them, named for the system. */
+const navSystem = useLibraryNavSystem()
+const entryTabs = computed(() =>
+  (Object.keys(ENTRY_SYSTEMS) as EntryTab[])
+    .filter(
+      (t) => t === tab.value || (navSystem.value && ENTRY_SYSTEMS[t].includes(navSystem.value)),
+    )
+    .map((t) => ({ id: t, label: entryTabLabel(t, navSystem.value) })),
 )
+const tabTitle = computed(() => {
+  const t = tab.value
+  if (t in TAB_TITLES) return TAB_TITLES[t as CompendiumTab]
+  return isEntryTab(t) ? entryTabLabel(t, navSystem.value) : ''
+})
+useHead({
+  title: computed(() =>
+    tabTitle.value ? `${tabTitle.value} · Library · Lantern` : 'Library · Lantern',
+  ),
+})
 const snackbar = useSnackbarStore()
 
 // --- Pinned bars ----------------------------------------------------------------------
@@ -33,12 +62,36 @@ watch(
     subnavObserver?.disconnect()
     subnavH.value = node?.offsetHeight ?? 0
     if (!node) return
-    subnavObserver = new ResizeObserver(() => (subnavH.value = node.offsetHeight))
+    subnavObserver = new ResizeObserver(() => {
+      subnavH.value = node.offsetHeight
+      tabEdges()
+    })
     subnavObserver.observe(node)
+    showActiveTab()
   },
   { flush: 'post' },
 )
 onBeforeUnmount(() => subnavObserver?.disconnect())
+
+// Phones: the tabs scroll sideways in one row, faded at an edge with more tabs past it, and
+// the current tab is scrolled into view.
+const tabFade = reactive({ start: false, end: false })
+function tabEdges() {
+  const nav = subnavEl.value
+  if (!nav) return
+  tabFade.start = nav.scrollLeft > 2
+  tabFade.end = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2
+}
+function showActiveTab() {
+  const nav = subnavEl.value
+  const current = nav?.querySelector<HTMLElement>('[aria-current=page]')
+  if (nav && current) {
+    const left = current.getBoundingClientRect().left - nav.getBoundingClientRect().left
+    nav.scrollLeft += left - (nav.clientWidth - current.offsetWidth) / 2
+  }
+  tabEdges()
+}
+watch(tab, () => nextTick(showActiveTab))
 
 const cat = ref<'All' | LibraryCategory>('All')
 const q = ref('')
@@ -202,10 +255,11 @@ function report(doc: LibraryDocument) {
         <div class="eyebrow" style="letter-spacing: 0.14em; font-size: 11px">
           Shared with everyone
         </div>
-        <h1 style="margin-top: 6px">Document library</h1>
+        <h1 style="margin-top: 6px">Library</h1>
         <p>
-          General rules, references and homebrew any player or GM can read from their dashboard.
-          Campaign-specific notes go in that campaign’s journal.
+          The basic rules, spells, classes, feats, backgrounds and ancestries of each game, plus
+          references and homebrew any player or GM can read from their dashboard. Campaign-specific
+          notes go in that campaign’s journal.
         </p>
       </div>
       <button
@@ -242,22 +296,55 @@ function report(doc: LibraryDocument) {
     </header>
 
     <nav
-      v-if="site.settings.npc_pool_library"
       ref="subnavEl"
       aria-label="Library sections"
       class="lib-tabs sticky-bar"
+      :class="{ 'fade-start': tabFade.start, 'fade-end': tabFade.end }"
+      @scroll.passive="tabEdges"
     >
       <NuxtLink to="/library" :aria-current="tab === 'documents' ? 'page' : undefined"
         >Documents</NuxtLink
       >
       <NuxtLink
+        :to="{ path: '/library', query: { tab: 'rules' } }"
+        :aria-current="tab === 'rules' ? 'page' : undefined"
+        >Rules</NuxtLink
+      >
+      <NuxtLink
+        :to="{ path: '/library', query: { tab: 'spells' } }"
+        :aria-current="tab === 'spells' ? 'page' : undefined"
+        >Spells</NuxtLink
+      >
+      <NuxtLink
+        :to="{ path: '/library', query: { tab: 'classes' } }"
+        :aria-current="tab === 'classes' ? 'page' : undefined"
+        >Classes</NuxtLink
+      >
+      <NuxtLink
+        v-for="t in entryTabs"
+        :key="t.id"
+        :to="{ path: '/library', query: { tab: t.id } }"
+        :aria-current="tab === t.id ? 'page' : undefined"
+        >{{ t.label }}</NuxtLink
+      >
+      <NuxtLink
+        v-if="site.settings.npc_pool_library"
         :to="{ path: '/library', query: { tab: 'npcs' } }"
         :aria-current="tab === 'npcs' ? 'page' : undefined"
-        >NPCs &amp; monsters</NuxtLink
+        ><span class="tab-long">NPCs &amp; monsters</span
+        ><span class="tab-short">NPCs</span></NuxtLink
       >
     </nav>
 
     <LibraryNpcPool v-if="tab === 'npcs'" />
+
+    <LibraryRules v-else-if="tab === 'rules'" />
+
+    <LazyLibrarySpells v-else-if="tab === 'spells'" />
+
+    <LazyLibraryClasses v-else-if="tab === 'classes'" />
+
+    <LazyLibraryEntries v-else-if="isEntryTab(tab)" :key="tab" :tab="tab" />
 
     <template v-else>
       <RestrictedNotice v-if="!canUpload" title="Uploads are turned off for your account">
@@ -565,6 +652,54 @@ function report(doc: LibraryDocument) {
 
   .lib-tabs {
     position: static;
+    flex-wrap: nowrap;
+    gap: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    a {
+      flex: none;
+      padding: 0 10px;
+      font-size: 16px;
+      white-space: nowrap;
+    }
+
+    &.fade-start {
+      mask-image: linear-gradient(90deg, transparent, #000 32px);
+    }
+
+    &.fade-end {
+      mask-image: linear-gradient(270deg, transparent, #000 32px);
+    }
+
+    &.fade-start.fade-end {
+      mask-image: linear-gradient(
+        90deg,
+        transparent,
+        #000 32px,
+        #000 calc(100% - 32px),
+        transparent
+      );
+    }
+  }
+}
+
+.tab-short {
+  display: none;
+}
+
+@media (max-width: 420px) {
+  .tab-long {
+    display: none;
+  }
+
+  .tab-short {
+    display: inline;
   }
 }
 </style>

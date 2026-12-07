@@ -1,4 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { dropAmbiguousImports } from './scripts/lib/autoImports'
+
 const fonts =
   'https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@400;500;600;700&family=UnifrakturMaguntia&family=Cormorant+Garamond:wght@600;700&family=Crimson+Pro:wght@400;600&family=Cinzel+Decorative:wght@700&family=Alegreya+Sans:wght@400;500;700&family=IM+Fell+English&family=IM+Fell+English+SC&family=Spectral:wght@400;600&display=swap'
 
@@ -33,6 +35,12 @@ export default defineNuxtConfig({
   },
 
   compatibilityDate: '2024-11-01',
+
+  // .local/ holds local-only rules data and build output (gitignored), never app code: thousands
+  // of files the dev server shouldn't watch. A headless Chrome profile left there once kept the
+  // server restarting on a dangling socket.
+  ignore: ['.local/**'],
+  vite: { server: { watch: { ignored: ['**/.local/**'] } } },
   devtools: { enabled: true },
 
   modules: ['@pinia/nuxt'],
@@ -67,5 +75,11 @@ export default defineNuxtConfig({
 
   imports: {
     dirs: ['stores', 'composables'],
+  },
+
+  hooks: {
+    'imports:extend': (imports) => {
+      dropAmbiguousImports(imports)
+    },
   },
 })

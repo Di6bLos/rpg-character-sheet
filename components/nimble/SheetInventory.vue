@@ -10,8 +10,8 @@ import {
   itemAttack,
   itemStat,
   itemSummary,
+  removeItem,
   wearItem,
-  wornArmor,
 } from '~/utils/nimbleItems'
 import { inventorySlots, itemSlots } from '~/utils/nimblePlay'
 
@@ -56,8 +56,7 @@ function adjust(item: InventoryItem, delta: number) {
     item.qty = String(next)
     return
   }
-  sheet.value.inventory = sheet.value.inventory.filter((i) => i !== item)
-  if (item.worn) sheet.value.ac = wornArmor(sheet.value, draft.value.level).value
+  removeItem(sheet.value, item, draft.value.level)
 }
 
 /** Wears or takes off armor or a shield; the hero's Armor follows what they wear. */
@@ -376,6 +375,13 @@ function setCoins(kind: 'gp' | 'sp', event: Event) {
   min-width: 0;
   font-size: 14px;
   overflow-wrap: anywhere;
+
+  // A wrapped row keeps the name's 44px touch target off the buttons under it.
+  @media (pointer: coarse) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 
 .items__actions {
@@ -440,6 +446,11 @@ function setCoins(kind: 'gp' | 'sp', event: Event) {
   &[aria-pressed='true'] {
     border-color: var(--accent);
     color: var(--accent-text);
+  }
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+    padding: 2px 12px;
   }
 }
 
@@ -533,6 +544,10 @@ function setCoins(kind: 'gp' | 'sp', event: Event) {
     font-weight: 700;
     color: var(--page-text);
     appearance: textfield;
+
+    @media (pointer: coarse) {
+      min-height: 44px;
+    }
 
     &.gp {
       color: var(--accent-text);

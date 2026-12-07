@@ -16,12 +16,13 @@ Design reference: `design/README.md`. Check tasks off as they land.
 ## Phase 2 · Characters
 
 - [x] Five character slots, new character by system
-- [x] D&D 5e sheet: Classic, Gothic, Eldritch and Cursed layouts
+- [x] D&D 5e sheet in Nimble's layout for every theme, with its play engine: turn tracker and action economy, attacks with masteries, spells with slots, upcasting and Concentration, features with uses, death saves, rests, conditions and Exhaustion
 - [x] Pathfinder 2e sheet (ranks, shield, hero points, conditions, MAP strikes, focus, Bulk)
 - [x] Nimble sheet (saves adv/dis, wounds, action tracker, class resource dice, heroic reactions)
 - [x] Dice rollers per system, HP trackers, portrait upload, autosave
 - [x] "Edit sheet" form for every stored value
 - [x] Level-up dialog (system-aware; level and stats commit together)
+- [x] 5e (2024) hero builder from data (class first, Custom background) and data-driven level-up with Reconfigure
 
 ## Phase 3 · Campaigns
 
@@ -37,6 +38,9 @@ Design reference: `design/README.md`. Check tasks off as they land.
 ## Phase 4 · Library & admin
 
 - [x] Library: upload, system and category tags, filters, search, PDF viewer
+- [x] Library Rules tab: basic rules by topic for Nimble and Pathfinder 2e (5e coming soon), system picker, search, deep links
+- [x] Library Spells tab: searchable, sortable spell table for Nimble and Pathfinder 2e (filters, phone cards, spell modal, shareable links)
+- [x] Library Classes tab: searchable class index (says what matched); a class opens in a modal with a jump nav, its advancement table, features, subclasses and spell slots; `class=` links
 - [x] Report a file (library, board, journal attachment)
 - [x] Admin: users table, roles, permission switches, restriction reason, moderation history, suspend
 - [x] Admin: reports queue (dismiss, remove, remove + restrict), campaigns and documents lists
@@ -287,3 +291,95 @@ From the ui-ux-reviewer pass (code read) plus browser checks on 2026-11-17 (chro
 - [x] Reset analytics (admin only, confirmed, logged)
 - [x] Apply the migration to the hosted project
 - [ ] ui-ux-reviewer pass on `/admin/analytics`
+
+## Phase 8 · Pathfinder 2e, data-driven (the Nimble treatment)
+
+Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then typed data, a builder, a play engine with structured effects, and the battle board. Each step is its own branch and PR.
+
+### 8.1 Sources
+
+- [x] Scrape every book from AoN's search backend in Chrome (46,796 entries in `.local/pf2e/aon/`)
+- [x] Rules bible by topic, `.local/rules/pf2e/` (`scripts/pf2e-bible.ts`): book rules chapters in order, a file per class, ancestry and archetype, then feats, spells, equipment, creatures, GM; Remaster/Legacy tags with page citations
+- [x] `rpg-rules/references/pf2e.md`: core math, DCs, encounter budget, creature-building tables, cited
+- [x] ORC-only bible and 16 library PDFs under 50 MB each (`--orc`, `scripts/pf2e-pdf.ts`, `.local/pf2e/pdf/`)
+- [ ] Upload the PDFs to the library
+- [ ] Decide whether legacy (OGL) content may be committed or shared (local-only for now)
+- [ ] Match the 44 heritages AoN lists without an ancestry (`ancestries/_unmatched-heritages.md`)
+
+### 8.2 Typed data (`data/pf2e/`)
+
+- [x] Types (`data/pf2e/types.ts`)
+- [x] Generator from the AoN data (`npm run pf2e:data`): classes, ancestries and heritages, backgrounds, feats, spells, weapons, armor, shields, conditions, actions, traits (Remaster/ORC only, with citations and `data/pf2e/NOTICE.md`)
+- [x] Each set a static file fetched on first use (`loadPf2e`), not bundled
+- [x] Data integrity tests (`tests/pf2eData.test.ts`)
+- [x] Other equipment (gear, consumables, magic items, runes) with their activations: `gear`, `consumables`, `magicItems`, `runes`, `staves`, `wands` (ORC open books, setting names out), the sheet's Inventory panel (Bulk with encumbered and overloaded, worn/held/stowed, investing up to 10, coins, add from the data with a search), runes on weapons and armor (potency, striking, resilient, property runes' damage; etching rules with the property-rune limit), Use for consumables (potions heal, elixir bonuses as effects, bombs as Strikes), scrolls, wands (overcharge) and staves (charges, daily prep), level 0–1 gear and consumables in the builder
+- [x] The core books' other item categories (`snares`, `arms`; poisons, other consumables, companion and assistive items, Elixir of Rejuvenation): poisons with DC and stages (an injury poison on the held weapon, spent by the next hit), reinforcing runes on shields, specific and precious-material weapons, armor and shields with their base and runes
+- [x] Review fixes: Shield Block needs the feat, physical damage and the reaction; temp HP while dying; worn backpack's 2 free Bulk; 10 investments a day; staves take fundamental runes; rune upgrades cost the difference; keen; persistent and conditional rune damage; grade crit numbers; mythic runes; two-hand and versatile toggles; consumable durations end by themselves; Superstition's two traditions; specific wands' own spells; legacy staff spells mapped
+- [x] Licensing: closed-book sections cut by their lead (Dragon Form's Draconic Codex table), closed dedications stripped from prerequisites, Pathfinder Society notes stripped, Pactmaster's Grace out; the data run and the ORC bible fail on any closed book title
+  - Partial: property runes other than extra damage show their text (crit effects, resistances, activations); persistent damage from bombs and runes is said, not tracked (8.4); talismans, oils, ammunition and other activations spend one and say so; conditional item bonuses ("to High Jump", "against poisons") are shown, not applied; mutagen drawbacks, shield runes, specific magic weapons and armor, handwraps, precious materials and item crafting are not in yet
+- [x] Deities for clerics and champions (Reserved Material, under Paizo's Community Use Policy)
+- [x] Structured effect model for feats and spells (built in 8.5)
+
+### 8.3 Builder and level-up
+
+- [x] `utils/pf2eBuild.ts`: level 1 build and its choices (boosts, skills, subclasses, deity, feats, gear)
+- [x] `/characters/new/pf2e` builder
+- [x] Spells and focus spells at creation
+- [x] Level plan and level-up (`utils/pf2eLevelUp.ts`: `pf2eLevelPlan`, `applyPf2eLevel`; going back a level and Reconfigure replay the recorded picks)
+  - Choices the class data can't describe stay notes for the player: signature spells, Blessing of the Devoted, Gate's Threshold, inventor modifications, Divine Access, implement adept/paragon, choices inside feats (Canny Acumen, Domain Initiate)
+  - Not yet: swapping a repertoire spell, redoing level 1 through Reconfigure (the builder's steps live in its page)
+- [x] Data-driven level-up in `LevelUpDialog` for PF2e sheets with a `classSlug` (`components/pf2e/LevelUp.vue`)
+- [x] Review fixes: spellbook/familiar/dirge counts, wizard curriculum, sorcerer gifts, witch hex choice, bonus class feats at 1st, Raised by Belief's deity on the Background step, druidic orders (skill, feat, order spell), focus pool growth, bonus skill feats and increases (Skillful Lessons, Stylish Tricks), racket medium armor, animist apparition slots, stale Reconfigure picks flagged, hand-made feats and Strikes kept when lowering a level
+- [ ] Golden level tables after a `rules-auditor` pass per class
+
+### 8.4 Play engine
+
+- [x] Proficiency, MAP, degrees of success, crits (Strikes against a target AC, ×2 crit damage)
+- [x] Three actions per turn (turn tracker, `SheetTurn`, `utils/pf2eActions.ts`)
+- [x] Valued conditions (frightened, clumsy, off-guard…) on every number, dying, wounded, doomed, recovery checks, Heroic Recovery
+- [x] Shield Block (Hardness, broken threshold)
+- [x] Persistent damage, resistances and weaknesses, deadly and fatal crit dice
+- [x] Incredible Initiative's +2 on initiative rolls (Roll initiative in `SheetTurn`)
+- [x] Spell slots (prepared and spontaneous), heightening, cantrips, divine font, focus spells and Refocus, daily preparations
+- [x] Spell damage rolls and heightened effects from the spell text (`utils/pf2eSpellRules.ts`)
+- [x] Dice tray: checks, saves, Strikes, spell attacks, flat checks and damage with their total and degree
+- [ ] Target and odds rows
+
+### 8.5 Abilities, spells and effects
+
+- [x] Structured effect model (`data/pf2e/effects.ts`, `utils/pf2eEffects.ts`): modifiers, damage dice, temp HP, death and recovery changes; permanent, toggle and ally-given effects
+- [x] First wave: Rage, Sneak Attack, Precision edge, Courageous Anthem, Bless, Heroism, Toughness, Diehard, Fleet, Incredible Initiative (note)
+- [x] Abilities with an action get Use, daily frequencies tracked until daily preparations
+- [x] Second wave: Hunt Prey with the Flurry and Outwit edges, Thief, Precise Strike, Strategic Strike and Devise a Stratagem, weapon specialization (and greater), Crane and Mountain Stance, Shield, Mystic Armor, Rallying Anthem, Enlarge, Haste, Guidance
+- [x] Player Core classes: Strike-modifying actions (Vicious Swing, Double Slice, Flurry of Blows, finishers with panache and bravado), barbarian instincts' Rage damage, sorcerer blood magic, champion reactions
+- [ ] Player Core 2 classes
+- [ ] Other classes, archetypes, ancestry feats
+  - [x] Archetypes: dedications and archetype feats in class slots, the dedication rule, feats that grant feats, multiclass dedications' skills, proficiencies and spellcasting (its own Spells panel, slots by level), the free archetype variant, archetype feats grouped on the sheet (`utils/pf2eArchetypes.ts`)
+  - [ ] Archetype benefits the text can't give the sheet yet: Fighter Resiliency-style Hit Points, Arcane Breadth's extra slots, signature spells, a Lore of your choice, class DC for the archetype's class, dedication subclass choices (muse, school, bloodline) beyond a note
+- [x] Spells that change numbers when cast on yourself, beyond the first wave (`effectOnSelf` in `utils/pf2eSpells.ts`, offered after a cast in `SheetSpells`)
+
+### 8.6 Battle board
+
+- [ ] PF2e heroes on the battle board (tiles, turn bar, GM HP and condition changes)
+
+### 8.7 Sheet parity with Nimble (the PF2e sheet looks and works like the Nimble one)
+
+- [x] Shared draggable HP bar (`SheetHpBar`, preview maths in `utils/hpPreview.ts`): PF2e drags with temp HP and Shield Block's Hardness; Crit and Shield Block beside Hit points; damage, healing and ±1 through the PF2e engine
+- [x] PF2e Vitals: AC badge with the raised shield, Dying / Wounded / Doomed pips, Hero Points (with the recovery check and Heroic Recovery), Speed / Initiative / Class DC tiles, typed and persistent damage folded, Time passes and Rest for the night
+- [x] Shared Turn panel (`SheetTurnPanel` + `TurnModel`): PF2e's tappable action circles and reaction, actions stunned or slowed took struck out, one step at a time (no New round), typed initiative with Manual dice and Resend, the GM's tracker driving the turn
+- [x] "Not your turn" for PF2e Strikes, action spells, abilities and item activations off your turn in an encounter (reactions and triggered free actions stay); cost pills on Strikes, abilities and spells
+- [x] Nimble's header and two-column layout (shared `_sheet-layout.scss`), every panel folds, Attacks and Reactions swap and fold with the turn
+- [x] PF2e Reactions panel (`usePf2eActions` shared with Actions)
+- [x] Shared conditions block (`SheetConditions`) with PF2e condition ends and what they do to the numbers; ally effects folded in
+- [x] Dead overlay and "(dead)" (`SheetDeadOverlay`); PF2e Resurrect (the ritual's success)
+- [x] PF2e Resources panel: Focus Points and the class toggles (Rage, Hunt Prey, Panache…)
+- [x] Skills, saves and Perception rows with breakdown and "what it's for" tooltips, Fortune / Misfortune, a DC on every check, the Hero Point reroll
+- [x] Attack cards (MAP step, degree odds vs Target AC, off-guard / concealed / hidden, shared Dmg and Situation, per-card results), no sideways table on phones
+- [x] Tooltips and help sweep (`UiTooltip` for derived numbers; rules on hover for weapon traits and properties, runes and spell names on both sheets)
+- [x] Spell cards with folding ranks; Spells and Abilities groups in Attacks
+- [x] Feats as an ability card grid; inventory alignment
+- [x] Manual dice for PF2e Strikes and their damage, checks, saves, Perception, initiative and the recovery check
+- [x] Actions by category (Attacks & maneuvers, Movement, Defense, Senses & knowledge, Influence, Help & healing, Other) and skill actions by skill; Reactions in a card grid with Aid and Grab an Edge; any reaction used spends the reaction
+- [x] Manual dice for PF2e ability uses (their checks, Strikes, damage and healing) and spell casts (attack, damage, healing): `withTypedDice` in utils/dice.ts, `usePf2eTypedRoll`
+- [x] 44px touch areas for the "?" help words and rules words (pseudo-element, no layout change); the reaction circle filled in its own colour
+- [x] Accessibility and touch sweep (44px skill rolls, group folds, full-text folds, coins)

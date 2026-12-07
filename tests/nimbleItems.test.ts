@@ -4,7 +4,7 @@ import { WEAPONS } from '../data/nimble/core'
 import type { InventoryItem, NimbleSheet } from '../types/sheets'
 import { ancestryBySlug } from '../data/nimble/ancestries'
 import { build, levelTo } from '../utils/nimbleAutoBuild'
-import { restoreLevel } from '../utils/levelHistory'
+import { recordLevel, restoreLevel } from '../utils/levelHistory'
 import {
   SPELL_SCROLL,
   armorPiece,
@@ -15,6 +15,8 @@ import {
   itemAttack,
   itemStat,
   itemSummary,
+  itemsRemoved,
+  removeItem,
   rollRiders,
   wearItem,
   wornArmor,
@@ -266,5 +268,73 @@ describe('equipped Armor stays in step (PR #56 review)', () => {
     const notes = wornArmor(s, 1).notes
     expect(notes.some((n) => n.startsWith('Not trained'))).toBe(false)
     expect(notes.some((n) => n.startsWith("Can't read Odd Coat"))).toBe(true)
+  })
+})
+
+describe('removing an item (PR #89 review)', () => {
+  function armed(): NimbleSheet {
+    const sheet: NimbleSheet = {
+      ...hero(),
+      classSlug: 'commander',
+      inventory: [
+        { name: 'Dagger', qty: '1' },
+        { name: 'Dagger', qty: '1' },
+        { name: 'Longsword', qty: '1' },
+        { name: 'Rusty Mail', qty: '1', worn: true },
+      ],
+    }
+    for (const item of sheet.inventory.slice(1, 3)) {
+      const attack = itemAttack(sheet, item, 1)
+      if (attack) sheet.attacks.push(attack)
+    }
+    sheet.ac = wornArmor(sheet, 1).value
+    return sheet
+  }
+
+  it('takes the attack off with the last item of that name', () => {
+    const sheet = armed()
+    removeItem(sheet, sheet.inventory[2]!, 1)
+    expect(sheet.attacks.map((a) => a.name)).toEqual(['Dagger'])
+    removeItem(sheet, sheet.inventory[0]!, 1)
+    expect(sheet.attacks.map((a) => a.name)).toEqual(['Dagger'])
+    removeItem(sheet, sheet.inventory[0]!, 1)
+    expect(sheet.attacks).toEqual([])
+  })
+
+  it('sets Armor from what is still worn when worn armor goes', () => {
+    const sheet = armed()
+    expect(sheet.ac).toBe(8)
+    removeItem(sheet, sheet.inventory.at(-1)!, 1)
+    expect(sheet.ac).toBe(wornArmor(sheet, 1).value)
+    expect(sheet.ac).toBe(2)
+  })
+
+  it('applies the same rules to rows deleted in the Edit sheet', () => {
+    const sheet = armed()
+    const [, , sword, mail] = sheet.inventory as InventoryItem[]
+    sheet.inventory = sheet.inventory.filter((i) => i !== sword && i !== mail)
+    itemsRemoved(sheet, [sword!, mail!], 1)
+    expect(sheet.attacks.map((a) => a.name)).toEqual(['Dagger'])
+    expect(sheet.ac).toBe(2)
+  })
+})
+
+describe('worn tracking outlives the last flagged item (PR #93 bot review)', () => {
+  it('a level lowered after deleting the only worn armor keeps the unarmored Armor', () => {
+    const sheet: NimbleSheet = {
+      ...hero(),
+      classSlug: 'commander',
+      inventory: [
+        { name: 'Rusty Mail', qty: '1', worn: true },
+        { name: 'Rope', qty: '1' },
+      ],
+    }
+    sheet.ac = wornArmor(sheet, 1).value
+    recordLevel(sheet, 2)
+    removeItem(sheet, sheet.inventory[0]!, 2)
+    const unarmored = sheet.ac
+    expect(unarmored).toBeLessThan(8)
+    restoreLevel(sheet, 1)
+    expect(sheet.ac).toBe(unarmored)
   })
 })

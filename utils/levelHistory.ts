@@ -1,6 +1,13 @@
 // Level history: a copy of the sheet taken before every level-up, so lowering a
 // character's level removes exactly what the higher levels granted.
-import type { AnySheet, LevelHistoryEntry, NimbleLevelInput, NimbleSheet } from '~/types/sheets'
+import type {
+  AnySheet,
+  Dnd5eLevelInput,
+  LevelHistoryEntry,
+  NimbleLevelInput,
+  NimbleSheet,
+  Pf2eLevelInput,
+} from '~/types/sheets'
 import { syncWornArmor } from '~/utils/nimbleWornArmor'
 
 /**
@@ -11,6 +18,7 @@ const PLAY_STATE = new Set([
   'levelHistory',
   'hp',
   'inventory',
+  'wornTracked',
   'notes',
   'backstory',
   'gold',
@@ -28,6 +36,7 @@ const PLAY_STATE = new Set([
   'heroPoints',
   'actionsSpent',
   'hitDiceUsed',
+  'hitDiceSpent',
   'rushed',
   'reactionsUsed',
   'concentration',
@@ -47,11 +56,33 @@ const PLAY_STATE = new Set([
   'initiative',
   'gmCombatant',
   'effects',
+  'used',
+  'turn',
+  'doomed',
+  'conditionValues',
   'languages',
   'heightWeight',
 ])
 
 type Loose = Record<string, unknown>
+
+/**
+ * Fields a level-up can add to a sheet that didn't have them (PF2e: the sheet's level, partial
+ * boosts, level-up choices, a first focus spell; 5e: a subclass's spellcasting, a second
+ * class's casting, the class list and Hit Point Dice of a save from before multiclassing): gone
+ * again when a snapshot without them is restored.
+ */
+const ADDED_BY_LEVELS = [
+  'level',
+  'partialBoosts',
+  'levelChoices',
+  'focusSpells',
+  'archetypeCasting',
+  'castingStats',
+  'castingClasses',
+  'classes',
+  'hitDice',
+]
 
 /**
  * Play state nested inside objects whose other fields depend on the level: the
@@ -96,11 +127,22 @@ function snapshot(sheet: AnySheet): Loose {
   return JSON.parse(JSON.stringify(out)) as Loose
 }
 
-/** Records the sheet before it reaches `level`. Call before applying the level-up. */
-export function recordLevel(sheet: AnySheet, level: number, nimble?: NimbleLevelInput): void {
+/**
+ * Records the sheet before it reaches `level`, with what was picked (Nimble, PF2e or 5e) so
+ * Reconfigure can replay it. Call before applying the level-up.
+ */
+export function recordLevel(
+  sheet: AnySheet,
+  level: number,
+  nimble?: NimbleLevelInput,
+  pf2e?: Pf2eLevelInput,
+  dnd5e?: Dnd5eLevelInput,
+): void {
   const history = (sheet.levelHistory ?? []).filter((e) => e.level < level)
   const entry: LevelHistoryEntry = { level, before: snapshot(sheet) }
   if (nimble) entry.nimble = JSON.parse(JSON.stringify(nimble)) as NimbleLevelInput
+  if (pf2e) entry.pf2e = JSON.parse(JSON.stringify(pf2e)) as Pf2eLevelInput
+  if (dnd5e) entry.dnd5e = JSON.parse(JSON.stringify(dnd5e)) as Dnd5eLevelInput
   history.push(entry)
   sheet.levelHistory = history
 }
@@ -112,8 +154,9 @@ export function canRestore(sheet: AnySheet, target: number): boolean {
 
 /**
  * Puts the sheet back to how it was at `target`. Play state (current HP, wounds,
- * inventory, notes…) stays, clamped to the restored maximums, and abilities added
- * by hand (Nimble entries without a level) are kept.
+ * inventory, notes, PF2e spell slots spent and prepared…) stays, clamped to the restored
+ * maximums, and entries added by hand are kept (Nimble abilities without a level, PF2e feats
+ * and Strikes).
  *
  * Returns false when there is no snapshot for that level (levelled up before the
  * history existed); then only Nimble's level-tagged abilities and picks above
@@ -136,7 +179,7 @@ export function restoreLevel(sheet: AnySheet, target: number): boolean {
     return false
   }
 
-  applySnapshot(sheet, entry.before)
+  applySnapshot(sheet, entry.before, target)
   sheet.levelHistory = history.filter((e) => e.level <= target)
   // The inventory (and what's worn) is play state the snapshot keeps; Armor follows it.
   if (isNimble(sheet)) syncWornArmor(sheet, target)
@@ -153,25 +196,133 @@ export function restoreBuild(sheet: AnySheet, built: AnySheet): void {
   if (isNimble(sheet)) syncWornArmor(sheet, 1)
 }
 
+/**
+ * Starts a Reconfigure: holds the draft's saves and runs `rebuild` on its sheet. Returns
+ * the hero as it was, to put back on cancel. When `rebuild` throws, the hero is put back
+ * and saves are released before the error goes on, so a failed start never leaves
+ * autosave off.
+ */
+export function holdAndRebuild(
+  draft: { level: number; sheet: AnySheet },
+  held: { value: boolean },
+  rebuild: (sheet: AnySheet) => void,
+): { level: number; sheet: AnySheet } {
+  const saved = {
+    level: draft.level,
+    sheet: JSON.parse(JSON.stringify(draft.sheet)) as AnySheet,
+  }
+  held.value = true
+  try {
+    rebuild(draft.sheet)
+  } catch (err) {
+    draft.sheet = JSON.parse(JSON.stringify(saved.sheet)) as AnySheet
+    draft.level = saved.level
+    held.value = false
+    throw err
+  }
+  return saved
+}
+
+/**
+ * Keeps the damage the hero had taken against the new max. A hero at 0 HP stays there
+ * (still Dying), and a conscious one is never dropped to 0 by a lower max.
+ */
 export function keepDamage(sheet: AnySheet, before: { hp: number; hpMax: number }): void {
+  if (before.hp <= 0) {
+    sheet.hp = 0
+    return
+  }
   const damage = Math.max(0, before.hpMax - before.hp)
-  sheet.hp = Math.max(0, sheet.hpMax - damage)
+  sheet.hp = Math.max(1, sheet.hpMax - damage)
 }
 
 const isNimble = (s: AnySheet): s is NimbleSheet => 'stats' in s && 'abilities' in s
 
-function applySnapshot(sheet: AnySheet, snap: Loose) {
+type SlotState = { max: number; used: number; prepared?: { id: string | null; cast: boolean }[] }
+type Casting = {
+  spells?: { id: string }[]
+  slots?: SlotState[]
+  font?: { max: number; used: number }
+}
+
+/**
+ * PF2e spell slots are play state where the slot still exists: slots spent today and the spells
+ * prepared in them (and whether they were cast), kept slot by slot, clamped to the restored
+ * maximums; a prepared spell the restored sheet no longer knows leaves its slot empty.
+ */
+function castingState(loose: Loose) {
+  const entries = (s: Loose) => [
+    ...(s.spellcasting ? [['', s.spellcasting as Casting] as const] : []),
+    ...((s.archetypeCasting as (Casting & { archetype: string })[] | undefined) ?? []).map(
+      (c) => [c.archetype, c] as const,
+    ),
+  ]
+  const saved = new Map(
+    entries(loose).map(([k, c]) => [k, JSON.parse(JSON.stringify(c)) as Casting]),
+  )
+  return () => {
+    for (const [k, c] of entries(loose)) {
+      const was = saved.get(k)
+      if (!was) continue
+      const known = new Set((c.spells ?? []).map((x) => x.id))
+      c.slots?.forEach((slot, i) => {
+        const old = was.slots?.[i]
+        if (!old) return
+        slot.used = Math.min(old.used, slot.max)
+        slot.prepared?.forEach((p, j) => {
+          const o = old.prepared?.[j]
+          if (o && (!o.id || known.has(o.id))) Object.assign(p, o)
+        })
+      })
+      if (c.font && was.font) c.font.used = Math.min(was.font.used, c.font.max)
+    }
+  }
+}
+
+/**
+ * PF2e entries added by hand stay when a level is undone, as Nimble's do: feats without an id
+ * or not from a later level, and Strikes the snapshot doesn't have.
+ */
+function handEntries(loose: Loose, target: number | undefined) {
+  const feats = Array.isArray(loose.feats)
+    ? (loose.feats as { id?: string; name: string; type?: string; level?: string }[])
+    : null
+  const strikes = Array.isArray(loose.strikes) ? (loose.strikes as { name: string }[]) : null
+  const keptFeats = (feats ?? []).filter(
+    (f) => !f.id || (target !== undefined && Number(f.level) <= target),
+  )
+  const keptStrikes = [...(strikes ?? [])]
+  const same = (a: { name: string; type?: string }, b: { name: string; type?: string }) =>
+    a.name === b.name && a.type === b.type
+  return () => {
+    if (feats && Array.isArray(loose.feats)) {
+      const list = loose.feats as { name: string; type?: string }[]
+      for (const f of keptFeats) if (!list.some((x) => same(x, f))) list.push(f)
+    }
+    if (strikes && Array.isArray(loose.strikes)) {
+      const list = loose.strikes as { name: string }[]
+      for (const s of keptStrikes) if (!list.some((x) => x.name === s.name)) list.push(s)
+    }
+  }
+}
+
+function applySnapshot(sheet: AnySheet, snap: Loose, target?: number) {
   const loose = sheet as unknown as Loose
   const handMade = Array.isArray(loose.abilities)
     ? (loose.abilities as { name: string; level?: number }[]).filter((a) => !a.level)
     : []
   const live = liveFields(loose)
+  const restoreCasting = castingState(loose)
+  const restoreHand = handEntries(loose, target)
   const before = JSON.parse(JSON.stringify(snap)) as Loose
 
+  for (const k of ADDED_BY_LEVELS) if (!(k in before)) delete loose[k]
   Object.assign(loose, before)
 
   sheet.hp = Math.min(sheet.hp, sheet.hpMax)
   restoreLiveFields(loose, live)
+  restoreCasting()
+  restoreHand()
   if (Array.isArray(loose.abilities)) {
     const list = loose.abilities as { name: string; level?: number }[]
     for (const a of handMade) if (!list.some((b) => !b.level && b.name === a.name)) list.push(a)
