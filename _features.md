@@ -395,7 +395,7 @@ Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then type
 - [x] add pulse animation to initiative buttons (`.btn--pulse`, a steady ring with reduced motion)
 - [x] add skills to the action panel as another pill. make the search drop below the buttons when theres no room (Nimble and 5e)
 - [x] add summons as tokens to the tracker (smaller dashed tokens right after their summoner; slain ones leave the strip and come back when summoned again; several of one kind share a token with a ×N badge; no turn of their own)
-- allow GM to select multiple monsters from the index at once when adding to battle
+- [x] allow GM to select multiple monsters from the index at once when adding to battle (Add creatures → Find a creature: pick several, each with how many, then add them all)
 - [x] when gm changes the players hp, there is is a delay on the GM side (the GM sees a guess at once, `guessHp`; the hero's sheet saves as soon as it applies the change)
 - [x] add tooltip to wounds/death saves (Nimble Wounds, 5e death saves, sheet and board)
 - nimble: casting shadowblast is removed from the ready now, shouldnt i be able to recast at a disadvantage? investigate rules
