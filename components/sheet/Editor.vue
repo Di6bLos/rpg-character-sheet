@@ -218,6 +218,18 @@ const inventoryCols = computed(() => [
               placeholder="Where they come from, who they've lost, what drives them…"
             />
           </div>
+          <div class="field span-full">
+            <label for="d5-secret">Secret backstory</label
+            ><textarea
+              id="d5-secret"
+              v-model="d5.secretBackstory"
+              class="input"
+              rows="3"
+              aria-describedby="d5-secret-hint"
+              placeholder="What your hero keeps hidden, for your GM's eyes only…"
+            />
+            <span id="d5-secret-hint" class="hint">Only you and your GM can read this.</span>
+          </div>
           <div class="field">
             <label for="d5-al">Alignment</label
             ><input id="d5-al" v-model="d5.alignment" class="input" />
@@ -321,6 +333,18 @@ const inventoryCols = computed(() => [
               rows="4"
               placeholder="Where they come from, who they've lost, what drives them…"
             />
+          </div>
+          <div class="field span-full">
+            <label for="pf-e-secret">Secret backstory</label
+            ><textarea
+              id="pf-e-secret"
+              v-model="pf.secretBackstory"
+              class="input"
+              rows="3"
+              aria-describedby="pf-e-secret-hint"
+              placeholder="What your hero keeps hidden, for your GM's eyes only…"
+            />
+            <span id="pf-e-secret-hint" class="hint">Only you and your GM can read this.</span>
           </div>
           <div class="field">
             <label for="pf-e-cls">Class</label
@@ -621,6 +645,18 @@ const inventoryCols = computed(() => [
               rows="4"
               placeholder="Where they come from, who they've lost, what drives them…"
             />
+          </div>
+          <div class="field span-full">
+            <label for="nb-e-secret">Secret backstory</label
+            ><textarea
+              id="nb-e-secret"
+              v-model="nb.secretBackstory"
+              class="input"
+              rows="3"
+              aria-describedby="nb-e-secret-hint"
+              placeholder="What your hero keeps hidden, for your GM's eyes only…"
+            />
+            <span id="nb-e-secret-hint" class="hint">Only you and your GM can read this.</span>
           </div>
           <div class="field">
             <label for="nb-e-hw">Height &amp; weight</label
