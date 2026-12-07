@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeKey, browseBounds, roundLength, slotAt } from '../utils/initiativeStrip'
+import { activeKey, browseBounds, roundLength, slotAt, stripOrder } from '../utils/initiativeStrip'
 
 // Four combatants: each round is [cap, t0, t1, t2, t3, end], 6 slots; round 1 starts at 6.
 const n = 4
@@ -52,5 +52,32 @@ describe('initiative strip', () => {
     expect(slotAt(key, 1, 2, 0)).toEqual({ kind: 'token', round: 2, index: 0, done: false })
     expect(slotAt(key - 2, 1, 2, 0)).toEqual({ kind: 'end', round: 1 })
     expect(slotAt(key - 3, 1, 2, 0)).toEqual({ kind: 'token', round: 1, index: 0, done: true })
+  })
+})
+
+describe('stripOrder', () => {
+  const pc = (id: string, character: string) => ({
+    id,
+    kind: 'pc',
+    character_id: character,
+    summon_key: null,
+  })
+  const foe = (id: string) => ({ id, kind: 'monster', character_id: null, summon_key: null })
+  const summon = (id: string, owner: string) => ({
+    id,
+    kind: 'summon',
+    character_id: null,
+    summon_key: `${owner}:${id}`,
+  })
+
+  it("puts each hero's summons right after them, slain ones included", () => {
+    const order = [pc('a', 'ch1'), foe('g'), pc('b', 'ch2')]
+    const rows = [...order, summon('wolf', 'ch2'), summon('m1', 'ch1'), summon('m2', 'ch1')]
+    expect(stripOrder(order, rows).map((r) => r.id)).toEqual(['a', 'm1', 'm2', 'g', 'b', 'wolf'])
+  })
+
+  it('leaves out summons whose summoner is not in the order', () => {
+    const order = [foe('g')]
+    expect(stripOrder(order, [...order, summon('wolf', 'gone')]).map((r) => r.id)).toEqual(['g'])
   })
 })

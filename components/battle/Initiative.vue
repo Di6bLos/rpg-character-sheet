@@ -6,8 +6,9 @@
 // change slides it, a new round slides on past the caps. Dragging or the wheel browses it
 // (from round 1 to this round's end), and the next turn change centres the acting token.
 // Heroes show their HP from the roster; creatures show theirs to the GM only (players
-// see only that one is down). Summons sit under their summoner (Nimble only:
-// `useBattleFeatures().summons`).
+// see only that one is down). Summons are smaller dashed tokens right after their summoner
+// (`stripOrder`; where the system has them, `useBattleFeatures().summons`), slain ones
+// dimmed; they take no turn of their own and have no token menu.
 // The GM right-clicks a token (or uses the context-menu key) for its menu: make it the
 // acting turn, change its initiative, remove it (`BattleTokenMenu`).
 // Compact (phone): 38px portraits with the acting one at 48px, the name under the
@@ -16,7 +17,13 @@ import type { RosterEntry } from '~/types'
 import type { TurnRow, useInitiative } from '~/composables/useInitiative'
 import { summonOwner } from '~/utils/initiative'
 import { conditionLabels, heroDead, hpClass } from '~/utils/roster'
-import { activeKey, browseBounds, slotAt, type StripSlot } from '~/utils/initiativeStrip'
+import {
+  activeKey,
+  browseBounds,
+  slotAt,
+  stripOrder,
+  type StripSlot,
+} from '~/utils/initiativeStrip'
 
 const props = defineProps<{
   init: ReturnType<typeof useInitiative>
@@ -162,12 +169,27 @@ watch(viewport, (el, old) => {
 })
 onBeforeUnmount(() => ro?.disconnect())
 
-/** The acting combatant's place in the order; -1 while no one is acting. */
-const activeIndex = computed(() =>
-  props.init.activeId.value
-    ? props.init.order.value.findIndex((c) => c.id === props.init.activeId.value)
-    : -1,
+/**
+ * The row's tokens: the turn order with each hero's summons after them (where the system has
+ * summons). Summons take no turn of their own; the strip only draws them.
+ */
+const row = computed(() =>
+  features.value.summons
+    ? stripOrder(props.init.order.value, props.init.rows.value)
+    : props.init.order.value,
 )
+const rowIds = computed(() => row.value.map((c) => c.id).join())
+
+/** The acting combatant's place in the row; -1 while no one is acting. */
+const activeIndex = computed(() =>
+  props.init.activeId.value ? row.value.findIndex((c) => c.id === props.init.activeId.value) : -1,
+)
+/** The next turn-taker's place in the row, past the acting one's summons. */
+const nextIndex = computed(() => {
+  const at = activeIndex.value
+  if (at < 0) return -1
+  return row.value.findIndex((c, i) => i > at && c.kind !== 'summon')
+})
 
 /**
  * The acting token's position in the row (`utils/initiativeStrip.ts`). Slot keys are
@@ -175,12 +197,12 @@ const activeIndex = computed(() =>
  * included (past the "Round end" and the new "Round" cap).
  */
 const cursor = computed(() =>
-  activeKey(props.init.round.value, activeIndex.value, props.init.order.value.length),
+  activeKey(props.init.round.value, activeIndex.value, row.value.length),
 )
 /** How far the reader has browsed off the acting token. */
 const browse = ref(0)
 watch(
-  () => [cursor.value, props.init.order.value.map((c) => c.id).join()] as const,
+  () => [cursor.value, rowIds.value] as const,
   () => (browse.value = 0),
 )
 // The GM's Esc (useGmShortcuts) brings the strip back to the acting token.
@@ -188,11 +210,7 @@ watch(useStripRecentre(), () => (browse.value = 0))
 
 /** Browse to `v`, held between round 1's cap and this round's end. */
 function setBrowse(v: number) {
-  const { min, max } = browseBounds(
-    props.init.order.value.length,
-    props.init.round.value,
-    cursor.value,
-  )
+  const { min, max } = browseBounds(row.value.length, props.init.round.value, cursor.value)
   browse.value = Math.min(max, Math.max(min, v))
 }
 
@@ -213,7 +231,7 @@ interface Slot {
 }
 
 const slots = computed<Slot[]>(() => {
-  const order = props.init.order.value
+  const order = row.value
   const n = order.length
   if (!n) return []
   // One spare slot per side, so a drag never shows an empty edge.
@@ -250,7 +268,7 @@ const slots = computed<Slot[]>(() => {
       primary,
       now: primary && active >= 0 && s.index === active,
       // "Next": only the viewer's own hero, when it is up right after the acting one.
-      next: primary && active >= 0 && s.index === active + 1 && isMine(c),
+      next: primary && active >= 0 && s.index === nextIndex.value && isMine(c),
       done: s.done,
     })
   }
@@ -288,11 +306,7 @@ function onPointerDown(e: PointerEvent) {
 
 /** Dragging by `d` px would pull the row past an end (right: before round 1; left: past now). */
 function atEdge(d: number) {
-  const { min, max } = browseBounds(
-    props.init.order.value.length,
-    props.init.round.value,
-    cursor.value,
-  )
+  const { min, max } = browseBounds(row.value.length, props.init.round.value, cursor.value)
   return (d > 0 && browse.value <= min) || (d < 0 && browse.value >= max)
 }
 
@@ -367,7 +381,8 @@ async function onContextMenu(slot: Slot, e: MouseEvent | KeyboardEvent) {
 }
 
 async function openMenu(slot: Slot, anchor: HTMLElement) {
-  if (!props.gm || !slot.c) return
+  // A summon takes no turn: nothing to make active, its HP is on the stat block.
+  if (!props.gm || !slot.c || slot.c.kind === 'summon') return
   menuOpen.value = false
   menu.value = { c: slot.c, round: slot.round, anchor }
   await nextTick()
@@ -401,7 +416,7 @@ function onPressCancel() {
 
 // The row moving (a turn change, browsing, a new order) leaves the menu's token behind.
 watch(
-  () => [cursor.value, browse.value, props.init.order.value.map((c) => c.id).join()],
+  () => [cursor.value, browse.value, rowIds.value],
   () => (menuOpen.value = false),
 )
 
@@ -464,17 +479,30 @@ function onFocus(slot: Slot, e: FocusEvent) {
               'is-now': slot.now,
               'is-done': slot.done,
               'is-mine': isMine(c),
-              'is-foe': c.kind !== 'pc',
+              'is-foe': c.kind !== 'pc' && c.kind !== 'summon',
+              'is-summon': c.kind === 'summon',
               'is-down': isDown(c),
             }"
           >
-            <UiTooltip :title="tokenTitle(c)" :sub="hpLabel(c)" :text="conditions(c).join(', ')">
+            <UiTooltip
+              :title="
+                c.kind === 'summon'
+                  ? `${summonName(c)} (summon, acts on its summoner's turn)`
+                  : tokenTitle(c)
+              "
+              :sub="hpLabel(c)"
+              :text="conditions(c).join(', ')"
+            >
               <button
                 type="button"
                 class="tok__main"
                 data-track="Initiative token"
                 :tabindex="slot.primary ? undefined : -1"
-                :aria-label="`${c.name}, ${c.initiative_rolled ? `initiative ${c.initiative}` : 'waiting for Initiative'}${hpLabel(c) ? `, ${hpLabel(c)}` : ''}`"
+                :aria-label="
+                  c.kind === 'summon'
+                    ? `${summonName(c)}, summon, acts on its summoner's turn${hpLabel(c) ? `, ${hpLabel(c)}` : ''}`
+                    : `${c.name}, ${c.initiative_rolled ? `initiative ${c.initiative}` : 'waiting for Initiative'}${hpLabel(c) ? `, ${hpLabel(c)}` : ''}`
+                "
                 @click="onToken(c)"
                 @contextmenu="onContextMenu(slot, $event)"
                 @pointerdown="onPressDown(slot, $event)"
@@ -484,6 +512,14 @@ function onFocus(slot: Slot, e: FocusEvent) {
                 @keydown="onTokenKey(slot, $event)"
               >
                 <span
+                  v-if="c.kind === 'summon'"
+                  class="tok__score tok__score--summon"
+                  title="Summon: acts on its summoner's turn"
+                  aria-hidden="true"
+                  >↳</span
+                >
+                <span
+                  v-else
                   class="tok__score"
                   :class="{ 'is-waiting': !c.initiative_rolled }"
                   :title="c.initiative_rolled ? 'Initiative' : 'Waiting for their Initiative roll'"
@@ -492,6 +528,16 @@ function onFocus(slot: Slot, e: FocusEvent) {
                 <span v-if="slot.now" class="tok__badge tok__badge--now">Acting</span>
                 <span v-else-if="slot.next" class="tok__badge">Next</span>
                 <UiAvatar
+                  v-if="c.kind === 'summon'"
+                  class="tok__avatar"
+                  :name="summonName(c)"
+                  :portrait-path="summonMember(c)?.portrait ?? null"
+                  :beast="summonMember(c)?.beast ?? null"
+                  :faded="isDown(c)"
+                  :size="compact ? 28 : 44"
+                />
+                <UiAvatar
+                  v-else
                   class="tok__avatar"
                   :name="c.name"
                   :portrait-path="portraitPath(c)"
@@ -504,7 +550,8 @@ function onFocus(slot: Slot, e: FocusEvent) {
                 />
                 <span class="tok__plate">
                   <span class="tok__name"
-                    >{{ c.name }}<span v-if="isDead(c)" class="tok__dead"> (dead)</span></span
+                    >{{ c.kind === 'summon' ? summonName(c) : c.name
+                    }}<span v-if="isDead(c)" class="tok__dead"> (dead)</span></span
                   >
                   <!-- No HP to show (a creature, to players): the bar keeps its room, unseen. -->
                   <span
@@ -520,29 +567,6 @@ function onFocus(slot: Slot, e: FocusEvent) {
                 </span>
               </button>
             </UiTooltip>
-            <div
-              v-if="features.summons && c.kind === 'pc' && init.summonsOf(c.character_id).length"
-              class="tok__summons"
-            >
-              <button
-                v-for="s in init.summonsOf(c.character_id)"
-                :key="s.id"
-                type="button"
-                class="tok__summon"
-                data-track="Initiative summon"
-                :tabindex="slot.primary ? undefined : -1"
-                :title="summonName(s)"
-                :aria-label="`${summonName(s)}, summon of ${c.name}`"
-                @click="emit('select', s.id)"
-              >
-                <UiAvatar
-                  :name="summonName(s)"
-                  :portrait-path="summonMember(s)?.portrait ?? null"
-                  :beast="summonMember(s)?.beast ?? null"
-                  :size="compact ? 16 : 20"
-                />
-              </button>
-            </div>
           </div>
         </template>
       </li>
@@ -884,12 +908,19 @@ function onFocus(slot: Slot, e: FocusEvent) {
   }
 }
 
-.tok__summons {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  padding: 4px 6px 6px;
-  border-top: 1px dashed var(--line);
+.tok.is-summon {
+  // A summon rides beside its summoner: smaller, dashed, and it never takes the turn.
+  border-style: dashed;
+  background: color-mix(in srgb, var(--panel-bg) 80%, transparent);
+  align-self: flex-end;
+
+  .tok__avatar {
+    margin-top: 6px;
+  }
+}
+
+.tok__score--summon {
+  font-weight: 400;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -898,18 +929,6 @@ function onFocus(slot: Slot, e: FocusEvent) {
   .slot-enter-active,
   .tok {
     transition: none;
-  }
-}
-
-.tok__summon {
-  all: unset;
-  display: inline-flex;
-  cursor: pointer;
-  border-radius: 50%;
-
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
   }
 }
 
@@ -1002,9 +1021,8 @@ function onFocus(slot: Slot, e: FocusEvent) {
     height: 3px;
   }
 
-  .tok__summons {
-    gap: 2px;
-    padding: 2px 2px 3px;
+  .tok.is-summon .tok__avatar {
+    margin-top: 2px;
   }
 }
 

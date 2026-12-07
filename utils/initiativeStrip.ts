@@ -44,3 +44,22 @@ export function browseBounds(
   const L = roundLength(n)
   return { min: L - cursor, max: round * L + L - 1 - cursor }
 }
+
+/**
+ * The strip's row of tokens: the turn order with each hero's summons right after them, the
+ * slain ones too (dimmed on the strip). Summons don't take turns, so `turnAfter` keeps using
+ * the order itself; only the strip draws them.
+ */
+export function stripOrder<
+  T extends { id: string; kind: string; character_id: string | null; summon_key?: string | null },
+>(order: T[], rows: T[]): T[] {
+  const byOwner = new Map<string, T[]>()
+  for (const r of rows) {
+    if (r.kind !== 'summon' || !r.summon_key) continue
+    const owner = r.summon_key.slice(0, r.summon_key.indexOf(':'))
+    byOwner.set(owner, [...(byOwner.get(owner) ?? []), r])
+  }
+  return order.flatMap((c) =>
+    c.kind === 'pc' && c.character_id ? [c, ...(byOwner.get(c.character_id) ?? [])] : [c],
+  )
+}
