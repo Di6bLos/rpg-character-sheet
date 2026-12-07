@@ -43,6 +43,8 @@ useRosterRefresh(init.activeId)
 const gmUndo = provideGmUndo(init)
 // Live party cards, turns that pass when a hero is out of actions, summons that sync.
 provideBattleLive(init, gmUndo)
+// → / Space Next turn, ← Previous turn, Esc re-centres the strip (the GM only).
+useGmShortcuts(init, gmControls)
 
 const downSummons = computed(() => downSummonKeys(init.rows.value))
 

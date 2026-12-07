@@ -183,6 +183,8 @@ watch(
   () => [cursor.value, props.init.order.value.map((c) => c.id).join()] as const,
   () => (browse.value = 0),
 )
+// The GM's Esc (useGmShortcuts) brings the strip back to the acting token.
+watch(useStripRecentre(), () => (browse.value = 0))
 
 /** Browse to `v`, held between round 1's cap and this round's end. */
 function setBrowse(v: number) {
