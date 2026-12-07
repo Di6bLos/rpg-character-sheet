@@ -1,15 +1,14 @@
 <script setup lang="ts">
 // The free dice roller: die buttons that build an expression ("2d6 + 1d4"), the expression
-// itself to type into, Advantage / Disadvantage (the highest or lowest of the d20s; picked with
-// no d20 written, it adds one), and Roll. The dice show in
-// the tray (shared with the table on the battle board, as every player roll is); with
+// itself to type into, Advantage / Disadvantage (on every die, `oddsPlan`: a lone die rolls
+// two and keeps one, d20s keep one, other dice roll one more and drop the worst; picked with
+// no dice written, it adds a d20), and Roll. The dice show in the tray (shared with the table on the battle board, as every player roll is); with
 // `chat`, "Post to party chat" sends the result line as a chat message, and while the viewer
 // plays a hero a Skills button opens the skill checks modal (`useBattleSkills`). On the battle
 // board's left column (`DicePanel`) and in the dice button's popover (`DiceButton`).
 import {
   freeRoll,
   freeText,
-  hasD20,
   parseFreeRoll,
   withD20,
   type FreeExpr,
@@ -46,11 +45,10 @@ function addDie(sides: number) {
   text.value = freeText({ groups, mod: now.mod })
 }
 
-/** Advantage or Disadvantage on (or off again); with no d20 to work on it adds one. */
+/** Advantage or Disadvantage on (or off again); with no dice written it adds a d20. */
 function setMode(m: FreeMode) {
   mode.value = mode.value === m ? '' : m
-  if (mode.value && !hasD20(expr.value) && !invalid.value)
-    text.value = freeText(withD20(expr.value))
+  if (mode.value && !expr.value && !invalid.value) text.value = freeText(withD20(expr.value))
 }
 
 function roll() {
@@ -111,12 +109,12 @@ function clear() {
       Write dice like 2d6+3 or 1d8 + 2d6 (up to 100 dice).
     </p>
     <div class="roller__row roller__opts">
-      <div class="roller__odds" role="group" aria-label="Advantage on the d20s">
+      <div class="roller__odds" role="group" aria-label="Advantage or disadvantage">
         <button
           type="button"
           class="chip"
           :aria-pressed="mode === 'adv'"
-          title="Keep the highest d20 (a single d20 rolls two)"
+          title="Keep the highest dice: a lone die rolls two, d20s keep one, other dice roll one more"
           @click="setMode('adv')"
         >
           Advantage
@@ -125,7 +123,7 @@ function clear() {
           type="button"
           class="chip"
           :aria-pressed="mode === 'dis'"
-          title="Keep the lowest d20 (a single d20 rolls two)"
+          title="Keep the lowest dice: a lone die rolls two, d20s keep one, other dice roll one more"
           @click="setMode('dis')"
         >
           Disadvantage

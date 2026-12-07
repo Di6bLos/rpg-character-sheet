@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { onDiceShown, type ShownRoll } from '../utils/dice'
-import { freeRoll, freeText, hasD20, parseFreeRoll, withD20 } from '../utils/freeRoll'
+import { freeRoll, freeText, oddsPlan, parseFreeRoll, withD20 } from '../utils/freeRoll'
 
 /** An rng that rolls these faces in turn on any die size. */
 function faces(sides: number, ...values: number[]) {
@@ -27,11 +27,8 @@ describe('parseFreeRoll', () => {
       expect(parseFreeRoll(bad), bad).toBeNull()
   })
 
-  it('writes the expression tidily and knows when advantage applies', () => {
+  it('writes the expression tidily and adds a d20 to nothing', () => {
     expect(freeText(parseFreeRoll('1d8+2D6-1')!)).toBe('1d8 + 2d6 - 1')
-    expect(hasD20(parseFreeRoll('d20+5'))).toBe(true)
-    expect(hasD20(parseFreeRoll('2d20+1d4'))).toBe(true)
-    expect(hasD20(parseFreeRoll('2d6-1d20'))).toBe(false)
     expect(freeText(withD20(parseFreeRoll('1d4+2')))).toBe('1d4 + 1d20 + 2')
     expect(freeText(withD20(null))).toBe('1d20')
   })
@@ -62,21 +59,48 @@ describe('freeRoll', () => {
     expect(shown[1]).toMatchObject({ dice: [7, 15], dropped: [1], odds: 1 })
   })
 
-  it('keeps the highest or lowest of any number of d20s, other dice as rolled', () => {
+  it('plans every kind of die: a lone die and d20s keep one, other dice roll one more', () => {
+    expect(oddsPlan({ sign: 1, count: 1, sides: 6 })).toEqual({ thrown: 2, keep: 1 })
+    expect(oddsPlan({ sign: 1, count: 1, sides: 20 })).toEqual({ thrown: 2, keep: 1 })
+    expect(oddsPlan({ sign: 1, count: 3, sides: 20 })).toEqual({ thrown: 3, keep: 1 })
+    expect(oddsPlan({ sign: 1, count: 2, sides: 6 })).toEqual({ thrown: 3, keep: 2 })
+  })
+
+  it('keeps the highest or lowest of any number of d20s', () => {
     const shown: ShownRoll[] = []
     const stop = onDiceShown((r) => shown.push(r))
-    expect(freeRoll(parseFreeRoll('3d20+1d4')!, 'adv', faces(20, 4, 18, 9)).line).toBe(
-      '3d20 + 1d4 with advantage: 19 (4, 18, 9, kept 18; 1)',
+    expect(freeRoll(parseFreeRoll('3d20')!, 'adv', faces(20, 4, 18, 9)).line).toBe(
+      '3d20 with advantage: 18 (4, 18, 9, kept 18)',
     )
     expect(freeRoll(parseFreeRoll('3d20')!, 'dis', faces(20, 12, 3, 9)).total).toBe(3)
     stop()
     expect(shown[0]).toMatchObject({ dice: [4, 18, 9], dropped: [0, 2], odds: -1 })
-    expect(shown[1]).toMatchObject({ sides: 4, dropped: [], odds: 0 })
-    expect(shown[2]).toMatchObject({ dice: [12, 3, 9], dropped: [0, 2], odds: 1 })
+    expect(shown[1]).toMatchObject({ dice: [12, 3, 9], dropped: [0, 2], odds: 1 })
   })
 
-  it('ignores advantage with no d20, and subtracts negative groups', () => {
-    expect(freeRoll(parseFreeRoll('2d6')!, 'adv', faces(6, 3)).line).toBe('2d6: 6 (3, 3)')
+  it('works on every other die: a lone one rolls two, several roll one more', () => {
+    const shown: ShownRoll[] = []
+    const stop = onDiceShown((r) => shown.push(r))
+    expect(freeRoll(parseFreeRoll('1d8+1')!, 'adv', faces(8, 3, 7)).line).toBe(
+      '1d8 + 1 with advantage: 8 (3, 7, kept 7 +1)',
+    )
+    expect(freeRoll(parseFreeRoll('2d6')!, 'adv', faces(6, 2, 5, 4)).line).toBe(
+      '2d6 with advantage: 9 (2, 5, 4, kept 5, 4)',
+    )
+    expect(freeRoll(parseFreeRoll('2d6')!, 'dis', faces(6, 2, 5, 4)).total).toBe(6)
+    stop()
+    expect(shown[0]).toMatchObject({ sides: 8, dice: [3, 7], dropped: [0], odds: -1 })
+    expect(shown[1]).toMatchObject({ sides: 6, dice: [2, 5, 4], dropped: [0], odds: -1 })
+    expect(shown[2]).toMatchObject({ dice: [2, 5, 4], dropped: [1], odds: 1 })
+  })
+
+  it('subtracts negative groups, where advantage keeps the lower dice', () => {
     expect(freeRoll(parseFreeRoll('1d8-1d4')!, '', faces(8, 6, 2)).total).toBe(5)
+    const shown: ShownRoll[] = []
+    const stop = onDiceShown((r) => shown.push(r))
+    const out = freeRoll(parseFreeRoll('1d6-1d6')!, 'adv', faces(6, 2, 5, 1, 6))
+    stop()
+    expect(out.total).toBe(4)
+    expect(shown[1]).toMatchObject({ dice: [1, 6], dropped: [1] })
   })
 })

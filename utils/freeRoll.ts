@@ -1,7 +1,9 @@
 // The free dice roller (`components/dice/Roller.vue`): any dice outside the rules, such as
-// "2d6+3", "1d8 + 2d6 - 1" or d20s with advantage or disadvantage (the highest or lowest d20
-// kept: a lone d20 rolls two, "3d20" keeps one of the three). Each group of dice
-// is shown in the tray as its own row; the result line has the dice and the total.
+// "2d6+3", "1d8 + 2d6 - 1", with advantage or disadvantage on every kind of die (`oddsPlan`):
+// a lone die rolls two and keeps one, d20s keep one of them ("3d20" keeps the best of three),
+// and several dice of another size roll one more and drop the worst ("2d6" rolls three and
+// keeps two). Each group of dice is shown in the tray as its own row; the result line has the
+// dice and the total.
 import { quietly, rollDie, showDice, showOutcome, sign, type Rng } from './dice'
 
 export interface FreeGroup {
@@ -63,12 +65,17 @@ export function freeText(expr: FreeExpr): string {
   return parts.join('')
 }
 
-/** Whether advantage or disadvantage has a d20 to work on (one added d20 group or more). */
-export function hasD20(expr: FreeExpr | null): boolean {
-  return !!expr && expr.groups.some((g) => g.sides === 20 && g.sign > 0)
+/**
+ * How advantage (or disadvantage) works on one group: the dice thrown and how many are kept.
+ * A lone die rolls two and keeps one; d20s keep one of them (a d20 test takes one die);
+ * several dice of another size roll one more and keep their count, so damage still adds up.
+ */
+export function oddsPlan(g: FreeGroup): { thrown: number; keep: number } {
+  if (g.count === 1 || g.sides === 20) return { thrown: Math.max(2, g.count), keep: 1 }
+  return { thrown: g.count + 1, keep: g.count }
 }
 
-/** The expression with one d20 more, for advantage picked with no d20 written. */
+/** The expression with one d20 more, for advantage picked with no dice written. */
 export function withD20(expr: FreeExpr | null): FreeExpr {
   return expr
     ? { ...expr, groups: [...expr.groups, { sign: 1, count: 1, sides: 20 }] }
@@ -83,23 +90,23 @@ export interface FreeResult {
 
 /** Rolls the expression, shows each group's dice in the tray and returns the result line. */
 export function freeRoll(expr: FreeExpr, mode: FreeMode = '', rng: Rng = Math.random): FreeResult {
-  const odds = hasD20(expr) ? (mode === 'adv' ? -1 : mode === 'dis' ? 1 : 0) : 0
+  const odds = mode === 'adv' ? -1 : mode === 'dis' ? 1 : 0
   const label = `${freeText(expr)}${odds < 0 ? ' with advantage' : odds > 0 ? ' with disadvantage' : ''}`
   let total = expr.mod
   const shown: string[] = []
   expr.groups.forEach((g, i) => {
-    // Advantage on a d20 group keeps its highest (disadvantage its lowest) die of at least two.
-    const keepOne = !!odds && g.sides === 20 && g.sign > 0
-    const thrown = keepOne ? Math.max(2, g.count) : g.count
-    const dice = quietly(() => Array.from({ length: thrown }, () => rollDie(g.sides, rng)))
-    let kept = dice
-    let dropped: number[] = []
-    if (keepOne) {
-      const keep = odds < 0 ? Math.max(...dice) : Math.min(...dice)
-      const at = dice.indexOf(keep)
-      kept = [keep]
-      dropped = dice.map((_, j) => j).filter((j) => j !== at)
-    }
+    // Advantage keeps the highest dice (disadvantage the lowest); on a group that is taken
+    // away it's the other way round, so advantage always means the better total.
+    const plan = odds ? oddsPlan(g) : { thrown: g.count, keep: g.count }
+    const dice = quietly(() => Array.from({ length: plan.thrown }, () => rollDie(g.sides, rng)))
+    const high = odds * g.sign < 0
+    const order = dice
+      .map((v, j) => ({ v, j }))
+      .sort((a, b) => (high ? b.v - a.v : a.v - b.v) || a.j - b.j)
+    const keptAt = new Set(order.slice(0, plan.keep).map((d) => d.j))
+    const kept = dice.filter((_, j) => keptAt.has(j))
+    const dropped = dice.map((_, j) => j).filter((j) => !keptAt.has(j))
+    const trimmed = dropped.length > 0
     const sum = kept.reduce((a, b) => a + b, 0)
     total += g.sign * sum
     const last = i === expr.groups.length - 1
@@ -114,9 +121,9 @@ export function freeRoll(expr: FreeExpr, mode: FreeMode = '', rng: Rng = Math.ra
       total: g.sign * sum + (last ? expr.mod : 0),
       miss: false,
       crit: false,
-      odds: keepOne ? odds : 0,
+      odds: trimmed ? odds : 0,
     })
-    const list = keepOne ? `${dice.join(', ')}, kept ${kept[0]}` : dice.join(', ')
+    const list = trimmed ? `${dice.join(', ')}, kept ${kept.join(', ')}` : dice.join(', ')
     shown.push(`${g.sign < 0 ? '−' : ''}${list}`)
   })
   const line = `${label}: ${total} (${shown.join('; ')}${expr.mod ? ` ${sign(expr.mod)}` : ''})`
