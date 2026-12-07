@@ -265,8 +265,8 @@ From the ui-ux-reviewer pass (code read) plus browser checks on 2026-11-17 (chro
 
 ### Skill checks follow-ups (future)
 
-- [ ] Post skill check results to party chat
-- [ ] A skill check roll on the battle board
+- [x] Post skill check results to party chat (from the battle board: skills and saves, `useBoardChecks`)
+- [x] A skill check roll on the battle board (the action panel's Skills chip)
 
 ### GM keyboard shortcuts (future)
 
@@ -393,11 +393,11 @@ Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then type
 - make a party inventory option
 - add dice tray to roll any dice outside of combat, lets discuss the UI. Im thinking take up the spot in the initiative tracker above the player card (on desktop)
 - [x] add pulse animation to initiative buttons (`.btn--pulse`, a steady ring with reduced motion)
-- add skills to the action panel as another pill. make the search drop below the buttons when theres no room
+- [x] add skills to the action panel as another pill. make the search drop below the buttons when theres no room (Nimble and 5e)
 - add summons as tokens to the tracker
 - allow GM to select multiple monsters from the index at once when adding to battle
 - [x] when gm changes the players hp, there is is a delay on the GM side (the GM sees a guess at once, `guessHp`; the hero's sheet saves as soon as it applies the change)
 - [x] add tooltip to wounds/death saves (Nimble Wounds, 5e death saves, sheet and board)
 - nimble: casting shadowblast is removed from the ready now, shouldnt i be able to recast at a disadvantage? investigate rules
-- easy way to roll saves (str, int, dex, wis) make them clickable in the character sheet and from the battle window
+- [x] easy way to roll saves (str, int, dex, wis) make them clickable in the character sheet and from the battle window (Nimble sheet stat tiles, `saveCheck`; the board's Nimble and 5e stat tiles)
 - [x] remove monster rolls from battle log. those should be GM only

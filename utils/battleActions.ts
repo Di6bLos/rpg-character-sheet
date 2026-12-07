@@ -7,7 +7,8 @@ import { oddsLabel } from './nimbleConditions'
 
 export type ActionGroup = 'attack' | 'support' | 'react'
 export type ActionKind = 'weapon' | 'spell' | 'ability' | 'reaction' | 'summon' | 'core'
-export type ActionFilter = 'ready' | 'all' | 'attack' | 'spell' | 'react' | 'ability'
+/** `skill` lists the hero's skill checks (useBoardChecks), not action tiles. */
+export type ActionFilter = 'ready' | 'all' | 'attack' | 'spell' | 'react' | 'ability' | 'skill'
 
 export interface BattleAction {
   key: string
@@ -116,6 +117,8 @@ function matches(filter: ActionFilter, a: BattleAction): boolean {
       return a.group === 'react'
     case 'ability':
       return a.kind === 'ability' || a.kind === 'summon' || a.kind === 'core'
+    case 'skill':
+      return false
     default:
       return true
   }

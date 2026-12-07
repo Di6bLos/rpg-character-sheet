@@ -101,6 +101,26 @@
   }
 }
 
+// A stat tile that rolls its save (Nimble): a button that looks like the tile.
+.stat--roll {
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s;
+
+  &:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
 .stat__k {
   font-size: 12px;
   font-weight: 700;

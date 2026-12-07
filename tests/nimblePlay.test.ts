@@ -48,6 +48,7 @@ import {
   beginEncounter,
   rollInitiative,
   usedUpLabel,
+  saveCheck,
   skillCheck,
   critTriggerNames,
   critTriggerSources,
@@ -160,6 +161,41 @@ describe('skill checks (Core p. 8)', () => {
     const scared = () => perception({ conditions: ['Frightened'] })
     expect(skillCheck(scared(), 'Perception', { frightened: true }, faces(20, 15, 4)).total).toBe(7)
     expect(skillCheck(scared(), 'Perception', {}, faces(20, 15, 4)).total).toBe(18)
+  })
+})
+
+describe('saves (Core p. 5)', () => {
+  const berserker = (patch: Partial<NimbleSheet> = {}) =>
+    hero({ stats: { STR: 3, DEX: 1, INT: -1, WIL: 0 }, saveAdv: 'STR', saveDis: 'INT', ...patch })
+
+  it('rolls a d20 plus the stat', () => {
+    expect(saveCheck(berserker(), 'DEX', {}, faces(20, 9))).toEqual({
+      message: 'DEX save: 10 (d20 9 +1).',
+      total: 10,
+    })
+    expect(saveCheck(berserker(), 'WIL', {}, faces(20, 20)).message).toMatch(
+      /A natural 20 always saves\./,
+    )
+  })
+
+  it('rolls the advantaged save with advantage and the disadvantaged one with disadvantage', () => {
+    expect(saveCheck(berserker(), 'STR', {}, faces(20, 4, 15)).message).toBe(
+      'STR save: 18 (d20s 4, 15, kept 15 +3) with advantage (advantaged save).',
+    )
+    expect(saveCheck(berserker(), 'INT', {}, faces(20, 4, 15)).total).toBe(3)
+  })
+
+  it('cancels the advantaged save against Poisoned, and adds a status’s advantage', () => {
+    const poisoned = berserker({ conditions: ['Poisoned'] })
+    expect(saveCheck(poisoned, 'STR', {}, faces(20, 4)).total).toBe(7)
+    expect(saveCheck(poisoned, 'DEX', {}, faces(20, 4, 15)).total).toBe(5)
+  })
+
+  it('tells own-dice players what to roll and stops the dead', () => {
+    expect(saveCheck(berserker({ ownDice: true }), 'INT').message).toBe(
+      'INT save: roll a d20 -1 with disadvantage (disadvantaged save) yourself. A 1 always fails, a 20 always saves.',
+    )
+    expect(saveCheck(berserker({ wounds: 6, woundsMax: 6 }), 'STR').blocked).toBe(true)
   })
 })
 

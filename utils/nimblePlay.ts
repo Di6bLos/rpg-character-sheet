@@ -2112,17 +2112,57 @@ export function skillCheck(
 ): { message: string; total: number | null; blocked?: true } {
   const skill = sheet.skills.find((s) => s.name === name)
   if (!skill) return { message: '', total: null, blocked: true }
-  if (isDead(sheet)) return { message: `${name} check: you are dead.`, total: null, blocked: true }
+  const bonus = Math.min(MAX_SKILL_BONUS, sheet.stats[skill.stat] + skill.points)
+  return d20Check(sheet, `${name} check`, bonus, opts.odds ?? 0, [], opts, rng, 'succeeds')
+}
+
+/**
+ * A save (Core p. 5): d20 plus the stat. A 1 always fails and a 20 always saves. Each hero
+ * has one advantaged save and one disadvantaged one (`saveAdv` / `saveDis`; a status like
+ * Electrocharge adds advantage, `statusStats`); `odds`, Poisoned ("disadvantage on rolls"),
+ * fear and Helped work as for a skill check.
+ */
+export function saveCheck(
+  sheet: NimbleSheet,
+  stat: NimbleStat,
+  opts: { odds?: number; frightened?: boolean } = {},
+  rng: Rng = Math.random,
+): { message: string; total: number | null; blocked?: true } {
+  const reasons: string[] = []
+  let odds = opts.odds ?? 0
+  const adv = sheet.saveAdv === stat || statusStats(sheet).saveAdvantage.includes(stat)
+  if (adv) {
+    odds -= 1
+    reasons.push(sheet.saveAdv === stat ? 'advantaged save' : 'status')
+  }
+  if (sheet.saveDis === stat) {
+    odds += 1
+    reasons.push('disadvantaged save')
+  }
+  return d20Check(sheet, `${stat} save`, sheet.stats[stat], odds, reasons, opts, rng, 'saves')
+}
+
+/** The d20 roll skill checks and saves share: conditions, Helped, own dice, the tray. */
+function d20Check(
+  sheet: NimbleSheet,
+  label: string,
+  bonus: number,
+  baseOdds: number,
+  baseReasons: string[],
+  opts: { frightened?: boolean },
+  rng: Rng,
+  win: 'succeeds' | 'saves',
+): { message: string; total: number | null; blocked?: true } {
+  if (isDead(sheet)) return { message: `${label}: you are dead.`, total: null, blocked: true }
   const out = INCAPACITATED.find((c) => sheet.conditions.includes(c))
   if (out)
     return {
-      message: `${name} check: you are ${out} and can’t act.`,
+      message: `${label}: you are ${out} and can’t act.`,
       total: null,
       blocked: true,
     }
-  const bonus = Math.min(MAX_SKILL_BONUS, sheet.stats[skill.stat] + skill.points)
-  const reasons: string[] = []
-  let odds = opts.odds ?? 0
+  const reasons = [...baseReasons]
+  let odds = baseOdds
   if (sheet.conditions.includes('Poisoned')) {
     odds += 1
     reasons.push('Poisoned')
@@ -2145,7 +2185,7 @@ export function skillCheck(
     : ''
   if (sheet.ownDice)
     return {
-      message: `${name} check: roll a d20 ${sign(bonus)}${how} yourself. A 1 always fails, a 20 always succeeds.${help}`,
+      message: `${label}: roll a d20 ${sign(bonus)}${how} yourself. A 1 always fails, a 20 always ${win === 'saves' ? 'saves' : 'succeeds'}.${help}`,
       total: null,
     }
   const d20s = quietly(() => Array.from({ length: 1 + steps }, () => rollDie(20, rng)))
@@ -2154,12 +2194,12 @@ export function skillCheck(
   const total = natural + bonus
   const always =
     natural === 20
-      ? ' A natural 20 always succeeds.'
+      ? ` A natural 20 always ${win === 'saves' ? 'saves' : 'succeeds'}.`
       : natural === 1
         ? ' A natural 1 always fails.'
         : ''
   const dice = steps ? `d20s ${d20s.join(', ')}, kept ${natural}` : `d20 ${natural}`
-  const message = `${name} check: ${total} (${dice} ${sign(bonus)})${how}.${always}${help}`
+  const message = `${label}: ${total} (${dice} ${sign(bonus)})${how}.${always}${help}`
   showDice({
     sides: 20,
     dice: d20s,
@@ -2173,6 +2213,6 @@ export function skillCheck(
     crit: false,
     odds,
   })
-  showOutcome({ label: `${name} check`, total, detail: message })
+  showOutcome({ label, total, detail: message })
   return { message, total }
 }
