@@ -1,20 +1,16 @@
 <script setup lang="ts">
 // The free dice roller: die buttons that build an expression ("2d6 + 1d4"), the expression
-// itself to type into, Advantage / Disadvantage (the highest or lowest of the d20s; picked with
-// no d20 written, it adds one), and Roll. The dice show in
-// the tray (shared with the table on the battle board, as every player roll is); with
-// `chat`, "Post to party chat" sends the result line as a chat message, and while the viewer
-// plays a hero a Skills button opens the skill checks modal (`useBattleSkills`). On the battle
+// itself to type into, Advantage / Disadvantage (on every die, `oddsPlan`: a lone die rolls
+// two and keeps one, d20s keep one, other dice roll one more and keep their count; each click
+// more stacks one level, a die more, and the other chip takes a level off first; picked with
+// no dice written, it adds a d20; Clear resets the odds and × the dice and the odds; the chips
+// are `DiceOdds`, flowing inline with Skills and Post), and Roll. The
+// dice show in the tray (shared with the table on the battle board, as every player roll is);
+// with `chat`, "Post to party chat" sends the result line as a chat message, and while the
+// viewer plays a hero a Skills button opens the skill checks modal (`useBattleSkills`), which
+// starts with the roller's Advantage / Disadvantage. On the battle
 // board's left column (`DicePanel`) and in the dice button's popover (`DiceButton`).
-import {
-  freeRoll,
-  freeText,
-  hasD20,
-  parseFreeRoll,
-  withD20,
-  type FreeExpr,
-  type FreeMode,
-} from '~/utils/freeRoll'
+import { freeRoll, freeText, parseFreeRoll, withD20, type FreeExpr } from '~/utils/freeRoll'
 
 const props = defineProps<{
   /** Inside a campaign board: offer "Post to party chat". */
@@ -28,7 +24,8 @@ const board = props.chat ? useBoardChat() : null
 // On a board where the viewer plays a hero: the Skills button opens the skill checks modal.
 const skills = props.chat ? useBattleSkills() : null
 const text = ref('')
-const mode = ref<FreeMode>('')
+/** −2: 2× advantage; +1: disadvantage. */
+const odds = ref(0)
 const post = ref(false)
 const last = ref('')
 
@@ -46,24 +43,30 @@ function addDie(sides: number) {
   text.value = freeText({ groups, mod: now.mod })
 }
 
-/** Advantage or Disadvantage on (or off again); with no d20 to work on it adds one. */
-function setMode(m: FreeMode) {
-  mode.value = mode.value === m ? '' : m
-  if (mode.value && !hasD20(expr.value) && !invalid.value)
-    text.value = freeText(withD20(expr.value))
-}
+// Advantage or Disadvantage picked with no dice written adds a d20.
+watch(odds, (v) => {
+  if (v && !expr.value && !invalid.value) text.value = freeText(withD20(expr.value))
+})
 
 function roll() {
   const e = expr.value
   if (!e) return
-  const out = freeRoll(e, mode.value)
+  const out = freeRoll(e, odds.value)
   last.value = out.line
   if (post.value && board) void board.send(`rolled ${out.line}`, 'party')
 }
 
+/** The skill checks modal, starting with this roller's Advantage / Disadvantage. */
+function openSkills() {
+  if (!skills) return
+  skills.odds.value = odds.value
+  skills.open.value = true
+}
+
+/** × : the dice and the advantage or disadvantage both go. */
 function clear() {
   text.value = ''
-  mode.value = ''
+  odds.value = 0
 }
 </script>
 
@@ -97,10 +100,10 @@ function clear() {
         @keydown.enter.prevent="roll"
       />
       <button
-        v-if="text"
+        v-if="text || odds"
         type="button"
         class="btn btn--ghost btn--sm btn--icon"
-        aria-label="Clear the dice"
+        aria-label="Clear the dice and the advantage or disadvantage"
         @click="clear"
       >
         ×
@@ -111,32 +114,18 @@ function clear() {
       Write dice like 2d6+3 or 1d8 + 2d6 (up to 100 dice).
     </p>
     <div class="roller__row roller__opts">
-      <div class="roller__odds" role="group" aria-label="Advantage on the d20s">
-        <button
-          type="button"
-          class="chip"
-          :aria-pressed="mode === 'adv'"
-          title="Keep the highest d20 (a single d20 rolls two)"
-          @click="setMode('adv')"
-        >
-          Advantage
-        </button>
-        <button
-          type="button"
-          class="chip"
-          :aria-pressed="mode === 'dis'"
-          title="Keep the lowest d20 (a single d20 rolls two)"
-          @click="setMode('dis')"
-        >
-          Disadvantage
-        </button>
-      </div>
+      <DiceOdds
+        v-model="odds"
+        class="roller__odds"
+        adv-title="Keep the highest: other dice roll one more and drop the lowest, d20s keep one. Click again for a die more; × clears"
+        dis-title="Keep the lowest: other dice roll one more and drop the highest, d20s keep one. Click again for a die more; × clears"
+      />
       <button
         v-if="skills?.available.value"
         type="button"
         class="btn btn--ghost btn--sm"
         aria-haspopup="dialog"
-        @click="skills.open.value = true"
+        @click="openSkills"
       >
         Skills
       </button>
@@ -195,15 +184,16 @@ function clear() {
 
 .roller__opts {
   flex-wrap: wrap;
-  justify-content: space-between;
 }
 
-.roller__odds {
-  display: flex;
-  gap: 4px;
+// The chips and their Clear flow with Skills and Post: in a narrow column Clear wraps beside
+// Skills rather than onto a line of its own.
+.roller__opts .roller__odds {
+  display: contents;
 }
 
 .roller__post {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -220,7 +210,6 @@ function clear() {
 
 @media (hover: none) and (pointer: coarse) {
   .roller__die,
-  .roller__odds .chip,
   .roller__expr,
   .roller__row .btn {
     min-height: 44px;

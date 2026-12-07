@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Throws the app's own rolls as 3D dice that land on the rolled values: one more
-// die per step of advantage or disadvantage (the dropped ones fade), the Primary
-// Die tagged, a crit's explosions thrown after, CRIT or MISS called out. Nothing
+// die per step of advantage or disadvantage (the dropped ones fade), Nimble's Primary
+// Die tagged and in the colour across from the dice (`complementOf`), a crit's explosions thrown after, CRIT or MISS called out. Nothing
 // shows for players who roll their own dice (the app rolls nothing), with reduced
 // motion, or once turned off here or in Settings (`useDiceAnimation`, which also sets
 // how fast the dice tumble). It stays until clicked or Esc. A modal dialog
@@ -13,7 +13,7 @@
 // the latest waits, and closing the tray yourself drops it, so a GM rolling a string of
 // attacks can't keep the tray in a player's way.
 import type DiceBox from '@3d-dice/dice-box-threejs'
-import { isHex, onAccent } from '~/utils/contrast'
+import { complementOf, isHex, onAccent } from '~/utils/contrast'
 import {
   onDiceShown,
   onRemoteDice,
@@ -221,6 +221,9 @@ const dieColor = computed(() => {
   return isHex(accent) ? accent : '#D6A64A'
 })
 
+/** Nimble's Primary Die (the only rule that has one) in the colour across from the dice. */
+const primaryColor = computed(() => complementOf(dieColor.value))
+
 function colorset(hex: string) {
   const ink = onAccent(hex)
   return {
@@ -234,6 +237,36 @@ function colorset(hex: string) {
 }
 
 let boxColor = ''
+/** The Primary Die's colour set, made by the library, and the throw-order indexes it goes on. */
+let primarySet: unknown = null
+let primarySetFor = ''
+let primaryAt = new Set<number>()
+
+/**
+ * The library colours every die from its factory's colour set as the die is made, in throw
+ * order (`diceList` grows by one each time): the dice at `primaryAt` are made with the Primary
+ * colour set, then the factory goes back to the player's.
+ */
+function colourPrimaries(b: DiceBox) {
+  const factory = b.DiceFactory
+  const create = factory.create.bind(factory)
+  factory.create = (type: string) => {
+    if (!primarySet || !primaryAt.has(b.diceList.length)) return create(type)
+    factory.applyColorSet(primarySet)
+    try {
+      return create(type)
+    } finally {
+      factory.applyColorSet(b.colorData)
+    }
+  }
+}
+
+async function ensurePrimarySet(b: DiceBox) {
+  const hex = primaryColor.value
+  if (primarySet && primarySetFor === hex) return
+  primarySet = await b.DiceColors.makeColorSet(colorset(hex))
+  primarySetFor = hex
+}
 
 async function ensureBox(): Promise<DiceBox> {
   const hex = dieColor.value
@@ -254,6 +287,7 @@ async function ensureBox(): Promise<DiceBox> {
   })
   await box.initialize()
   scaleSpeed(box)
+  colourPrimaries(box)
   return box
 }
 
@@ -300,7 +334,9 @@ async function throwPending(who = '') {
   const dice = diceOf(list)
   try {
     const b = await ensureBox()
+    await ensurePrimarySet(b)
     if (id !== throwId) return
+    primaryAt = new Set(dice.flatMap((d, i) => (d.role === 'primary' ? [i] : [])))
     await b.roll(notation(dice))
     // A crit rolls its die again, and again on each max: throw them one at a time.
     const blasts = list.flatMap((r) =>
@@ -349,7 +385,12 @@ function dismiss() {
     class="tray"
     aria-label="Dice roll"
     tabindex="-1"
-    :style="{ '--die': dieColor, '--on-die': onAccent(dieColor) }"
+    :style="{
+      '--die': dieColor,
+      '--on-die': onAccent(dieColor),
+      '--primary-die': primaryColor,
+      '--on-primary-die': onAccent(primaryColor),
+    }"
     @click="dismiss"
     @cancel.prevent="dismiss"
   >
@@ -462,8 +503,8 @@ function dismiss() {
   color: #1b1408;
 
   &--primary {
-    background: var(--die);
-    color: var(--on-die);
+    background: var(--primary-die);
+    color: var(--on-primary-die);
   }
 
   &--dropped {
@@ -533,8 +574,8 @@ function dismiss() {
   color: #1b1408;
 
   &--primary {
-    background: var(--die);
-    color: var(--on-die);
+    background: var(--primary-die);
+    color: var(--on-primary-die);
     box-shadow: 0 0 0 2px #f3ead6;
   }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { luminance, onAccent, isHex } from '../utils/contrast'
+import { complementOf, luminance, onAccent, isHex } from '../utils/contrast'
 import {
   abilityMod,
   critDice,
@@ -23,6 +23,15 @@ function faces(sides: number, ...values: number[]) {
   let i = 0
   return () => ((values[i++ % values.length] ?? 1) - 1) / sides + 0.0001
 }
+
+describe('complementOf', () => {
+  it('turns the hue half way round and keeps a grey apart', () => {
+    expect(complementOf('#D6A64A')).toBe('#4A7AD6')
+    expect(complementOf('#FF0000')).toBe('#00FFFF')
+    expect(complementOf('#808080')).toBe('#3FA7A0')
+    expect(complementOf('nope')).toBe('#3FA7A0')
+  })
+})
 
 describe('contrast', () => {
   it('validates hex colours', () => {
