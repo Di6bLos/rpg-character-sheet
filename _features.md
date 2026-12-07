@@ -388,7 +388,7 @@ Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then type
 ## future updates
 - Add ability for players to cast help spells on their allies.
 - Make sure the advantage and disadvantage functions are working properly in the battle board, and connected to the dice 
-- if a creature is slain skip their token automatically in the turn order
+- [x] if a creature is slain skip their token automatically in the turn order (Next turn, the automatic pass and New round go past monsters at 0 HP and dead heroes; dying heroes keep their turn)
 - [x] add copper pieces to inventory (Nimble gains cp; 5e and PF2e already had it)
 - make a party inventory option
 - add dice tray to roll any dice outside of combat, lets discuss the UI. Im thinking take up the spot in the initiative tracker above the player card (on desktop)

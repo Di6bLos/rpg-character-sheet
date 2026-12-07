@@ -71,6 +71,17 @@ export function heroDead(s: HeroSummary | null | undefined): boolean {
   return (s?.deathSaves?.failures ?? 0) >= 3
 }
 
+/**
+ * A dead hero in any system: Nimble's Wounds at max (`nimble`), else `heroDead` (5e death
+ * saves, PF2e Dying). The initiative strip greys them out and Next turn passes over them.
+ */
+export function heroGone(s: HeroSummary | null | undefined, nimble: boolean): boolean {
+  if (!s) return false
+  if (!nimble) return heroDead(s)
+  const max = s.woundsMax ?? 0
+  return max > 0 && (s.wounds ?? 0) >= max
+}
+
 /** A 5e hero stabilised by three successful death saves (and not dead). */
 export function heroStable(s: HeroSummary | null | undefined): boolean {
   return !pf2eDying(s) && !heroDead(s) && (s?.deathSaves?.successes ?? 0) >= 3
