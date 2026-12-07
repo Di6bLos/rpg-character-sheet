@@ -2,7 +2,8 @@
 // The free dice roller: die buttons that build an expression ("2d6 + 1d4"), the expression
 // itself to type into, Advantage / Disadvantage for a lone d20, and Roll. The dice show in
 // the tray (shared with the table on the battle board, as every player roll is); with
-// `chat`, "Post to party chat" sends the result line as a chat message. On the battle
+// `chat`, "Post to party chat" sends the result line as a chat message, and while the viewer
+// plays a hero a Skills button opens the skill checks modal (`useBattleSkills`). On the battle
 // board's left column (`DicePanel`) and in the dice button's popover (`DiceButton`).
 import {
   canTakeOdds,
@@ -22,6 +23,8 @@ const DICE = [4, 6, 8, 10, 12, 20, 100]
 
 const uid = useId()
 const board = props.chat ? useBoardChat() : null
+// On a board where the viewer plays a hero: the Skills button opens the skill checks modal.
+const skills = props.chat ? useBattleSkills() : null
 const text = ref('')
 const mode = ref<FreeMode>('')
 const post = ref(false)
@@ -130,6 +133,15 @@ function clear() {
           Disadvantage
         </button>
       </div>
+      <button
+        v-if="skills?.available.value"
+        type="button"
+        class="btn btn--ghost btn--sm"
+        aria-haspopup="dialog"
+        @click="skills.open.value = true"
+      >
+        Skills
+      </button>
       <label v-if="chat" class="roller__post">
         <input v-model="post" type="checkbox" />
         Post to party chat

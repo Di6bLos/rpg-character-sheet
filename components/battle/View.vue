@@ -138,6 +138,7 @@ function onGridHero(characterId: string) {
     :round="encounterRound"
     :down-summons="downSummons"
   >
+    <BattleSkillDialog v-if="hero" />
     <BattlePhone v-if="phone" ref="phoneFrame" :init="init" :hero="hero">
       <template #strip>
         <BattleInitiative
