@@ -5,6 +5,7 @@
 // level onto the sheet (`applyPf2eLevel`). Proficiency increases are read from the features'
 // text the way `utils/pf2eBuild.ts` reads the 1st-level lines. Archetypes (Player Core pp.
 // 215–216) come from `utils/pf2eArchetypes.ts`.
+import { addLevelHp } from '~/utils/levelUp'
 import type {
   Pf2eClassDef,
   Pf2eFeatDef,
@@ -1619,8 +1620,7 @@ export function applyPf2eLevel(
 
   // Hit Points (p. 29): class HP + CON, every earlier level's CON too, Toughness. A dying
   // hero doesn't heal by levelling: at 0 HP the gain goes to max HP only.
-  sheet.hpMax += plan.hp.total
-  if (sheet.hp > 0) sheet.hp += plan.hp.total
+  addLevelHp(sheet, plan.hp.total)
 
   // Spellcasting.
   const sc = sheet.spellcasting

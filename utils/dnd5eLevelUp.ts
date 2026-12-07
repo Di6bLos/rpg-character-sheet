@@ -2,6 +2,7 @@
 // for, read from the same walk as the level 1 build (`utils/dnd5eBuild.ts`), and applying it
 // with a level history entry so it can be undone and replayed (Reconfigure). The level's class
 // is one of its picks (`L<level>:class`), so a multiclass level replays like any other.
+import { addLevelHp } from '~/utils/levelUp'
 import type { Dnd5eAbility, Dnd5eFeatureEntry, Dnd5eLevelInput, Dnd5eSheet } from '~/types/sheets'
 import {
   type Dnd5eBuildData,
@@ -203,8 +204,7 @@ export function applyDnd5eLevel(
   writeBuild(sheet, w.after, level)
   const now = dnd5eNumbers(w.after, sheet, level)
   const gain = levelHpGain(plan, input.hpRoll)
-  sheet.hpMax += gain
-  if (sheet.hp > 0) sheet.hp += gain
+  addLevelHp(sheet, gain)
   sheet.ac += now.ac - old.ac
   sheet.initMod += now.initMod - old.initMod
   sheet.passivePerception += now.passivePerception - old.passivePerception
