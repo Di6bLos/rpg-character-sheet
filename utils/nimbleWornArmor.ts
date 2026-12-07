@@ -91,8 +91,10 @@ function proficient(training: string, kind: string): boolean {
 /**
  * True once the sheet records what it wears: the builder and Equip set `worn` (taking
  * something off stores `false`), while sheets from before Equip never have the field.
+ * `wornTracked` keeps it true after the last row with the field was deleted.
  */
-export const tracksWorn = (sheet: NimbleSheet) => sheet.inventory.some((i) => i.worn !== undefined)
+export const tracksWorn = (sheet: NimbleSheet) =>
+  !!sheet.wornTracked || sheet.inventory.some((i) => i.worn !== undefined)
 
 /**
  * The hero's Armor from what they wear (Core p. 33): the worn armor's formula, or DEX

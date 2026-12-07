@@ -950,6 +950,8 @@ export interface NimbleUses {
 }
 
 export interface NimbleSheet extends SheetCommon {
+  /** Set once worn gear was deleted, so the sheet keeps tracking what it wears with no `worn` row left. */
+  wornTracked?: boolean
   /** Links the sheet to the rules data in data/nimble; empty for hand-made sheets. */
   classSlug: string
   subclassSlug: string

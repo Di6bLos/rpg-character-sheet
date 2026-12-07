@@ -1,5 +1,5 @@
 import { loadPf2e } from '~/data/pf2e'
-import { ruleKey, tipText } from '~/utils/ruleTips'
+import { gradeFirst, ruleKey, runeKey, tipText } from '~/utils/ruleTips'
 
 const traits = shallowRef(new Map<string, string>())
 const runes = shallowRef(new Map<string, string>())
@@ -14,7 +14,9 @@ export function usePf2eRuleTexts() {
     loading = Promise.all([loadPf2e('traits'), loadPf2e('runes')])
       .then(([t, r]) => {
         traits.value = new Map(t.map((x) => [x.name.toLowerCase(), tipText(x.text)]))
-        runes.value = new Map(r.map((x) => [x.name.toLowerCase(), tipText(x.text)]))
+        runes.value = new Map(
+          r.map((x) => [x.name.toLowerCase(), tipText(gradeFirst(x.name, x.text))]),
+        )
       })
       .catch(() => {
         loading = null
@@ -22,14 +24,8 @@ export function usePf2eRuleTexts() {
   const traitText = (label: string) => traits.value.get(ruleKey(label)) ?? ''
   /** A rune by its name as the sheet has it ("flaming", "Flaming (Greater)", "2 dice striking"). */
   const runeText = (label: string) => {
-    const name = label.toLowerCase()
-    if (runes.value.has(name)) return runes.value.get(name)!
-    const striking = /striking/.test(name)
-      ? 'striking'
-      : /potency/.test(name)
-        ? `weapon potency (+${/\+(\d)/.exec(name)?.[1] ?? 1})`
-        : name.replace(/\s*\(.*\)$/, '')
-    return runes.value.get(striking) ?? ''
+    const key = runeKey(label)
+    return runes.value.get(key) ?? runes.value.get(key.replace(/\s*\(.*\)$/, '')) ?? ''
   }
   return { traitText, runeText }
 }

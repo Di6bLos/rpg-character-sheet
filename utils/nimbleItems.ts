@@ -304,6 +304,7 @@ export function itemsRemoved(sheet: NimbleSheet, removed: InventoryItem[], level
   const carried = new Set(sheet.inventory.map((i) => i.name))
   const gone = new Set(removed.map((i) => i.name).filter((name) => !carried.has(name)))
   if (gone.size) sheet.attacks = sheet.attacks.filter((a) => !gone.has(a.name))
+  if (removed.some((i) => i.worn !== undefined)) sheet.wornTracked = true
   if (removed.some((i) => i.worn)) sheet.ac = wornArmor(sheet, level).value
 }
 
