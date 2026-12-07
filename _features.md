@@ -270,9 +270,9 @@ From the ui-ux-reviewer pass (code read) plus browser checks on 2026-11-17 (chro
 
 ### GM keyboard shortcuts (future)
 
-- [ ] `→` / `Space`: Next turn
-- [ ] `←`: Previous turn
-- [ ] `Esc`: re-centre the carousel on the acting token
+- [x] `→` / `Space`: Next turn
+- [x] `←`: Previous turn
+- [x] `Esc`: re-centre the carousel on the acting token (`useGmShortcuts`; ignored while typing, in a dialog, on auto-repeat, and Space stays a focused button's)
 - [ ] Ignore the keys while typing in an input, textarea or the chat, and while a dialog is open
 - [ ] List the shortcuts somewhere the GM can find them (tooltip on Next turn or a "?" help)
 
