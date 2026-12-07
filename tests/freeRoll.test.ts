@@ -59,11 +59,12 @@ describe('freeRoll', () => {
     expect(shown[1]).toMatchObject({ dice: [7, 15], dropped: [1], odds: 1 })
   })
 
-  it('plans every kind of die: a lone die and d20s keep one, other dice roll one more', () => {
+  it('plans every kind of die: only a lone die rolls one more, the rest roll as written', () => {
     expect(oddsPlan({ sign: 1, count: 1, sides: 6 })).toEqual({ thrown: 2, keep: 1 })
     expect(oddsPlan({ sign: 1, count: 1, sides: 20 })).toEqual({ thrown: 2, keep: 1 })
     expect(oddsPlan({ sign: 1, count: 3, sides: 20 })).toEqual({ thrown: 3, keep: 1 })
-    expect(oddsPlan({ sign: 1, count: 2, sides: 6 })).toEqual({ thrown: 3, keep: 2 })
+    expect(oddsPlan({ sign: 1, count: 3, sides: 6 })).toEqual({ thrown: 3, keep: 2 })
+    expect(oddsPlan({ sign: 1, count: 2, sides: 8 })).toEqual({ thrown: 2, keep: 1 })
   })
 
   it('keeps the highest or lowest of any number of d20s', () => {
@@ -78,16 +79,16 @@ describe('freeRoll', () => {
     expect(shown[1]).toMatchObject({ dice: [12, 3, 9], dropped: [0, 2], odds: 1 })
   })
 
-  it('works on every other die: a lone one rolls two, several roll one more', () => {
+  it('works on every other die: a lone one rolls two, several drop the worst', () => {
     const shown: ShownRoll[] = []
     const stop = onDiceShown((r) => shown.push(r))
     expect(freeRoll(parseFreeRoll('1d8+1')!, 'adv', faces(8, 3, 7)).line).toBe(
       '1d8 + 1 with advantage: 8 (3, 7, kept 7 +1)',
     )
-    expect(freeRoll(parseFreeRoll('2d6')!, 'adv', faces(6, 2, 5, 4)).line).toBe(
-      '2d6 with advantage: 9 (2, 5, 4, kept 5, 4)',
+    expect(freeRoll(parseFreeRoll('3d6')!, 'adv', faces(6, 2, 5, 4)).line).toBe(
+      '3d6 with advantage: 9 (2, 5, 4, kept 5, 4)',
     )
-    expect(freeRoll(parseFreeRoll('2d6')!, 'dis', faces(6, 2, 5, 4)).total).toBe(6)
+    expect(freeRoll(parseFreeRoll('3d6')!, 'dis', faces(6, 2, 5, 4)).total).toBe(6)
     stop()
     expect(shown[0]).toMatchObject({ sides: 8, dice: [3, 7], dropped: [0], odds: -1 })
     expect(shown[1]).toMatchObject({ sides: 6, dice: [2, 5, 4], dropped: [0], odds: -1 })

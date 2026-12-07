@@ -1,8 +1,8 @@
 // The free dice roller (`components/dice/Roller.vue`): any dice outside the rules, such as
 // "2d6+3", "1d8 + 2d6 - 1", with advantage or disadvantage on every kind of die (`oddsPlan`):
-// a lone die rolls two and keeps one, d20s keep one of them ("3d20" keeps the best of three),
-// and several dice of another size roll one more and drop the worst ("2d6" rolls three and
-// keeps two). Each group of dice is shown in the tray as its own row; the result line has the
+// only a lone die gets a second one (it rolls two and keeps one); d20s keep one of them
+// ("3d20" keeps the best of three), and several dice of another size drop the worst one
+// ("3d6" keeps the best two). Each group of dice is shown in the tray as its own row; the result line has the
 // dice and the total.
 import { quietly, rollDie, showDice, showOutcome, sign, type Rng } from './dice'
 
@@ -67,12 +67,12 @@ export function freeText(expr: FreeExpr): string {
 
 /**
  * How advantage (or disadvantage) works on one group: the dice thrown and how many are kept.
- * A lone die rolls two and keeps one; d20s keep one of them (a d20 test takes one die);
- * several dice of another size roll one more and keep their count, so damage still adds up.
+ * Only a lone die gets a second one (rolls two, keeps one); written dice roll as written:
+ * d20s keep one of them (a d20 test takes one die), dice of another size drop the worst one.
  */
 export function oddsPlan(g: FreeGroup): { thrown: number; keep: number } {
-  if (g.count === 1 || g.sides === 20) return { thrown: Math.max(2, g.count), keep: 1 }
-  return { thrown: g.count + 1, keep: g.count }
+  if (g.count === 1) return { thrown: 2, keep: 1 }
+  return { thrown: g.count, keep: g.sides === 20 ? 1 : g.count - 1 }
 }
 
 /** The expression with one d20 more, for advantage picked with no dice written. */

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The free dice roller: die buttons that build an expression ("2d6 + 1d4"), the expression
 // itself to type into, Advantage / Disadvantage (on every die, `oddsPlan`: a lone die rolls
-// two and keeps one, d20s keep one, other dice roll one more and drop the worst; picked with
+// two and keeps one, d20s keep one, other dice drop the worst one; picked with
 // no dice written, it adds a d20), and Roll. The dice show in the tray (shared with the table on the battle board, as every player roll is); with
 // `chat`, "Post to party chat" sends the result line as a chat message, and while the viewer
 // plays a hero a Skills button opens the skill checks modal (`useBattleSkills`). On the battle
@@ -114,7 +114,7 @@ function clear() {
           type="button"
           class="chip"
           :aria-pressed="mode === 'adv'"
-          title="Keep the highest dice: a lone die rolls two, d20s keep one, other dice roll one more"
+          title="Keep the highest: a lone die rolls two, d20s keep one, other dice drop the lowest"
           @click="setMode('adv')"
         >
           Advantage
@@ -123,7 +123,7 @@ function clear() {
           type="button"
           class="chip"
           :aria-pressed="mode === 'dis'"
-          title="Keep the lowest dice: a lone die rolls two, d20s keep one, other dice roll one more"
+          title="Keep the lowest: a lone die rolls two, d20s keep one, other dice drop the highest"
           @click="setMode('dis')"
         >
           Disadvantage
