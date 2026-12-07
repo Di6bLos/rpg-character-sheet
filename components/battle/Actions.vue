@@ -3,7 +3,9 @@
 // a tile, filtered to Ready now (the default), All or a category, with a search box.
 // The tiles come from useBattleActions (Nimble) or useBattleDnd5eActions (5e) and the sections
 // from sectionsFor, so Ready now, All and the sheet agree; clicking does what the sheet does
-// and posts to party chat. A 5e hero also gets the sheet's Target row and the next attack's
+// and posts to party chat. A Nimble hero gets the sheet's Target row and the Taunted /
+// Frightened chips with the Disadvantage / Advantage steppers (the same state the tiles roll
+// with). A 5e hero also gets the sheet's Target row and the next attack's
 // Advantage / Disadvantage above the tiles, a dice entry while a Manual dice roll waits, and
 // "Heal yourself" after a healing spell.
 import type { BattleTile } from '~/composables/useBattleActions'
@@ -51,6 +53,17 @@ function nimbleTiles() {
 }
 
 const five = dnd5e ? useBattleDnd5eActions({ onResult: announce }) : null
+
+/** Nimble: the GM's Advantage / Disadvantage calls, on the folded summary so they show. */
+const nimbleOdds = dnd5e ? null : useAttackOdds()
+const oddsNote = computed(() => {
+  const o = nimbleOdds?.value
+  if (!o) return ''
+  const net = o.advantage - o.disadvantage
+  if (net > 0) return `+${net} advantage`
+  if (net < 0) return `+${-net} disadvantage`
+  return ''
+})
 const source: {
   actions: ComputedRef<BattleTile[]>
   onTurn: ComputedRef<boolean>
@@ -125,6 +138,13 @@ const empty = computed(() =>
         @toggle="five.toggleMode"
       />
     </details>
+    <details v-else class="actions__target">
+      <summary>
+        Target &amp; odds<span v-if="oddsNote" class="actions__odds"> · {{ oddsNote }}</span>
+      </summary>
+      <NimbleTargetArmor />
+      <NimbleAttackSituation />
+    </details>
     <BattleActionFilters v-model:filter="filter" v-model:query="query" :ready-count="readyCount" />
     <p v-if="filter === 'ready'" class="actions__note">{{ note }}</p>
     <div class="actions__list">
@@ -181,6 +201,10 @@ const empty = computed(() =>
 </template>
 
 <style scoped lang="scss">
+.actions__odds {
+  color: var(--accent);
+}
+
 .actions {
   flex: 1 1 0;
   min-height: 240px;
