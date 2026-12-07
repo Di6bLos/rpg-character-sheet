@@ -113,6 +113,7 @@ function gmShow(id: string) {
   }
   // The tablet's left column is always open (and the desktop's saved state stays as it is).
   if (!tablet.value && !left.state.value.column) left.setColumn(true)
+  if (!tablet.value) left.showTop()
 }
 function onToken(id: string) {
   if (gmControls.value && (isCreature(id) || seatedHero(id))) gmShow(id)
@@ -312,23 +313,26 @@ function onGridHero(characterId: string) {
         />
       </template>
       <template #left>
-        <DicePanel />
-        <BattleDnd5eHero v-if="system === 'dnd5e'" />
-        <BattleHero v-else-if="hero" />
-        <BattleHeroBasic v-else-if="basicEntry" :entry="basicEntry" />
-        <p v-else-if="basicHeroId" class="panel battle-empty" role="status">Loading your hero…</p>
-        <BattleGmHero
-          v-else-if="gmControls && gmHeroId"
-          :character-id="gmHeroId"
-          :roster="roster"
-        />
-        <BattleStatBlock v-else-if="gmControls" :init="init" :combatant-id="gmSelected" />
-        <BoardRoster
-          v-else-if="campaign"
-          :roster="roster"
-          :system="campaign.system"
-          :turn-character-id="turnCharacterId"
-        />
+        <BattleLeftSplit
+          :label="hero || basicHeroId || gmHeroId ? 'Hero' : gmControls ? 'Creature' : 'Party'"
+        >
+          <BattleDnd5eHero v-if="system === 'dnd5e'" />
+          <BattleHero v-else-if="hero" />
+          <BattleHeroBasic v-else-if="basicEntry" :entry="basicEntry" />
+          <p v-else-if="basicHeroId" class="panel battle-empty" role="status">Loading your hero…</p>
+          <BattleGmHero
+            v-else-if="gmControls && gmHeroId"
+            :character-id="gmHeroId"
+            :roster="roster"
+          />
+          <BattleStatBlock v-else-if="gmControls" :init="init" :combatant-id="gmSelected" />
+          <BoardRoster
+            v-else-if="campaign"
+            :roster="roster"
+            :system="campaign.system"
+            :turn-character-id="turnCharacterId"
+          />
+        </BattleLeftSplit>
       </template>
       <template #centre>
         <template v-if="hero">
