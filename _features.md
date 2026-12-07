@@ -16,12 +16,13 @@ Design reference: `design/README.md`. Check tasks off as they land.
 ## Phase 2 · Characters
 
 - [x] Five character slots, new character by system
-- [x] D&D 5e sheet: Classic, Gothic, Eldritch and Cursed layouts
+- [x] D&D 5e sheet in Nimble's layout for every theme, with its play engine: turn tracker and action economy, attacks with masteries, spells with slots, upcasting and Concentration, features with uses, death saves, rests, conditions and Exhaustion
 - [x] Pathfinder 2e sheet (ranks, shield, hero points, conditions, MAP strikes, focus, Bulk)
 - [x] Nimble sheet (saves adv/dis, wounds, action tracker, class resource dice, heroic reactions)
 - [x] Dice rollers per system, HP trackers, portrait upload, autosave
 - [x] "Edit sheet" form for every stored value
 - [x] Level-up dialog (system-aware; level and stats commit together)
+- [x] 5e (2024) hero builder from data (class first, Custom background) and data-driven level-up with Reconfigure
 
 ## Phase 3 · Campaigns
 

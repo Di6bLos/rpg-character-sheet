@@ -1,13 +1,16 @@
 <script setup lang="ts">
-// The Turn panel of the Nimble and PF2e sheets: whose turn it is, the action circles (tap to
-// spend or restore; PF2e adds its reaction and strikes out actions stunned or slowed took), the
-// actions left and the attack note, and one step button at a time (Initiative, Start turn,
-// End turn…) with a typed Initiative for Manual dice. Each system fills a `TurnModel`:
-// nimble/SheetTurn from useTurnSteps, pf2e/SheetTurn from usePf2eTurnSteps.
+// The Turn panel of the Nimble, PF2e and 5e sheets: whose turn it is, the action circles (tap to
+// spend or restore; PF2e adds its reaction and strikes out actions stunned or slowed took; 5e
+// its reaction, Bonus Action, object interaction and movement; with a reaction circle each
+// circle is captioned: Action, Reaction, Bonus, Object), the actions left and the
+// attack note, and one step button at a time (Initiative, Start turn, End turn…) with a typed
+// Initiative for Manual dice. Each system fills a `TurnModel`: nimble/SheetTurn from
+// useTurnSteps, pf2e/SheetTurn from usePf2eTurnSteps, dnd5e/SheetTurn from useDnd5eTurnSteps.
 import type { TurnModel } from '~/utils/turnSteps'
 
-defineProps<{ turn: TurnModel }>()
+const props = defineProps<{ turn: TurnModel }>()
 const { draft, canEdit, campaignId } = useSheet()
+const captioned = computed(() => !!props.turn.reaction)
 </script>
 
 <template>
@@ -37,29 +40,31 @@ const { draft, canEdit, campaignId } = useSheet()
       >
     </div>
     <div class="tile turn">
-      <div
-        class="row"
-        style="gap: 8px; flex-wrap: wrap"
-        role="group"
-        aria-label="Actions this turn"
-      >
-        <button
-          v-for="p in turn.pips"
-          :key="p.n"
-          type="button"
-          class="action"
-          :class="{ on: p.on, extra: p.extra, lost: !!p.lost }"
-          :aria-label="
-            p.lost
-              ? `Action ${p.n} lost to ${p.lost}`
-              : `${p.on ? 'Spend' : 'Restore'} action ${p.n}`
-          "
-          :title="p.lost ? `Lost to ${p.lost} this turn` : undefined"
-          :disabled="!canEdit || turn.pipsLocked || !!p.lost"
-          @click="turn.toggleAction(p.n)"
-        >
-          {{ p.n }}
-        </button>
+      <div class="row circles" role="group" aria-label="Actions this turn">
+        <span class="captioned">
+          <span class="row" style="gap: 8px; flex-wrap: wrap">
+            <button
+              v-for="p in turn.pips"
+              :key="p.n"
+              type="button"
+              class="action"
+              :class="{ on: p.on, extra: p.extra, lost: !!p.lost }"
+              :aria-label="
+                p.lost
+                  ? `Action ${p.n} lost to ${p.lost}`
+                  : `${p.on ? 'Spend' : 'Restore'} action ${p.n}`
+              "
+              :title="p.lost ? `Lost to ${p.lost} this turn` : undefined"
+              :disabled="!canEdit || turn.pipsLocked || !!p.lost"
+              @click="turn.toggleAction(p.n)"
+            >
+              {{ p.n }}
+            </button>
+          </span>
+          <span v-if="captioned" class="caption" aria-hidden="true">{{
+            turn.pips.length === 1 ? 'Action' : 'Actions'
+          }}</span>
+        </span>
         <button
           type="button"
           class="action action--add"
@@ -70,23 +75,63 @@ const { draft, canEdit, campaignId } = useSheet()
         >
           +1
         </button>
-        <button
-          v-if="turn.reaction"
-          type="button"
-          class="action action--reaction"
-          :class="{ on: turn.reaction.ready }"
-          :aria-label="turn.reaction.ready ? 'Spend your reaction' : 'Restore your reaction'"
-          :aria-pressed="!turn.reaction.ready"
-          title="Your reaction: one a round, back at the start of your turn"
-          :disabled="!canEdit"
-          @click="turn.toggleReaction?.()"
-        >
-          <span aria-hidden="true">↺</span>
-        </button>
+        <span v-if="turn.reaction" class="captioned captioned--reaction">
+          <button
+            type="button"
+            class="action action--reaction"
+            :class="{ on: turn.reaction.ready }"
+            :aria-label="turn.reaction.ready ? 'Spend your reaction' : 'Restore your reaction'"
+            :aria-pressed="!turn.reaction.ready"
+            title="Your reaction: one a round, back at the start of your turn"
+            :disabled="!canEdit"
+            @click="turn.toggleReaction?.()"
+          >
+            <span aria-hidden="true">↺</span>
+          </button>
+          <span class="caption" aria-hidden="true">Reaction</span>
+        </span>
+        <span v-for="e in turn.economy ?? []" :key="e.key" class="captioned">
+          <button
+            type="button"
+            class="action action--economy"
+            :class="[`action--${e.key}`, { on: e.ready }]"
+            :aria-label="e.ready ? `Spend your ${e.label}` : `Restore your ${e.label}`"
+            :aria-pressed="!e.ready"
+            :title="e.title"
+            :disabled="!canEdit || turn.pipsLocked"
+            @click="turn.toggleEconomy?.(e.key)"
+          >
+            <span aria-hidden="true">{{ e.glyph }}</span>
+          </button>
+          <span class="caption" aria-hidden="true">{{ e.short }}</span>
+        </span>
       </div>
       <div class="stack" style="gap: 2px; min-width: 140px">
         <strong role="status" style="font-size: 15px">{{ turn.leftText }}</strong>
         <span class="muted" style="font-size: 12px">{{ turn.note }}</span>
+        <div v-if="turn.movement" class="row move" role="group" aria-label="Movement this turn">
+          <button
+            type="button"
+            class="step step--xs"
+            aria-label="5 feet less moved"
+            :disabled="!canEdit || turn.pipsLocked || turn.movement.used <= 0"
+            @click="turn.move?.(-5)"
+          >
+            −
+          </button>
+          <span class="move__v" aria-live="polite"
+            >Moved {{ turn.movement.used }} / {{ turn.movement.max }} ft</span
+          >
+          <button
+            type="button"
+            class="step step--xs"
+            aria-label="5 feet more moved"
+            :disabled="!canEdit || turn.pipsLocked || turn.movement.used >= turn.movement.max"
+            @click="turn.move?.(5)"
+          >
+            +
+          </button>
+        </div>
         <div v-if="turn.casting?.actions" class="row" style="gap: 6px">
           <span class="muted" style="font-size: 12px">
             Casting {{ turn.casting.spell }}: {{ turn.casting.actions }} more
@@ -212,8 +257,44 @@ const { draft, canEdit, campaignId } = useSheet()
   color: var(--page-soft);
 }
 
+.move {
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.move__v {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--page-soft);
+}
+
 .turn-who {
   font-size: 13px;
+  color: var(--page-muted);
+}
+
+.circles {
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.captioned {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+
+  &--reaction {
+    margin-left: 4px;
+  }
+}
+
+.caption {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
   color: var(--page-muted);
 }
 
@@ -266,12 +347,30 @@ const { draft, canEdit, campaignId } = useSheet()
     );
   }
 
+  // 5e's Bonus Action and object interaction: filled in their own colours while unused.
+  &--economy {
+    font-size: 15px;
+
+    &.on {
+      color: #fff;
+      border: 2px solid var(--economy);
+      background: var(--economy);
+    }
+  }
+
+  &--bonus {
+    --economy: #c07a1e;
+  }
+
+  &--object {
+    --economy: #4b8a6a;
+  }
+
   // PF2e's reaction: a filled circle in its own colour while ready, apart from the
   // actions' (secondary) and extra actions' (accent); dashed like a spent action once used.
   &--reaction {
     --reaction: #7a5ccc;
 
-    margin-left: 4px;
     font-size: 18px;
 
     &.on {

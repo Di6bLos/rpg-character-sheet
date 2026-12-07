@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RosterEntry } from '../types'
 import {
   authorLabel,
+  nimbleSigil,
   sigilSlugs,
   conditionLabels,
   heroDead,
@@ -13,6 +14,7 @@ import {
   heroDown,
   hpClass,
   hpTone,
+  rosterAc,
 } from '../utils/roster'
 
 const entry = (patch: Partial<RosterEntry>): RosterEntry => ({
@@ -176,9 +178,35 @@ describe('conditionLabels', () => {
     expect(conditionLabels(['Frightened'], 'nimble', { Frightened: 2 })).toEqual(['Frightened'])
     expect(conditionLabels(['Frightened'], 'dnd5e')).toEqual(['Frightened'])
   })
+
+  it('gives 5e Exhaustion its level when the roster knows it', () => {
+    expect(conditionLabels(['Exhaustion', 'Prone'], 'dnd5e', { Exhaustion: 2 })).toEqual([
+      'Exhaustion 2',
+      'Prone',
+    ])
+    expect(conditionLabels(['Exhaustion'], 'dnd5e')).toEqual(['Exhaustion'])
+  })
+})
+
+describe('rosterAc', () => {
+  it("reads a 5e hero's AC as the roster has it, without Nimble's statuses", () => {
+    const hero = entry({
+      character_system: 'dnd5e',
+      character_level: 5,
+      summary: { ac: 17, conditions: ['Dragonform'] },
+    })
+    expect(rosterAc(hero)).toBe(17)
+  })
 })
 
 describe('sigilSlugs (class sigils are Nimble art)', () => {
+  it('nimbleSigil gives a sheet’s class slug only to a Nimble hero', () => {
+    expect(nimbleSigil('nimble', 'artificer')).toBe('artificer')
+    expect(nimbleSigil('dnd5e', 'artificer')).toBeNull()
+    expect(nimbleSigil('pf2e', 'rogue')).toBeNull()
+    expect(nimbleSigil('nimble', undefined)).toBeNull()
+  })
+
   const row = (system: 'nimble' | 'pf2e' | 'dnd5e', classSlug: string) =>
     ({ character_system: system, summary: { classSlug } }) as unknown as RosterEntry
 

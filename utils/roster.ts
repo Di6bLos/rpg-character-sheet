@@ -117,6 +117,14 @@ export function sigilSlugs(rows: RosterEntry[]) {
   for (const r of rows) if (r.character_system !== 'nimble' && r.summary) delete r.summary.classSlug
 }
 
+/** A sheet's class slug for its avatar's sigil: Nimble heroes only (see `sigilSlugs`). */
+export function nimbleSigil(
+  system: GameSystem | null | undefined,
+  classSlug: string | null | undefined,
+): string | null {
+  return system === 'nimble' && classSlug ? classSlug : null
+}
+
 /**
  * Every HP bar's band, on every system: secondary (teal) above half, accent (amber) at
  * half or less, danger (red) at 0. `.meter--accent` / `.meter--danger`, or `hpClass` with
@@ -138,13 +146,17 @@ const PF2E_VALUED = new Set(PF2E_CONDITION_DEFS.filter((d) => d.valued).map((d) 
 
 /**
  * Conditions as the board lists them: PF2e's valued ones with their value ("Frightened 2",
- * 1 when the sheet has none), the rest by name.
+ * 1 when the sheet has none), 5e's Exhaustion with its level when known, the rest by name.
  */
 export function conditionLabels(
   conditions: readonly string[],
   system: GameSystem | null | undefined,
   values?: Record<string, number> | null,
 ): string[] {
+  if (system === 'dnd5e')
+    return conditions.map((n) =>
+      n === 'Exhaustion' && values?.Exhaustion ? `Exhaustion ${values.Exhaustion}` : n,
+    )
   if (system !== 'pf2e') return [...conditions]
   return conditions.map((n) => (PF2E_VALUED.has(n) ? `${n} ${Math.max(1, values?.[n] ?? 1)}` : n))
 }
@@ -152,10 +164,11 @@ export function conditionLabels(
 /**
  * A seated hero's AC or Armor on the board from the roster: PF2e's AC now (the sheet's saved AC
  * parts with the conditions and a raised shield, `acFromParts`), Nimble's Armor with its
- * statuses, 5e's AC.
+ * statuses, 5e's AC now (the roster reads the sheet's `currentAc`).
  */
 export function rosterAc(entry: RosterEntry | null | undefined): number | undefined {
   const s = entry?.summary
   if (entry?.character_system === 'pf2e') return s?.acNow ?? acFromParts(s ?? {})
+  if (entry?.character_system === 'dnd5e') return s?.ac
   return heroArmor(s?.ac, s?.conditions, entry?.character_level)
 }
