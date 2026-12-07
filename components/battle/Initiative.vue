@@ -7,8 +7,9 @@
 // (from round 1 to this round's end), and the next turn change centres the acting token.
 // Heroes show their HP from the roster; creatures show theirs to the GM only (players
 // see only that one is down). Summons are smaller dashed tokens right after their summoner
-// (`stripOrder`; where the system has them, `useBattleFeatures().summons`), slain ones
-// dimmed; they take no turn of their own and have no token menu.
+// (`stripOrder`; where the system has them, `useBattleFeatures().summons`); slain ones leave
+// the strip (and come back when summoned again), and several of one kind (Shadowmancer
+// minions) share one token with a count badge. They take no turn and have no token menu.
 // The GM right-clicks a token (or uses the context-menu key) for its menu: make it the
 // acting turn, change its initiative, remove it (`BattleTokenMenu`).
 // Compact (phone): 38px portraits with the acting one at 48px, the name under the
@@ -134,6 +135,18 @@ function summonName(c: TurnRow): string {
   return m?.name ?? c.name
 }
 
+/** Summons of one kind share a token: the same summon definition (a custom one by its name). */
+function summonKind(c: TurnRow): string {
+  const m = summonMember(c)
+  return m ? `${m.def}:${m.custom ? m.name : ''}` : c.name.replace(/\s+[A-Z](?= \(|$)/, '')
+}
+
+/** A summon token's name: one of a kind as named, several without the member's letter. */
+function summonLabel(c: TurnRow): string {
+  const name = summonName(c)
+  return countOf(c) > 1 ? name.replace(/\s+[A-Z]$/, '') : name
+}
+
 function summonMember(c: TurnRow) {
   if (!c.summon_key) return undefined
   const owner = summonOwner(c.summon_key)
@@ -173,11 +186,17 @@ onBeforeUnmount(() => ro?.disconnect())
  * The row's tokens: the turn order with each hero's summons after them (where the system has
  * summons). Summons take no turn of their own; the strip only draws them.
  */
-const row = computed(() =>
+const strip = computed(() =>
   features.value.summons
-    ? stripOrder(props.init.order.value, props.init.rows.value)
-    : props.init.order.value,
+    ? stripOrder(props.init.order.value, props.init.rows.value, {
+        alive: (c) => !isDown(c),
+        kindOf: summonKind,
+      })
+    : { row: props.init.order.value, counts: new Map<string, number>() },
 )
+const row = computed(() => strip.value.row)
+/** How many summons a summon token stands for (1 for every other token). */
+const countOf = (c: TurnRow) => strip.value.counts.get(c.id) ?? 1
 const rowIds = computed(() => row.value.map((c) => c.id).join())
 
 /** The acting combatant's place in the row; -1 while no one is acting. */
@@ -487,10 +506,10 @@ function onFocus(slot: Slot, e: FocusEvent) {
             <UiTooltip
               :title="
                 c.kind === 'summon'
-                  ? `${summonName(c)} (summon, acts on its summoner's turn)`
+                  ? `${summonLabel(c)}${countOf(c) > 1 ? ` ×${countOf(c)}` : ''} (summon, acts on its summoner's turn)`
                   : tokenTitle(c)
               "
-              :sub="hpLabel(c)"
+              :sub="countOf(c) > 1 ? `${countOf(c)} still standing` : hpLabel(c)"
               :text="conditions(c).join(', ')"
             >
               <button
@@ -500,7 +519,9 @@ function onFocus(slot: Slot, e: FocusEvent) {
                 :tabindex="slot.primary ? undefined : -1"
                 :aria-label="
                   c.kind === 'summon'
-                    ? `${summonName(c)}, summon, acts on its summoner's turn${hpLabel(c) ? `, ${hpLabel(c)}` : ''}`
+                    ? countOf(c) > 1
+                      ? `${countOf(c)} ${summonLabel(c)}, summons, act on their summoner's turn`
+                      : `${summonName(c)}, summon, acts on its summoner's turn${hpLabel(c) ? `, ${hpLabel(c)}` : ''}`
                     : `${c.name}, ${c.initiative_rolled ? `initiative ${c.initiative}` : 'waiting for Initiative'}${hpLabel(c) ? `, ${hpLabel(c)}` : ''}`
                 "
                 @click="onToken(c)"
@@ -527,10 +548,17 @@ function onFocus(slot: Slot, e: FocusEvent) {
                 >
                 <span v-if="slot.now" class="tok__badge tok__badge--now">Acting</span>
                 <span v-else-if="slot.next" class="tok__badge">Next</span>
+                <span
+                  v-if="countOf(c) > 1"
+                  class="tok__count"
+                  :title="`${countOf(c)} of them`"
+                  aria-hidden="true"
+                  >×{{ countOf(c) }}</span
+                >
                 <UiAvatar
                   v-if="c.kind === 'summon'"
                   class="tok__avatar"
-                  :name="summonName(c)"
+                  :name="summonLabel(c)"
                   :portrait-path="summonMember(c)?.portrait ?? null"
                   :beast="summonMember(c)?.beast ?? null"
                   :faded="isDown(c)"
@@ -550,13 +578,13 @@ function onFocus(slot: Slot, e: FocusEvent) {
                 />
                 <span class="tok__plate">
                   <span class="tok__name"
-                    >{{ c.kind === 'summon' ? summonName(c) : c.name
+                    >{{ c.kind === 'summon' ? summonLabel(c) : c.name
                     }}<span v-if="isDead(c)" class="tok__dead"> (dead)</span></span
                   >
                   <!-- No HP to show (a creature, to players): the bar keeps its room, unseen. -->
                   <span
                     class="tok__bar"
-                    :class="[hpBand(c), { 'is-none': hpFill(c) === null }]"
+                    :class="[hpBand(c), { 'is-none': hpFill(c) === null || countOf(c) > 1 }]"
                     aria-hidden="true"
                   >
                     <span
@@ -921,6 +949,26 @@ function onFocus(slot: Slot, e: FocusEvent) {
 
 .tok__score--summon {
   font-weight: 400;
+}
+
+// Several summons of one kind on one token: how many, at its top right.
+.tok__count {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  z-index: 2;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--panel-bg);
 }
 
 @media (prefers-reduced-motion: reduce) {
