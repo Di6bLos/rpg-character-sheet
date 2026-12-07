@@ -7,11 +7,13 @@ import type { SheetEditor } from '~/composables/useSheetEditor'
  * The hero's place in an encounter, for the sheet editor in scope (sheet or battle board):
  *
  * - Leave / Rejoin the GM's encounter (`set_my_away`): leaving keeps the hero's row on the
- *   tracker as it was (initiative, place in the order, actions, conditions, HP) and turns go
- *   past it; rejoining picks up from there. Nothing on the sheet changes either way.
- * - `restBlocked`: why the hero can't rest now (empty when they can): while on the GM's
- *   tracker, away too (the fight is still on; the GM ending it frees them), or in an
- *   encounter of their own (the sheet's New encounter … End encounter).
+ *   tracker as it was (initiative, place in the order) while turns go past it, and the sheet
+ *   editor keeps the whole sheet (`encounterSnapshot`) and ends the encounter on it, so the
+ *   hero is out of combat and everything works as outside a fight. Rejoining puts that sheet
+ *   back: HP, uses, spells and the turn exactly as they were when the player left.
+ * - `restBlocked`: why the hero can't rest now (empty when they can): while in the GM's
+ *   encounter (not away), or in an encounter of their own (the sheet's New encounter … End
+ *   encounter).
  *
  * `source` gives the editor where it isn't in scope (the PF2e board's turn line reads it
  * through `BOARD_HERO`); null while it loads, when nothing is offered.
@@ -38,10 +40,9 @@ export function useEncounterSeat(source?: () => SheetEditor | null) {
   })
 
   const restBlocked = computed(() => {
-    if (onTracker.value)
-      return trackerAway.value
-        ? 'You left the encounter, but it is still running: rest once the GM ends it'
-        : 'Not during an encounter: rest once it ends'
+    // Away from the GM's encounter is out of combat: rest as you like (rejoining puts the
+    // sheet back as it was when you left).
+    if (onTracker.value && !trackerAway.value) return 'Not during an encounter: rest once it ends'
     if (ownEncounter.value) return 'Not during an encounter: End encounter first'
     return ''
   })
@@ -60,8 +61,8 @@ export function useEncounterSeat(source?: () => SheetEditor | null) {
       if (error) throw error
       snackbar.show(
         away
-          ? 'You left the encounter. Rejoin any time to take up your place again.'
-          : 'Back in the encounter, in your place.',
+          ? 'You left the encounter: you are out of combat. Rejoin any time to come back exactly as you left.'
+          : 'Back in the encounter, in your place and as you left it.',
         'info',
         4000,
       )
