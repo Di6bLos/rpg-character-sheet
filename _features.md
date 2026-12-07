@@ -266,7 +266,7 @@ From the ui-ux-reviewer pass (code read) plus browser checks on 2026-11-17 (chro
 ### Skill checks follow-ups (future)
 
 - [x] Post skill check results to party chat (from the battle board: skills and saves, `useBoardChecks`)
-- [x] A skill check roll on the battle board (the action panel's Skills chip)
+- [x] A skill check roll on the battle board (the dice roller's Skills button opens them in a modal)
 
 ### GM keyboard shortcuts (future)
 
@@ -391,9 +391,9 @@ Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then type
 - [x] if a creature is slain skip their token automatically in the turn order (Next turn, the automatic pass and New round go past monsters at 0 HP and dead heroes; dying heroes keep their turn)
 - [x] add copper pieces to inventory (Nimble gains cp; 5e and PF2e already had it)
 - make a party inventory option
-- add dice tray to roll any dice outside of combat, lets discuss the UI. Im thinking take up the spot in the initiative tracker above the player card (on desktop)
+- [x] add dice tray to roll any dice outside of combat, lets discuss the UI. Im thinking take up the spot in the initiative tracker above the player card (on desktop) (a Dice bar at the bottom of the desktop board's left column; a click slides the roller up over the hero card and back down; a dice button in the tablet and phone bars and the sheet's action bar; d4–d100 buttons, typed expressions like 1d8 + 2d6 - 1, Advantage / Disadvantage for a lone d20, optional post to party chat)
 - [x] add pulse animation to initiative buttons (`.btn--pulse`, a steady ring with reduced motion)
-- [x] add skills to the action panel as another pill. make the search drop below the buttons when theres no room (Nimble and 5e)
+- [x] add skills to the action panel as another pill. make the search drop below the buttons when theres no room (Nimble and 5e; later moved into the dice tray: a Skills button opens the checks in a modal)
 - [x] add summons as tokens to the tracker (smaller dashed tokens right after their summoner; slain ones leave the strip and come back when summoned again; several of one kind share a token with a ×N badge; no turn of their own)
 - [x] allow GM to select multiple monsters from the index at once when adding to battle (Add creatures → Find a creature: pick several, each with how many, then add them all)
 - [x] when gm changes the players hp, there is is a delay on the GM side (the GM sees a guess at once, `guessHp`; the hero's sheet saves as soon as it applies the change)

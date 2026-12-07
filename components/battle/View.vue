@@ -138,6 +138,7 @@ function onGridHero(characterId: string) {
     :round="encounterRound"
     :down-summons="downSummons"
   >
+    <BattleSkillDialog v-if="hero" />
     <BattlePhone v-if="phone" ref="phoneFrame" :init="init" :hero="hero">
       <template #strip>
         <BattleInitiative
@@ -312,22 +313,24 @@ function onGridHero(characterId: string) {
         />
       </template>
       <template #left>
-        <BattleDnd5eHero v-if="system === 'dnd5e'" />
-        <BattleHero v-else-if="hero" />
-        <BattleHeroBasic v-else-if="basicEntry" :entry="basicEntry" />
-        <p v-else-if="basicHeroId" class="panel battle-empty" role="status">Loading your hero…</p>
-        <BattleGmHero
-          v-else-if="gmControls && gmHeroId"
-          :character-id="gmHeroId"
-          :roster="roster"
-        />
-        <BattleStatBlock v-else-if="gmControls" :init="init" :combatant-id="gmSelected" />
-        <BoardRoster
-          v-else-if="campaign"
-          :roster="roster"
-          :system="campaign.system"
-          :turn-character-id="turnCharacterId"
-        />
+        <BattleLeftColumn>
+          <BattleDnd5eHero v-if="system === 'dnd5e'" />
+          <BattleHero v-else-if="hero" />
+          <BattleHeroBasic v-else-if="basicEntry" :entry="basicEntry" />
+          <p v-else-if="basicHeroId" class="panel battle-empty" role="status">Loading your hero…</p>
+          <BattleGmHero
+            v-else-if="gmControls && gmHeroId"
+            :character-id="gmHeroId"
+            :roster="roster"
+          />
+          <BattleStatBlock v-else-if="gmControls" :init="init" :combatant-id="gmSelected" />
+          <BoardRoster
+            v-else-if="campaign"
+            :roster="roster"
+            :system="campaign.system"
+            :turn-character-id="turnCharacterId"
+          />
+        </BattleLeftColumn>
       </template>
       <template #centre>
         <template v-if="hero">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The action panel's filter chips (Ready now with its count, All, Attacks, Spells,
-// Reactions, Abilities, Skills) and the search box, which drops to its own full-width line
+// Reactions, Abilities) and the search box, which drops to its own full-width line
 // when the chips leave it no room.
 import type { ActionFilter } from '~/utils/battleActions'
 
@@ -15,7 +15,6 @@ const CHIPS: { id: ActionFilter; label: string }[] = [
   { id: 'spell', label: 'Spells' },
   { id: 'react', label: 'Reactions' },
   { id: 'ability', label: 'Abilities' },
-  { id: 'skill', label: 'Skills' },
 ]
 
 // The chips scroll sideways when the column is narrow: a vertical wheel scrolls them too,
@@ -53,7 +52,7 @@ function pick(id: ActionFilter, event: MouseEvent) {
       class="filters__search"
       type="search"
       placeholder="Find…"
-      :aria-label="filter === 'skill' ? 'Find a skill' : 'Find an action'"
+      aria-label="Find an action"
     />
   </div>
 </template>
