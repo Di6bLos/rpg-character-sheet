@@ -384,6 +384,8 @@ export interface HeroHpChange {
   damage_type?: string | null
   spell?: boolean | null
   shield_block?: boolean | null
+  /** Who sent an ally's healing (their seated hero); empty for the GM's changes. */
+  from_name?: string
   created_by: string | null
   created_at: string
 }

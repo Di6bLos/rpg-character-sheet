@@ -9,14 +9,20 @@ import { keyStatValue } from '~/utils/nimbleBuild'
 
 type CastableSpell = ReturnType<typeof useNimbleSpells>['tiers']['value'][number]['spells'][number]
 
-defineProps<{ spell: CastableSpell; blocked?: string }>()
+const { spell } = defineProps<{ spell: CastableSpell; blocked?: string }>()
 // The parent owns the upcast state that `spell.at` comes from, so tier changes go back to it.
 const emit = defineEmits<{ upcast: [tier: number] }>()
 
 const { draft, canEdit } = useSheet<NimbleSheet>()
 const sheet = computed(() => draft.value.sheet)
 const keyValue = computed(() => keyStatValue(sheet.value))
-const { maxTier, cast } = useNimbleSpells()
+const { maxTier, cast, allyOffer, allySent } = useNimbleSpells()
+/** Heal's healing or a status (Warded, Flying) this card's last cast can give a seated ally. */
+const offer = computed(() =>
+  allyOffer.value?.spell === spell.name && allyOffer.value.hero === draft.value.id
+    ? allyOffer.value
+    : null,
+)
 </script>
 
 <template>
@@ -115,6 +121,14 @@ const { maxTier, cast } = useNimbleSpells()
           {{ a.why || a.label }}
         </button>
       </div>
+      <SheetAllyOffer
+        v-if="offer"
+        :spell="spell.name"
+        :heal="offer.heal"
+        :effect="offer.effect"
+        :disabled="!canEdit"
+        @sent="allySent"
+      />
     </div>
   </details>
 </template>

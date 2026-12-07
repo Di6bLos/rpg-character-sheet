@@ -1,7 +1,10 @@
 <script setup lang="ts">
 // Under the spell row that was cast: the cast's result line, and what the cast left to apply
 // (heal yourself or a target, gain its temporary HP, put the buff on yourself, a sorcerer's
-// blood magic on yourself).
+// blood magic on yourself), and in a campaign the healing or buff for a seated ally
+// (SheetAllyOffer).
+import type { AllyEffect } from '~/utils/allyEffects'
+
 defineProps<{
   result: string
   offers: {
@@ -9,6 +12,7 @@ defineProps<{
     healing?: number
     temp?: number
     offer?: string
+    ally?: AllyEffect & { label: string }
     blood?: { name: string; toggles: string[] }
   } | null
   disabled: boolean
@@ -19,6 +23,7 @@ const emit = defineEmits<{
   temp: []
   buff: []
   blood: [name: string]
+  ally: [line: string, what: 'heal' | 'effect']
   dismiss: []
 }>()
 </script>
@@ -77,6 +82,13 @@ const emit = defineEmits<{
       >
         {{ t }} on yourself
       </button>
+      <SheetAllyOffer
+        :spell="offers.def.name"
+        :heal="offers.healing"
+        :effect="offers.offer ? offers.ally : null"
+        :disabled="disabled"
+        @sent="(line, what) => emit('ally', line, what)"
+      />
       <button
         type="button"
         class="btn btn--ghost btn--sm"

@@ -52,6 +52,7 @@ import {
   wardNote,
 } from '~/utils/nimbleSpellRules'
 import { conditionMods, oddsReasons, spendHelp, statusFromSpell } from '~/utils/nimbleConditions'
+import { type AllyEffect, nimbleAllyEffect } from '~/utils/allyEffects'
 import { parseDice, rollDice, rollDie, showOutcome, sign } from '~/utils/dice'
 import {
   armorDice,
@@ -67,6 +68,30 @@ import type { NimbleResultOptions } from './useNimbleActions'
 const ONCE_PER_TURN = /(?:^|\.\s+)1\/turn\./
 const REACTION = /\bReaction:/
 
+export interface NimbleAllyOffer {
+  hero: string
+  spell: string
+  heal?: number
+  effect?: AllyEffect & { label: string }
+}
+
+/**
+ * What the last Nimble cast can do for a seated ally (SheetAllyOffer on the spell's card and
+ * the board's Actions panel): Heal's rolled healing, a status like Warded or Flying. One per
+ * app, tagged with the hero, so the sheet's panels and the board share it.
+ */
+export function useNimbleAllyOffer() {
+  return useState<NimbleAllyOffer | null>('nimble-ally-offer', () => null)
+}
+
+/** Takes what was sent off the offer, and the offer away once nothing is left. */
+export function allyOfferSent(offer: Ref<NimbleAllyOffer | null>, what: 'heal' | 'effect') {
+  const o = offer.value
+  if (!o) return
+  const left = what === 'heal' ? { ...o, heal: undefined } : { ...o, effect: undefined }
+  offer.value = left.heal || left.effect ? left : null
+}
+
 export function useNimbleSpells(options: NimbleResultOptions = {}) {
   const { draft, canEdit, say } = useSheet<NimbleSheet>()
   const sheet = computed(() => draft.value.sheet)
@@ -74,6 +99,8 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
   const target = useAttackTarget()
   const attackOdds = useAttackOdds()
   const critReady = useCritReady()
+  const allyOffer = useNimbleAllyOffer()
+  let healedNow = 0
   const armorOf = (s: { desc: string }) => ({
     armor: target.value.armor,
     vulnerable: target.value.vulnerable,
@@ -388,7 +415,18 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     }
     notes.push(spellSelfEffects(sheet.value, s).trim())
     notes.push(freeDefend(s, s.at, armorNow(sheet.value, draft.value.level).value).trim())
+    healedNow = 0
     notes.push(healing(s).trim(), wardNote(s).trim())
+    const allyFx = nimbleAllyEffect(s.name)
+    allyOffer.value =
+      healedNow || allyFx
+        ? {
+            hero: draft.value.id,
+            spell: s.name,
+            ...(healedNow ? { heal: healedNow } : {}),
+            ...(allyFx ? { effect: allyFx } : {}),
+          }
+        : null
     const status = statusFromSpell(s.name)
     if (status && !sheet.value.conditions.includes(status))
       notes.push(`On yourself? Turn on ${status} in Conditions.`)
@@ -415,6 +453,13 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     const message = notes.filter(Boolean).join(' ')
     say(message)
     options.onResult?.(message)
+  }
+
+  /** The healing or the status went to an ally (SheetAllyOffer): say it, and it's off offer. */
+  function allySent(line: string, what: 'heal' | 'effect') {
+    allyOfferSent(allyOffer, what)
+    say(line)
+    options.onResult?.(line)
   }
 
   function payAlt(s: CastableSpell, alt: AltKey): string {
@@ -467,6 +512,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       if (sheet.value.ownDice)
         return `Roll ${h.count}d${h.sides}+${h.mod} healing yourself.${cleanse}`
       const r = rollDice({ count: h.count, sides: h.sides, mod: h.mod })
+      healedNow = r.total
       const line = `Heals ${r.total} HP (${h.count}d${h.sides}: ${r.rolls.join(', ')} ${sign(h.mod)}).${cleanse}`
       showOutcome({ label: s.name, total: r.total, detail: line })
       return line
@@ -693,6 +739,8 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
   })
 
   return {
+    allyOffer,
+    allySent,
     known,
     utility,
     maxTier,

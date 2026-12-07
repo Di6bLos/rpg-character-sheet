@@ -7,7 +7,8 @@ import { sign } from '~/utils/dice'
 import { isDead } from '~/utils/pf2ePlay'
 
 const { draft, canEdit } = useSheet<Pf2eSheet>()
-// The GM's HP and condition changes from the battle board.
+// The GM's HP and condition changes from the battle board, and spells allies cast on the hero.
+useHeroEffects()
 useHeroHpChanges()
 useHeroConditionChanges()
 const sheet = computed(() => draft.value.sheet)
