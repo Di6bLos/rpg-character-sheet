@@ -49,7 +49,7 @@ describe('castReason', () => {
     const all = { used: true, busy: true, noActions: true, short: true }
     expect(castReason(all, { turnActive: false, incapacitated: 'Stunned' })).toBe('Stunned')
     expect(castReason(all, { turnActive: false, incapacitated: '' })).toBe('Not your turn')
-    expect(castReason(all, ok)).toBe('Used this turn')
+    expect(castReason(all, ok)).toBe('Used this turn (1/turn)')
     expect(castReason({ ...all, used: false }, ok)).toBe('Finish casting first')
     expect(castReason({ ...all, used: false, busy: false }, ok)).toBe('No actions left')
     expect(castReason({ short: true }, ok)).toBe('Not enough mana')

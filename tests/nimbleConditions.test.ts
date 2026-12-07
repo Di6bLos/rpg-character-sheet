@@ -22,7 +22,9 @@ import {
   endTurn,
   isDead,
   newRound,
+  beginEncounter,
   resurrect,
+  rollInitiative,
   startTurn,
 } from '../utils/nimblePlay'
 import { defaultSheet } from '../utils/sheetDefaults'
@@ -32,6 +34,35 @@ function hero(patch: Partial<NimbleSheet> = {}): NimbleSheet {
 }
 
 describe('conditions', () => {
+  it('Poisoned rolls Initiative with disadvantage and cancels advantage on it (Core p. 6)', () => {
+    const faces = (...v: number[]) => {
+      let i = 0
+      return () => (v[i++ % v.length]! - 0.5) / 20
+    }
+    const sheet = hero({ initMod: 0, conditions: ['Poisoned'] })
+    beginEncounter(sheet)
+    expect(rollInitiative(sheet, 1, faces(17, 4))).toMatch(
+      /^Initiative 4 \(d20 4 with disadvantage \+0\).* Poisoned: rolled with disadvantage\./,
+    )
+    const lucky = hero({
+      initMod: 0,
+      conditions: ['Poisoned'],
+      abilities: [{ name: 'Alert', src: 'Test', desc: 'You have advantage on Initiative.' }],
+    })
+    beginEncounter(lucky)
+    expect(rollInitiative(lucky, 1, faces(17, 4))).toMatch(
+      /^Initiative 17 \(d20 17 \+0\).* Poisoned cancels your advantage\./,
+    )
+  })
+
+  it('Frightened notes the halved speed toward the source of fear', () => {
+    const sheet = hero({ conditions: ['Frightened'] })
+    expect(conditionMods(sheet)).toMatchObject({
+      speed: null,
+      speedNote: 'Frightened: halved toward the source of fear',
+    })
+  })
+
   it('credits attack disadvantage, speed and incapacitation to the condition', () => {
     const sheet = hero()
     addCondition(sheet, 'Blinded')

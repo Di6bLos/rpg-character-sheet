@@ -448,6 +448,16 @@ describe('nimble turn tracker', () => {
     expect(sheet.initiative).toBeNull()
   })
 
+  it('a 1/turn spell cast on your turn can be cast again once your turn ends (Core p. 8)', () => {
+    const sheet = hero()
+    beginEncounter(sheet)
+    rollInitiative(sheet, 1, () => 0.5, 15)
+    startTurn(sheet, 1)
+    sheet.uses['Shadow Blast@turn'] = { used: 1 }
+    endTurn(sheet, 1)
+    expect(sheet.uses['Shadow Blast@turn']?.used).toBe(0)
+  })
+
   it('Classic initiative starts every hero with full actions, whatever the roll', () => {
     const sheet = hero({ initMod: 0, classicInitiative: true })
     beginEncounter(sheet)

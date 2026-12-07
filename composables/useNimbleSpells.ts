@@ -341,7 +341,10 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     const incapacitated = conditionMods(sheet.value, situation.value).incapacitated
     if (incapacitated) return say(`${s.name}: you are ${incapacitated} and can’t cast.`)
     if (s.notNow && !free) return say(`${s.name}: not your turn.`)
-    if (s.used) return say(`${s.name}: already cast this turn (1/turn).`)
+    if (s.used)
+      return say(
+        `${s.name}: already cast this turn. A 1/turn spell can be cast again only on another creature’s turn (Core p. 8).`,
+      )
     if (s.needs) return say(`${s.name}: ${s.needs.toLowerCase()}.`)
     if (s.noActions && !free) {
       const message = 'No actions left: they come back when your turn ends.'

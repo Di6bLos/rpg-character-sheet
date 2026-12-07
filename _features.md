@@ -278,7 +278,7 @@ From the ui-ux-reviewer pass (code read) plus browser checks on 2026-11-17 (chro
 
 ## Future updates
 
-- conditions review https://nimble.nexus/rules/conditions
+- [x] conditions review https://nimble.nexus/rules/conditions (Poisoned also gives disadvantage on saves and Initiative, cancelling advantage; Frightened notes the halved speed toward the source; Hampered's text matches Core p. 6. Charmed and Riding stay as text: the GM settles who the charmer is and what the hero rides)
 - [x] GM only backstory section (`secretBackstory`: the player writes it in the Background panel or the editor, only they and the GM read it; the GM sees it in the Journal's story dialog)
 - [x] Fix the the delete campaign section text. its not wrapping, getting cut off my container an button (dialogs opened from the board's bars inherited `white-space: nowrap`)
 
@@ -398,6 +398,6 @@ Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then type
 - [x] allow GM to select multiple monsters from the index at once when adding to battle (Add creatures → Find a creature: pick several, each with how many, then add them all)
 - [x] when gm changes the players hp, there is is a delay on the GM side (the GM sees a guess at once, `guessHp`; the hero's sheet saves as soon as it applies the change)
 - [x] add tooltip to wounds/death saves (Nimble Wounds, 5e death saves, sheet and board)
-- nimble: casting shadowblast is removed from the ready now, shouldnt i be able to recast at a disadvantage? investigate rules
+- [x] nimble: casting shadowblast is removed from the ready now, shouldnt i be able to recast at a disadvantage? investigate rules (no: Shadow Blast is 1/turn, Core p. 8 allows one cast on your turn and another only on another creature's turn; Rushed disadvantage is for attacks you may still make. The mark clears when your turn ends, and the tile and message now say why)
 - [x] easy way to roll saves (str, int, dex, wis) make them clickable in the character sheet and from the battle window (Nimble sheet stat tiles, `saveCheck`; the board's Nimble and 5e stat tiles)
 - [x] remove monster rolls from battle log. those should be GM only
