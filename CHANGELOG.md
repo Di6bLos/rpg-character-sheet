@@ -52,6 +52,11 @@ against later work.
   encounter).
 - Added a free dice roller on the sheet and board, with expressions, advantage/disadvantage,
   optional party chat posting, and a Skills dialog (`509b020`, `9b8da70`).
+- Added stacking advantage and disadvantage for every kind of die in the dice roller (a lone die
+  rolls two, a d20 group keeps one, other dice roll one more per level and drop the worst), on
+  the skill checks dialog too (stacking in Nimble, once in 5e), with a Clear button; Nimble's
+  Primary Die shows in its own colour in the dice tray (`ea57d71`, `f53550e`, `a6fde2a`,
+  `52cc6a2`).
 - Added ally healing and buffs across the three systems (`f8aad22`).
 - Added shared summon tokens, multi-creature selection, GM keyboard shortcuts, and automatic
   skipping of slain monsters and dead heroes (`c189c50`, `b5fa4c9`, `42bce85`, `b65e617`,

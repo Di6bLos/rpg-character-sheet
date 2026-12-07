@@ -1,7 +1,14 @@
 import { MAX_SKILL_BONUS } from '~/data/nimble/core'
 import type { AnySheet, Dnd5eSheet, NimbleSheet, NimbleStat } from '~/types/sheets'
 import { showOutcome, sign } from '~/utils/dice'
-import { d20Mode, rollTest, saveRows, skillRows, type Dnd5eSkillRow } from '~/utils/dnd5ePlay'
+import {
+  d20Mode,
+  rollTest,
+  type D20Mode,
+  saveRows,
+  skillRows,
+  type Dnd5eSkillRow,
+} from '~/utils/dnd5ePlay'
 import { saveCheck, skillCheck } from '~/utils/nimblePlay'
 import { statusStats } from '~/utils/nimbleConditions'
 
@@ -87,11 +94,12 @@ export function useBoardChecks() {
     nimble ? nimbleSkills() : fiveRows('skill').map((r) => fiveRow(r, 'skill')),
   )
 
-  function roll(check: BoardCheck) {
+  /** `odds`: the player's own Advantage / Disadvantage (−1 advantage, +2 2× disadvantage). */
+  function roll(check: BoardCheck, odds = 0) {
     if (!canEdit.value) return
     if (nimble) {
       const s = nimbleSheet()
-      const opts = { frightened: !!situation?.value.includes('Frightened') }
+      const opts = { odds, frightened: !!situation?.value.includes('Frightened') }
       const out =
         check.kind === 'save'
           ? saveCheck(s, check.name as NimbleStat, opts)
@@ -104,13 +112,15 @@ export function useBoardChecks() {
     // 5e save rows are named "STR save" already.
     const label = row.name
     const s = fiveSheet()
+    // 5e: the player's call joins the test's own reasons (they cancel, and don't stack).
+    const chosen: D20Mode = odds < 0 ? 'adv' : odds > 0 ? 'dis' : 'normal'
     if (s.ownDice) {
-      const m = d20Mode(row.test)
+      const m = d20Mode(row.test, chosen)
       const how = m === 'adv' ? ' with advantage' : m === 'dis' ? ' with disadvantage' : ''
       report(`${label}: roll a d20 ${sign(row.test.bonus)}${how} yourself.`)
       return
     }
-    const out = rollTest(s, row.test)
+    const out = rollTest(s, row.test, { mode: chosen })
     showOutcome({ label, total: out.failed ? null : out.total, detail: out.line })
     report(out.line)
   }

@@ -2,12 +2,19 @@
 // The hero's skill checks in a modal, opened by the dice roller's Skills button
 // (`useBattleSkills`). Each button rolls the check with the sheet's rules (`useBoardChecks`:
 // Nimble `skillCheck`, 5e `rollTest`), shows it in the dice tray and the result bar and posts
-// it to party chat; the modal closes so the roll is in view. Mounted once under HeroScope
+// it to party chat; the modal closes so the roll is in view. Advantage / Disadvantage
+// (`DiceOdds`, starting with the roller's) apply to the roll: stacking in Nimble, once in 5e,
+// where advantage doesn't stack (SRD 5.2.1 p. 6). Mounted once under HeroScope
 // while the viewer plays a hero with the board's editor.
 const skills = useBattleSkills()
 const checks = useBoardChecks()
-const { canEdit } = useSheet()
+const { canEdit, draft } = useSheet()
 const { touch } = useBoardLayout()
+// 5e advantage doesn't stack: one level at most.
+const maxOdds = computed(() => (draft.value.system === 'nimble' ? 9 : 1))
+watch([skills.open, maxOdds], ([on, max]) => {
+  if (on) skills.odds.value = Math.max(-max, Math.min(max, skills.odds.value))
+})
 
 onMounted(() => skills.setAvailable(true))
 onBeforeUnmount(() => skills.setAvailable(false))
@@ -26,7 +33,7 @@ const list = computed(() => {
 })
 
 function roll(c: (typeof checks.skills.value)[number]) {
-  checks.roll(c)
+  checks.roll(c, skills.odds.value)
   skills.open.value = false
 }
 </script>
@@ -42,6 +49,12 @@ function roll(c: (typeof checks.skills.value)[number]) {
         type="search"
         placeholder="Find a skill"
         autocomplete="off"
+      />
+      <DiceOdds
+        v-model="skills.odds.value"
+        :max="maxOdds"
+        adv-title="Roll the check with advantage: keep the higher d20"
+        dis-title="Roll the check with disadvantage: keep the lower d20"
       />
       <div class="skills__grid">
         <button
