@@ -58,7 +58,7 @@ export function castReason(
   if (ctx.incapacitated) return ctx.incapacitated
   if (!ctx.turnActive) return 'Not your turn'
   if (s.needs) return s.needs
-  if (s.used) return 'Used this turn'
+  if (s.used) return 'Used this turn (1/turn)'
   if (s.busy) return 'Finish casting first'
   if (s.noActions) return 'No actions left'
   if (s.short) return s.usesMinions ? `Needs ${s.cost}` : 'Not enough mana'

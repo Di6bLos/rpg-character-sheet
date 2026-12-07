@@ -1665,11 +1665,18 @@ export function initiativeRoll(
         a.desc,
       ),
   )
+  // Poisoned: "Disadvantage on rolls" (Core p. 6), Initiative included; it cancels advantage.
+  const poisoned = sheet.conditions.includes('Poisoned')
+  const odds = (advantage ? -1 : 0) + (poisoned ? 1 : 0)
   const entered = initiative !== undefined && Number.isFinite(initiative)
   const d20s = entered
     ? []
-    : quietly(() => (advantage ? [rollDie(20, rng), rollDie(20, rng)] : [rollDie(20, rng)]))
-  const natural = entered ? Math.floor(initiative) - sheet.initMod : Math.max(...d20s)
+    : quietly(() => Array.from({ length: odds ? 2 : 1 }, () => rollDie(20, rng)))
+  const natural = entered
+    ? Math.floor(initiative) - sheet.initMod
+    : odds > 0
+      ? Math.min(...d20s)
+      : Math.max(...d20s)
   const rolled = natural + sheet.initMod
   const cheat =
     rolled < 10 &&
@@ -1680,7 +1687,7 @@ export function initiativeRoll(
     showDice({
       sides: 20,
       dice: d20s,
-      dropped: d20s.length > 1 ? [d20s[0]! >= d20s[1]! ? 1 : 0] : [],
+      dropped: d20s.length > 1 ? [d20s.indexOf(natural) === 0 ? 1 : 0] : [],
       primary: -1,
       explosions: [],
       extra: null,
@@ -1688,7 +1695,7 @@ export function initiativeRoll(
       total: roll,
       miss: false,
       crit: false,
-      odds: advantage ? -1 : 0,
+      odds,
     })
   const max = turnActions(sheet)
   // Classic initiative only orders the turns: every hero starts with full actions.
@@ -1696,6 +1703,13 @@ export function initiativeRoll(
   sheet.actionsSpent = max - start
   for (const c of initiativeCasts(sheet)) sheet.uses[`${c.spell}~ready`] = { used: 1 }
   const extra = [
+    poisoned
+      ? advantage
+        ? ' Poisoned cancels your advantage.'
+        : entered
+          ? ''
+          : ' Poisoned: rolled with disadvantage.'
+      : '',
     cheat ? ` Cheat: ${rolled} raised to 10.` : '',
     grantSoulDice(sheet, start),
     recharged.length ? ` ${recharged.join(', ')} recharged.` : '',
@@ -1706,7 +1720,7 @@ export function initiativeRoll(
   ].join('')
   const how = entered
     ? 'as you rolled it'
-    : `d20 ${natural}${advantage ? ' with advantage' : ''} ${sign(sheet.initMod)}`
+    : `d20 ${natural}${odds < 0 ? ' with advantage' : odds > 0 ? ' with disadvantage' : ''} ${sign(sheet.initMod)}`
   const surgeDice =
     sheet.ownDice &&
     /WIL\+\d+d4/.test(
