@@ -54,6 +54,33 @@ function nimbleTiles() {
 
 const five = dnd5e ? useBattleDnd5eActions({ onResult: announce }) : null
 
+// A buff or healing spell just cast: the healing or buff for a seated ally (SheetAllyOffer),
+// as the sheet's spell card offers it.
+const casting5e = dnd5e ? useDnd5eCasting() : null
+const nimbleAlly = dnd5e ? null : useNimbleAllyOffer()
+const allyNow = computed(() => {
+  if (casting5e) {
+    const h = casting5e.healed.value
+    const fx = casting5e.allyFx.value
+    if (!h && !fx) return null
+    const slug = (h?.key ?? fx?.key ?? '').replace(/^spell:/, '')
+    return {
+      spell: fx?.spell ?? casting5e.defOf(slug)?.name ?? 'Spell',
+      heal: h?.amount,
+      effect: fx?.effect ?? null,
+    }
+  }
+  const o = nimbleAlly?.value
+  return o && o.hero === draft.value.id
+    ? { spell: o.spell, heal: o.heal, effect: o.effect ?? null }
+    : null
+})
+function allySent(line: string, what: 'heal' | 'effect') {
+  if (casting5e) casting5e.allySent(line, what)
+  else if (nimbleAlly) allyOfferSent(nimbleAlly, what)
+  announce(line)
+}
+
 /** Nimble: the GM's Advantage / Disadvantage calls, on the folded summary so they show. */
 const nimbleOdds = dnd5e ? null : useAttackOdds()
 const oddsNote = computed(() => {
@@ -181,6 +208,15 @@ const empty = computed(() =>
     >
       Heal yourself {{ five.healed.value }}
     </button>
+    <SheetAllyOffer
+      v-if="allyNow"
+      class="actions__heal"
+      :spell="allyNow.spell"
+      :heal="allyNow.heal"
+      :effect="allyNow.effect"
+      :disabled="!canEdit"
+      @sent="allySent"
+    />
     <!-- The phone shows it in its own result bar under the tab. -->
     <p v-if="lastResult && !sheet" class="actions__result" role="status">
       <span class="actions__last" :title="lastDetail || undefined">{{ lastResult }}</span>

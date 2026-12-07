@@ -386,7 +386,7 @@ Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then type
 
 
 ## future updates
-- Add ability for players to cast help spells on their allies.
+- [x] Add ability for players to cast help spells on their allies. (after a buff or healing spell, pick a seated ally: healing through `hero_hp_changes`, buffs through `hero_effects` as `ally:<system>:<name>`; 5e ally effects (Bless, Shield of Faith, Haste…), PF2e given effects (Bless, Heroism +N…), Nimble Heal and Warded / Flying / Electrocharge; on the sheet and the board)
 - [x] Make sure the advantage and disadvantage functions are working properly in the battle board, and connected to the dice (5e already worked; Nimble now has the Target row, Taunted / Frightened chips and Disadvantage / Advantage steppers in a "Target & odds" fold above the tiles; the tray shows the dropped die)
 - [x] if a creature is slain skip their token automatically in the turn order (Next turn, the automatic pass and New round go past monsters at 0 HP and dead heroes; dying heroes keep their turn)
 - [x] add copper pieces to inventory (Nimble gains cp; 5e and PF2e already had it)

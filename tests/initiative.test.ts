@@ -346,7 +346,10 @@ describe('turnAfter', () => {
       expect(turnAfter(top, null, 1, skip)).toEqual({ active: 'a', round: 1, ended: null })
     })
     it('skips at the top of the next round', () => {
-      const top = [{ id: 'x', out: true }, { id: 'y', out: false }]
+      const top = [
+        { id: 'x', out: true },
+        { id: 'y', out: false },
+      ]
       expect(turnAfter(top, 'y', 3, skip)).toEqual({ active: 'y', round: 4, ended: 'y' })
     })
     it('moves on from a skipped creature that is acting', () =>
@@ -389,7 +392,7 @@ describe('slainInOrder', () => {
     expect(slainInOrder({ kind: 'pc', hp_band: null }, { dead: false })).toBe(false)
     expect(slainInOrder({ kind: 'pc', hp_band: null }, null)).toBe(false)
   })
-  it('never skips summons (they act on the summoner\'s turn)', () =>
+  it("never skips summons (they act on the summoner's turn)", () =>
     expect(slainInOrder({ kind: 'summon', hp_band: 'Down' }, null)).toBe(false))
 })
 

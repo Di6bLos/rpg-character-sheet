@@ -1,3 +1,4 @@
+import { type AllyEffect, dnd5eAllyEffect } from '~/utils/allyEffects'
 import type { InjectionKey } from 'vue'
 import type { Dnd5eSheetApi } from '~/composables/useDnd5eSheet'
 import type { Dnd5eSpellDef } from '~/data/dnd5e/types'
@@ -28,6 +29,10 @@ export interface Dnd5eCastingApi {
   /** Healing the last cast rolled, offered to the caster ("Heal yourself"). */
   healed: Ref<{ key: string; amount: number } | null>
   healSelf: () => void
+  /** The ally effect the last cast gives (Bless, Shield of Faith…), offered for a seated ally. */
+  allyFx: Ref<{ key: string; spell: string; effect: AllyEffect & { label: string } } | null>
+  /** The healing or the buff went to an ally (SheetAllyOffer): say it, and take it off offer. */
+  allySent: (line: string, what: 'heal' | 'effect') => void
   typed: ReturnType<typeof useTypedRoll>
 }
 
@@ -93,6 +98,7 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
   }
 
   const healed = ref<{ key: string; amount: number } | null>(null)
+  const allyFx = ref<Dnd5eCastingApi['allyFx']['value']>(null)
 
   function cast(ref: Dnd5eSpellRef) {
     const def = defOf(ref.slug)
@@ -109,6 +115,8 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
         mode: attackMode.value,
       })
       healed.value = r.healing ? { key, amount: r.healing } : null
+      const fx = dnd5eAllyEffect(def.slug)
+      allyFx.value = fx ? { key, spell: def.name, effect: fx } : null
       const called = summonFromSpell(sheet.value, level.value, def, opt.level, {
         slot: opt.kind === 'slot' || opt.kind === 'pact',
       })
@@ -127,6 +135,14 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
     claim(h.key, () => say(heal(sheet.value, h.amount)))
   }
 
+  function allySent(line: string, what: 'heal' | 'effect') {
+    const key = what === 'heal' ? healed.value?.key : allyFx.value?.key
+    if (!key) return
+    if (what === 'heal') healed.value = null
+    else allyFx.value = null
+    claim(key, () => say(line))
+  }
+
   const api: Dnd5eCastingApi = {
     spells,
     defOf,
@@ -138,6 +154,8 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
     cast,
     healed,
     healSelf,
+    allyFx,
+    allySent,
     typed,
   }
   provide(DND5E_CASTING, api)
