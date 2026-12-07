@@ -59,12 +59,12 @@ describe('freeRoll', () => {
     expect(shown[1]).toMatchObject({ dice: [7, 15], dropped: [1], odds: 1 })
   })
 
-  it('plans every kind of die: only a lone die rolls one more, the rest roll as written', () => {
+  it('plans every kind of die: a die more each, d20s as written and keep one', () => {
     expect(oddsPlan({ sign: 1, count: 1, sides: 6 })).toEqual({ thrown: 2, keep: 1 })
     expect(oddsPlan({ sign: 1, count: 1, sides: 20 })).toEqual({ thrown: 2, keep: 1 })
     expect(oddsPlan({ sign: 1, count: 3, sides: 20 })).toEqual({ thrown: 3, keep: 1 })
-    expect(oddsPlan({ sign: 1, count: 3, sides: 6 })).toEqual({ thrown: 3, keep: 2 })
-    expect(oddsPlan({ sign: 1, count: 2, sides: 8 })).toEqual({ thrown: 2, keep: 1 })
+    expect(oddsPlan({ sign: 1, count: 3, sides: 6 })).toEqual({ thrown: 4, keep: 3 })
+    expect(oddsPlan({ sign: 1, count: 2, sides: 8 })).toEqual({ thrown: 3, keep: 2 })
   })
 
   it('keeps the highest or lowest of any number of d20s', () => {
@@ -79,16 +79,16 @@ describe('freeRoll', () => {
     expect(shown[1]).toMatchObject({ dice: [12, 3, 9], dropped: [0, 2], odds: 1 })
   })
 
-  it('works on every other die: a lone one rolls two, several drop the worst', () => {
+  it('works on every other die: one more die, dropping the worst', () => {
     const shown: ShownRoll[] = []
     const stop = onDiceShown((r) => shown.push(r))
     expect(freeRoll(parseFreeRoll('1d8+1')!, -1, faces(8, 3, 7)).line).toBe(
       '1d8 + 1 with advantage: 8 (3, 7, kept 7 +1)',
     )
-    expect(freeRoll(parseFreeRoll('3d6')!, -1, faces(6, 2, 5, 4)).line).toBe(
-      '3d6 with advantage: 9 (2, 5, 4, kept 5, 4)',
+    expect(freeRoll(parseFreeRoll('2d6')!, -1, faces(6, 2, 5, 4)).line).toBe(
+      '2d6 with advantage: 9 (2, 5, 4, kept 5, 4)',
     )
-    expect(freeRoll(parseFreeRoll('3d6')!, 1, faces(6, 2, 5, 4)).total).toBe(6)
+    expect(freeRoll(parseFreeRoll('2d6')!, 1, faces(6, 2, 5, 4)).total).toBe(6)
     stop()
     expect(shown[0]).toMatchObject({ sides: 8, dice: [3, 7], dropped: [0], odds: -1 })
     expect(shown[1]).toMatchObject({ sides: 6, dice: [2, 5, 4], dropped: [0], odds: -1 })
@@ -97,7 +97,7 @@ describe('freeRoll', () => {
 
   it('stacks: each level more throws one die more and keeps as many', () => {
     expect(oddsPlan({ sign: 1, count: 1, sides: 6 }, 2)).toEqual({ thrown: 3, keep: 1 })
-    expect(oddsPlan({ sign: 1, count: 3, sides: 6 }, 2)).toEqual({ thrown: 4, keep: 2 })
+    expect(oddsPlan({ sign: 1, count: 3, sides: 6 }, 2)).toEqual({ thrown: 5, keep: 3 })
     expect(oddsPlan({ sign: 1, count: 3, sides: 20 }, 3)).toEqual({ thrown: 5, keep: 1 })
     expect(oddsWords(-2)).toBe('with 2× advantage')
     expect(oddsWords(1)).toBe('with disadvantage')
@@ -106,7 +106,7 @@ describe('freeRoll', () => {
     expect(freeRoll(parseFreeRoll('1d20')!, -2, faces(20, 4, 17, 9)).line).toBe(
       '1d20 with 2× advantage: 17 (4, 17, 9, kept 17)',
     )
-    expect(freeRoll(parseFreeRoll('3d6')!, 2, faces(6, 6, 2, 5, 1)).total).toBe(3)
+    expect(freeRoll(parseFreeRoll('2d6')!, 2, faces(6, 6, 2, 5, 1)).total).toBe(3)
     stop()
     expect(shown[0]).toMatchObject({ dice: [4, 17, 9], dropped: [0, 2], odds: -2 })
     expect(shown[1]).toMatchObject({ dice: [6, 2, 5, 1], dropped: [0, 2], odds: 2 })

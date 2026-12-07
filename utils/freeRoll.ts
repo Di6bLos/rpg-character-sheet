@@ -1,9 +1,9 @@
 // The free dice roller (`components/dice/Roller.vue`): any dice outside the rules, such as
 // "2d6+3", "1d8 + 2d6 - 1", with advantage or disadvantage on every kind of die (`oddsPlan`),
-// stacked: once, only a lone die gets a second one (it rolls two and keeps one), d20s keep one
-// of them ("3d20" keeps the best of three) and several dice of another size drop the worst one
-// ("3d6" keeps the best two); each level more adds one die to every group ("2× advantage":
-// "3d6" rolls four and keeps two). Each group of dice is shown in the tray as its own row; the result line has the
+// stacked: a lone die rolls one more per level and keeps one, d20s keep one of what is written
+// ("3d20" keeps the best of three; each level more adds one), and several dice of another size
+// roll one more per level and keep their count ("3d6" rolls four and keeps three; with
+// "2× advantage" it rolls five). Each group of dice is shown in the tray as its own row; the result line has the
 // dice and the total.
 import { quietly, rollDie, showDice, showOutcome, sign, type Rng } from './dice'
 
@@ -69,14 +69,14 @@ export function freeText(expr: FreeExpr): string {
 
 /**
  * How `level` advantage (or disadvantage) works on one group: the dice thrown and how many are
- * kept. Once, only a lone die gets a second one (rolls two, keeps one) and written dice roll as
- * written: d20s keep one of them (a d20 test takes one die), dice of another size drop the
- * worst one. Each level more throws one die more and keeps as many.
+ * kept. A lone die and dice of another size than d20 throw one die more per level and keep
+ * their count (Nimble's rule, so damage still adds up); several d20s roll as written at the
+ * first level and keep one (a d20 test takes one die), one die more per level after that.
  */
 export function oddsPlan(g: FreeGroup, level = 1): { thrown: number; keep: number } {
-  const more = Math.max(1, level) - 1
-  if (g.count === 1) return { thrown: 2 + more, keep: 1 }
-  return { thrown: g.count + more, keep: g.sides === 20 ? 1 : g.count - 1 }
+  const n = Math.max(1, level)
+  if (g.sides === 20 && g.count > 1) return { thrown: g.count + n - 1, keep: 1 }
+  return { thrown: g.count + n, keep: g.count }
 }
 
 /** "with advantage", "with 2× disadvantage"; empty for none. */

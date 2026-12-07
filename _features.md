@@ -393,7 +393,7 @@ Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then type
 - make a party inventory option
 - [x] add dice tray to roll any dice outside of combat, lets discuss the UI. Im thinking take up the spot in the initiative tracker above the player card (on desktop) (a Dice bar at the bottom of the desktop board's left column; a click slides the roller up over the hero card and back down; a dice button in the tablet and phone bars and the sheet's action bar; d4–d100 buttons, typed expressions like 1d8 + 2d6 - 1, Advantage / Disadvantage for a lone d20, optional post to party chat)
 - [x] Dice tray Advantage / Disadvantage always clickable: keeps the highest or lowest of any number of d20s (adds a d20 when none is written)
-- [x] Dice tray Advantage / Disadvantage on every kind of die: a lone die rolls two, d20s keep one, other dice roll as written and drop the worst one
+- [x] Dice tray Advantage / Disadvantage on every kind of die: a lone die rolls two, d20s keep one, other dice roll one more and drop the worst
 - [x] Advantage / Disadvantage stack: each click adds a die (×2, ×3), the other chip cancels a level, × clears the dice and the odds
 - [x] Advantage / Disadvantage on the skill checks modal too (stacking in Nimble, once in 5e)
 - [x] Dice tray as a toggle under the hero card on tablets; on phones a Dice bottom tab, and the Scribe a toggle inside the Chat tab

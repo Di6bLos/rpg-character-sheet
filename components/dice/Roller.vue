@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // The free dice roller: die buttons that build an expression ("2d6 + 1d4"), the expression
 // itself to type into, Advantage / Disadvantage (on every die, `oddsPlan`: a lone die rolls
-// two and keeps one, d20s keep one, other dice drop the worst one; each click more stacks one
-// level, a die more, and the other chip takes a level off first; picked with no dice written,
+// two and keeps one, d20s keep one, other dice roll one more and keep their count; each click
+// more stacks one level, a die more, and the other chip takes a level off first; picked with no dice written,
 // it adds a d20; × clears the dice and the odds; the chips are `DiceOdds`), and Roll. The
 // dice show in the tray (shared with the table on the battle board, as every player roll is);
 // with `chat`, "Post to party chat" sends the result line as a chat message, and while the
@@ -116,8 +116,8 @@ function clear() {
       <DiceOdds
         v-model="odds"
         class="roller__odds"
-        adv-title="Keep the highest: a lone die rolls two, d20s keep one, other dice drop the lowest. Click again for a die more; × clears"
-        dis-title="Keep the lowest: a lone die rolls two, d20s keep one, other dice drop the highest. Click again for a die more; × clears"
+        adv-title="Keep the highest: other dice roll one more and drop the lowest, d20s keep one. Click again for a die more; × clears"
+        dis-title="Keep the lowest: other dice roll one more and drop the highest, d20s keep one. Click again for a die more; × clears"
       />
       <button
         v-if="skills?.available.value"
