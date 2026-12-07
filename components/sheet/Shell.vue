@@ -123,6 +123,7 @@ useHead({ title: () => `${draft.value.name} · Lantern` })
         </NuxtLink>
       </nav>
       <div v-if="editable" class="row" style="gap: 10px">
+        <DiceButton />
         <button
           type="button"
           class="btn btn--ghost"

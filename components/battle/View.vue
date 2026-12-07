@@ -312,6 +312,7 @@ function onGridHero(characterId: string) {
         />
       </template>
       <template #left>
+        <DicePanel />
         <BattleDnd5eHero v-if="system === 'dnd5e'" />
         <BattleHero v-else-if="hero" />
         <BattleHeroBasic v-else-if="basicEntry" :entry="basicEntry" />
