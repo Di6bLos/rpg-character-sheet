@@ -10,8 +10,8 @@ import {
   itemAttack,
   itemStat,
   itemSummary,
+  removeItem,
   wearItem,
-  wornArmor,
 } from '~/utils/nimbleItems'
 import { inventorySlots, itemSlots } from '~/utils/nimblePlay'
 
@@ -56,11 +56,7 @@ function adjust(item: InventoryItem, delta: number) {
     item.qty = String(next)
     return
   }
-  sheet.value.inventory = sheet.value.inventory.filter((i) => i !== item)
-  if (item.worn) sheet.value.ac = wornArmor(sheet.value, draft.value.level).value
-  // An equipped weapon leaves the Attacks panel with the last one carried.
-  if (!sheet.value.inventory.some((i) => i.name === item.name))
-    sheet.value.attacks = sheet.value.attacks.filter((a) => a.name !== item.name)
+  removeItem(sheet.value, item, draft.value.level)
 }
 
 /** Wears or takes off armor or a shield; the hero's Armor follows what they wear. */

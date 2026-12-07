@@ -14,7 +14,14 @@ vi.mock('~/lib/supabase', () => ({
 
 const { provideSheetEditor } = await import('~/composables/useSheetEditor')
 
-const store = { save: vi.fn(() => Promise.resolve()) }
+const store = {
+  save: vi.fn(() => Promise.resolve()),
+  uploadPortrait: vi.fn(() => Promise.resolve('hero/new.png')),
+  removePortrait: vi.fn(() => Promise.resolve()),
+}
+const snackbar = { error: vi.fn(), show: vi.fn() }
+const portraitPick = () =>
+  ({ target: { files: [{ type: 'image/png', size: 100 }], value: 'x' } }) as unknown as Event
 const auth: {
   profile: { own_dice: boolean } | null
   session?: { access_token: string }
@@ -42,6 +49,8 @@ const savedLevels = () =>
 beforeEach(() => {
   vi.useFakeTimers()
   store.save.mockClear()
+  store.uploadPortrait.mockClear()
+  store.removePortrait.mockClear()
   fetchMock.mockClear()
   auth.profile = null
   auth.session = { access_token: 'token' }
@@ -54,7 +63,7 @@ beforeEach(() => {
     provide: vi.fn(),
     onBeforeUnmount: vi.fn(),
     useCharacterStore: () => store,
-    useSnackbarStore: () => ({ error: vi.fn(), show: vi.fn() }),
+    useSnackbarStore: () => snackbar,
     useAuthStore: () => auth,
     useCampaignEncounter: () => ({
       mode: ref(null),
@@ -101,6 +110,30 @@ describe('sheet editor saves', () => {
     e.held.value = false
     await e.saveNow()
     expect(savedLevels()).toEqual([5])
+  })
+})
+
+describe('portraits while Reconfigure holds saves', () => {
+  it('refuses a new portrait while held, so the old file is never deleted unsaved', async () => {
+    const e = editor()
+    e.draft.value.portrait_path = 'hero/old.png'
+    e.held.value = true
+    await e.onPortrait(portraitPick())
+    expect(store.uploadPortrait).not.toHaveBeenCalled()
+    expect(store.removePortrait).not.toHaveBeenCalled()
+    expect(e.draft.value.portrait_path).toBe('hero/old.png')
+  })
+
+  it('keeps the old portrait file when a hold starts while the new one uploads', async () => {
+    const e = editor()
+    e.draft.value.portrait_path = 'hero/old.png'
+    store.uploadPortrait.mockImplementationOnce(() => {
+      e.held.value = true
+      return Promise.resolve('hero/new.png')
+    })
+    await e.onPortrait(portraitPick())
+    expect(store.save).not.toHaveBeenCalled()
+    expect(store.removePortrait).not.toHaveBeenCalled()
   })
 })
 
