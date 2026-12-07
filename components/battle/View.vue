@@ -113,7 +113,6 @@ function gmShow(id: string) {
   }
   // The tablet's left column is always open (and the desktop's saved state stays as it is).
   if (!tablet.value && !left.state.value.column) left.setColumn(true)
-  if (!tablet.value) left.showTop()
 }
 function onToken(id: string) {
   if (gmControls.value && (isCreature(id) || seatedHero(id))) gmShow(id)
@@ -313,9 +312,7 @@ function onGridHero(characterId: string) {
         />
       </template>
       <template #left>
-        <BattleLeftSplit
-          :label="hero || basicHeroId || gmHeroId ? 'Hero' : gmControls ? 'Creature' : 'Party'"
-        >
+        <BattleLeftColumn>
           <BattleDnd5eHero v-if="system === 'dnd5e'" />
           <BattleHero v-else-if="hero" />
           <BattleHeroBasic v-else-if="basicEntry" :entry="basicEntry" />
@@ -332,7 +329,7 @@ function onGridHero(characterId: string) {
             :system="campaign.system"
             :turn-character-id="turnCharacterId"
           />
-        </BattleLeftSplit>
+        </BattleLeftColumn>
       </template>
       <template #centre>
         <template v-if="hero">
