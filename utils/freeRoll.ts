@@ -1,8 +1,9 @@
 // The free dice roller (`components/dice/Roller.vue`): any dice outside the rules, such as
-// "2d6+3", "1d8 + 2d6 - 1", with advantage or disadvantage on every kind of die (`oddsPlan`):
-// only a lone die gets a second one (it rolls two and keeps one); d20s keep one of them
-// ("3d20" keeps the best of three), and several dice of another size drop the worst one
-// ("3d6" keeps the best two). Each group of dice is shown in the tray as its own row; the result line has the
+// "2d6+3", "1d8 + 2d6 - 1", with advantage or disadvantage on every kind of die (`oddsPlan`),
+// stacked: once, only a lone die gets a second one (it rolls two and keeps one), d20s keep one
+// of them ("3d20" keeps the best of three) and several dice of another size drop the worst one
+// ("3d6" keeps the best two); each level more adds one die to every group ("2× advantage":
+// "3d6" rolls four and keeps two). Each group of dice is shown in the tray as its own row; the result line has the
 // dice and the total.
 import { quietly, rollDie, showDice, showOutcome, sign, type Rng } from './dice'
 
@@ -18,7 +19,8 @@ export interface FreeExpr {
   mod: number
 }
 
-export type FreeMode = '' | 'adv' | 'dis'
+/** Advantage and disadvantage as one number: −2 is 2× advantage, +1 is disadvantage. */
+export const FREE_MAX_ODDS = 9
 
 /** The most dice one roll may throw, and the largest die. */
 export const FREE_MAX_DICE = 100
@@ -66,13 +68,22 @@ export function freeText(expr: FreeExpr): string {
 }
 
 /**
- * How advantage (or disadvantage) works on one group: the dice thrown and how many are kept.
- * Only a lone die gets a second one (rolls two, keeps one); written dice roll as written:
- * d20s keep one of them (a d20 test takes one die), dice of another size drop the worst one.
+ * How `level` advantage (or disadvantage) works on one group: the dice thrown and how many are
+ * kept. Once, only a lone die gets a second one (rolls two, keeps one) and written dice roll as
+ * written: d20s keep one of them (a d20 test takes one die), dice of another size drop the
+ * worst one. Each level more throws one die more and keeps as many.
  */
-export function oddsPlan(g: FreeGroup): { thrown: number; keep: number } {
-  if (g.count === 1) return { thrown: 2, keep: 1 }
-  return { thrown: g.count, keep: g.sides === 20 ? 1 : g.count - 1 }
+export function oddsPlan(g: FreeGroup, level = 1): { thrown: number; keep: number } {
+  const more = Math.max(1, level) - 1
+  if (g.count === 1) return { thrown: 2 + more, keep: 1 }
+  return { thrown: g.count + more, keep: g.sides === 20 ? 1 : g.count - 1 }
+}
+
+/** "with advantage", "with 2× disadvantage"; empty for none. */
+export function oddsWords(odds: number): string {
+  if (!odds) return ''
+  const n = Math.abs(odds)
+  return `with ${n > 1 ? `${n}× ` : ''}${odds < 0 ? 'advantage' : 'disadvantage'}`
 }
 
 /** The expression with one d20 more, for advantage picked with no dice written. */
@@ -89,15 +100,14 @@ export interface FreeResult {
 }
 
 /** Rolls the expression, shows each group's dice in the tray and returns the result line. */
-export function freeRoll(expr: FreeExpr, mode: FreeMode = '', rng: Rng = Math.random): FreeResult {
-  const odds = mode === 'adv' ? -1 : mode === 'dis' ? 1 : 0
-  const label = `${freeText(expr)}${odds < 0 ? ' with advantage' : odds > 0 ? ' with disadvantage' : ''}`
+export function freeRoll(expr: FreeExpr, odds = 0, rng: Rng = Math.random): FreeResult {
+  const label = `${freeText(expr)}${odds ? ` ${oddsWords(odds)}` : ''}`
   let total = expr.mod
   const shown: string[] = []
   expr.groups.forEach((g, i) => {
     // Advantage keeps the highest dice (disadvantage the lowest); on a group that is taken
     // away it's the other way round, so advantage always means the better total.
-    const plan = odds ? oddsPlan(g) : { thrown: g.count, keep: g.count }
+    const plan = odds ? oddsPlan(g, Math.abs(odds)) : { thrown: g.count, keep: g.count }
     const dice = quietly(() => Array.from({ length: plan.thrown }, () => rollDie(g.sides, rng)))
     const high = odds * g.sign < 0
     const order = dice
