@@ -29,7 +29,7 @@ export const LONG_PRESS_MS = 500
 export const LONG_PRESS_SLOP = 8
 
 export type PhoneRole = 'player' | 'gm' | 'watcher'
-export type PhoneTab = 'actions' | 'hero' | 'party' | 'chat' | 'scribe' | 'encounter' | 'creature'
+export type PhoneTab = 'actions' | 'hero' | 'party' | 'chat' | 'dice' | 'encounter' | 'creature'
 
 /** The GM controls the board; a member with a seated hero plays; anyone else watches. */
 export function phoneRole(o: { gmControls: boolean; hero: boolean }): PhoneRole {
@@ -38,20 +38,16 @@ export function phoneRole(o: { gmControls: boolean; hero: boolean }): PhoneRole 
 }
 
 /**
- * The phone's bottom tabs for a role; Scribe is the last tab whenever it's available. A player
- * has Actions only when the system has action tiles (`actions`, Nimble).
+ * The phone's bottom tabs for a role, Dice last (the Scribe is a toggle inside Chat). A player
+ * has Actions only when the system has action tiles (`actions`: Nimble and 5e).
  */
-export function phoneTabs(role: PhoneRole, scribe: boolean, actions: boolean): PhoneTab[] {
-  if (role === 'gm') {
-    return scribe
-      ? ['encounter', 'creature', 'party', 'chat', 'scribe']
-      : ['encounter', 'creature', 'party', 'chat']
-  }
+export function phoneTabs(role: PhoneRole, actions: boolean): PhoneTab[] {
+  if (role === 'gm') return ['encounter', 'creature', 'party', 'chat', 'dice']
   if (role === 'player') {
     const tabs: PhoneTab[] = actions ? ['actions', 'hero'] : ['hero']
-    return scribe ? [...tabs, 'party', 'chat', 'scribe'] : [...tabs, 'party', 'chat']
+    return [...tabs, 'party', 'chat', 'dice']
   }
-  return scribe ? ['party', 'chat', 'scribe'] : ['party', 'chat']
+  return ['party', 'chat', 'dice']
 }
 
 const DEFAULT_TAB: Record<PhoneRole, PhoneTab> = {
@@ -60,14 +56,13 @@ const DEFAULT_TAB: Record<PhoneRole, PhoneTab> = {
   watcher: 'party',
 }
 
-/** The saved tab when this role still has it; otherwise the role's default. */
-export function pickTab(
-  role: PhoneRole,
-  scribe: boolean,
-  actions: boolean,
-  saved: string | null,
-): PhoneTab {
-  const tabs = phoneTabs(role, scribe, actions)
+/**
+ * The saved tab when this role still has it (the retired Scribe tab is Chat now); otherwise the
+ * role's default.
+ */
+export function pickTab(role: PhoneRole, actions: boolean, saved: string | null): PhoneTab {
+  const tabs = phoneTabs(role, actions)
+  if (saved === 'scribe') saved = 'chat'
   const fallback = role === 'player' && !actions ? 'hero' : DEFAULT_TAB[role]
   return tabs.find((t) => t === saved) ?? fallback
 }

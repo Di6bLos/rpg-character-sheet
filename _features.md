@@ -392,6 +392,11 @@ Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then type
 - [x] add copper pieces to inventory (Nimble gains cp; 5e and PF2e already had it)
 - make a party inventory option
 - [x] add dice tray to roll any dice outside of combat, lets discuss the UI. Im thinking take up the spot in the initiative tracker above the player card (on desktop) (a Dice bar at the bottom of the desktop board's left column; a click slides the roller up over the hero card and back down; a dice button in the tablet and phone bars and the sheet's action bar; d4–d100 buttons, typed expressions like 1d8 + 2d6 - 1, Advantage / Disadvantage for a lone d20, optional post to party chat)
+- [x] Dice tray Advantage / Disadvantage always clickable: keeps the highest or lowest of any number of d20s (adds a d20 when none is written)
+- [x] Dice tray as a toggle under the hero card on tablets; on phones a Dice bottom tab, and the Scribe a toggle inside the Chat tab
+- [x] GM monster rolls in the GM's own battle log ("Only you"), never the party's
+- [x] Monster roll banner in the Encounter panel, mirroring the player's; banners hide after a countdown drawn as a border running out around their Undo / Dismiss button
+- [x] Desktop: side columns reach up to the top bar, the initiative strip slides behind them
 - [x] add pulse animation to initiative buttons (`.btn--pulse`, a steady ring with reduced motion)
 - [x] add skills to the action panel as another pill. make the search drop below the buttons when theres no room (Nimble and 5e; later moved into the dice tray: a Skills button opens the checks in a modal)
 - [x] add summons as tokens to the tracker (smaller dashed tokens right after their summoner; slain ones leave the strip and come back when summoned again; several of one kind share a token with a ×N badge; no turn of their own)

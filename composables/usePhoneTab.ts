@@ -13,25 +13,21 @@ function load(): string | null {
 
 /**
  * The phone board's active tab, remembered per browser. A saved tab the viewer no longer
- * has (role or Scribe changed) falls back to the role's default; picking a tab saves it.
+ * has (role changed) falls back to the role's default; picking a tab saves it.
  * The fallback never replaces the viewer's pick: a player's board starts as a watcher's
  * until their sheet loads, and then opens on the tab they last picked, not on Party.
  */
-export function usePhoneTab(
-  role: Ref<PhoneRole>,
-  scribe: Ref<boolean>,
-  actions: Ref<boolean>,
-): Ref<PhoneTab> {
+export function usePhoneTab(role: Ref<PhoneRole>, actions: Ref<boolean>): Ref<PhoneTab> {
   /** The tab the viewer last picked (saved), which a role change goes back to. */
   let wanted = load()
   let auto = false
-  const tab = ref<PhoneTab>(pickTab(role.value, scribe.value, actions.value, wanted))
+  const tab = ref<PhoneTab>(pickTab(role.value, actions.value, wanted))
 
-  watch([role, scribe, actions], () => {
+  watch([role, actions], () => {
     auto = true
     // Nothing picked yet: the new role's default (a player opens on Actions, not on the
     // watcher's Party they had while the sheet loaded).
-    tab.value = pickTab(role.value, scribe.value, actions.value, wanted)
+    tab.value = pickTab(role.value, actions.value, wanted)
     auto = false
   })
 

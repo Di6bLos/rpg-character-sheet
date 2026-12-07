@@ -1,6 +1,8 @@
 <script setup lang="ts">
-// Desktop battle board frame (Nimble, 1280px+): the one-line bar, the initiative
-// strip and three columns that fill the viewport under the app nav. Only the
+// Desktop battle board frame (1280px+): the one-line bar, then three columns that fill the
+// viewport under the app nav. The side columns reach up to the bar; the initiative strip runs
+// across the top of the centre and slides on behind them (they are drawn over it, on the
+// page's own background, gaps included). Only the
 // columns scroll; the page itself never does. For players the whole board sits inside
 // the seated hero's sheet editor (HeroScope, in View, above the frame switch).
 import type { useInitiative } from '~/composables/useInitiative'
@@ -95,10 +97,10 @@ onBeforeUnmount(() => window.removeEventListener('resize', measure))
     }"
   >
     <BattleBar :init="init" />
-    <div v-if="$slots.strip" class="battle__strip">
-      <slot name="strip" />
-    </div>
     <div ref="cols" class="battle__cols">
+      <div v-if="$slots.strip" class="battle__strip">
+        <slot name="strip" />
+      </div>
       <!-- Kept mounted while closed, like the right column. -->
       <div ref="leftEl" class="battle__side battle__side--left" :class="{ 'is-closed': !leftOpen }">
         <BattleSplitter
@@ -122,7 +124,9 @@ onBeforeUnmount(() => window.removeEventListener('resize', measure))
           <slot name="left" :hero="hero" />
         </div>
       </div>
-      <div class="battle__col battle__col--centre"><slot name="centre" :hero="hero" /></div>
+      <div class="battle__col battle__col--centre">
+        <slot name="centre" :hero="hero" />
+      </div>
       <!-- One element open or closed: the chat keeps its draft and live updates, and the
            handle keeps the pointer through a drag that opens or closes the column. -->
       <div ref="rightEl" class="battle__side battle__side--right" :class="{ 'is-closed': !open }">
@@ -162,12 +166,17 @@ onBeforeUnmount(() => window.removeEventListener('resize', measure))
   overflow: hidden;
 }
 
+// Row 1 across every column, under the side columns: tokens slide on behind them, and the
+// acting one sits in the middle of the board, over the centre column.
 .battle__strip {
-  padding: 12px 20px 0;
+  grid-row: 1;
+  grid-column: 1 / -1;
+  z-index: 0;
   min-width: 0;
 
-  @media (max-height: 820px) {
-    padding-top: 6px;
+  // With no encounter its note sits over the centre column, not under the left one.
+  :deep(.strip__empty) {
+    text-align: center;
   }
 }
 
@@ -180,18 +189,61 @@ onBeforeUnmount(() => window.removeEventListener('resize', measure))
     min(var(--battle-left), max(240px, calc(100% - var(--battle-right) - 28px - 460px)))
     minmax(0, 1fr)
     min(var(--battle-right), max(260px, calc(100% - var(--battle-left) - 28px - 460px)));
-  grid-template-rows: minmax(0, 1fr);
-  gap: 14px;
-  padding: 14px 20px 20px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  padding: 12px 20px 20px;
   min-height: 0;
+
+  @media (max-height: 820px) {
+    padding-top: 6px;
+  }
+}
+
+.battle__col--centre {
+  grid-row: 2;
+  grid-column: 2;
 }
 
 .battle__side {
   position: relative;
+  // Over the strip: rows 1 and 2, on the page's own background so the tokens pass behind.
+  z-index: 1;
+  grid-row: 1 / 3;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
+
+  // The background reaches across the gap beside the centre column (and the board's edge
+  // padding), so nothing of the strip shows between a side column and the centre.
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: -12px;
+    bottom: 0;
+    background: var(--page-bg);
+    background-color: var(--page-base);
+    background-attachment: fixed;
+  }
+
+  &--left {
+    grid-column: 1;
+
+    &::before {
+      left: -20px;
+      right: -14px;
+    }
+  }
+
+  &--right {
+    grid-column: 3;
+
+    &::before {
+      left: -14px;
+      right: -20px;
+    }
+  }
 
   > .battle__col {
     flex: 1 1 0;

@@ -67,6 +67,11 @@ function groupNote(m: Message): string | null {
   return `to ${names.join(', ')}`
 }
 
+/** A line only the sender sees (the GM's monster rolls): sent to themselves alone. */
+function selfNote(m: Message): boolean {
+  return m.recipient_ids?.length === 1 && m.recipient_ids[0] === m.sender_id
+}
+
 /** "Iriel · Cast Zap (cantrip)." → ['Iriel', 'Cast Zap (cantrip).'] */
 function actionParts(body: string): [string, string] {
   const i = body.indexOf(' · ')
@@ -180,6 +185,7 @@ onBeforeUnmount(() => chat.setVisible(false))
             <span class="sr-only">Game: </span>
             <b v-if="actionParts(m.body)[0]">{{ actionParts(m.body)[0] }}</b>
             {{ actionParts(m.body)[1] }}
+            <span v-if="selfNote(m)" class="chat__only">Only you</span>
           </p>
           <time class="chat__action-time" :datetime="m.created_at">{{
             timeAgo(m.created_at)
@@ -441,6 +447,16 @@ onBeforeUnmount(() => chat.setVisible(false))
     color: var(--page-text);
     font-weight: 700;
   }
+}
+
+.chat__only {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--page-muted);
+  white-space: nowrap;
 }
 
 .chat__action-time {

@@ -7,7 +7,7 @@
 // own, from the `turn` slot) but no hero strip or result bar. A seated player in a system
 // without the hero editor (PF2e: `hero` false) is still a player, with the turn bar
 // but no hero strip or result bar (both read the editor). The turn bar steps aside
-// while the on-screen keyboard is open and on Chat and Scribe. With the keyboard open
+// while the on-screen keyboard is open and on Chat (with its Scribe toggle). With the keyboard open
 // the frame shrinks to what the keyboard leaves and keeps only the bar, the content and
 // the result, so the focused input stays in view with room to read (a 360×640 phone has
 // about 380px left).
@@ -31,7 +31,6 @@ defineSlots<{
 }>()
 
 const { gmControls, campaign } = useCampaignBoard()
-const scribe = useLoreAvailable()
 const features = useBattleFeatures()
 /**
  * A seated player whose system has no hero editor (the read-only hero card); keep in step
@@ -44,8 +43,8 @@ const role = computed(() =>
   phoneRole({ gmControls: gmControls.value, hero: props.hero || basicPlayer.value }),
 )
 const actions = computed(() => features.value.heroEditor)
-const tab = usePhoneTab(role, scribe, actions)
-const tabs = computed(() => phoneTabs(role.value, scribe.value, actions.value))
+const tab = usePhoneTab(role, actions)
+const tabs = computed(() => phoneTabs(role.value, actions.value))
 
 function go(next: PhoneTab) {
   if (tabs.value.includes(next)) tab.value = next
@@ -61,7 +60,7 @@ onBeforeUnmount(() => (mounted.value = false))
 
 const keyboard = useKeyboardOpen()
 const viewport = useViewportHeight()
-const talking = computed(() => tab.value === 'chat' || tab.value === 'scribe')
+const talking = computed(() => tab.value === 'chat')
 const showTurn = computed(() => !keyboard.value && !talking.value)
 
 // Each tab opens at its top.

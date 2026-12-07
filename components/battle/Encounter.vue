@@ -16,6 +16,7 @@ const props = defineProps<{
   picked?: string | null
   compact?: boolean
 }>()
+const gmRoll = useGmRoll()
 const selected = defineModel<string | null>('selected', { required: true })
 const emit = defineEmits<{ hero: [characterId: string] }>()
 
@@ -140,6 +141,12 @@ async function confirmRemove() {
         />
       </div>
     </div>
+    <!-- The GM's last monster roll, as the player's result shows under their actions. -->
+    <BattleResultBanner
+      :text="gmRoll.text.value"
+      note="Only you see this"
+      :seq="gmRoll.seq.value"
+    />
     <BoardAddCombatants v-if="compact" v-model="addOpen" :init="init" :roster="roster" />
     <UiDialog v-model="removeOpen" title="Remove from the encounter?" width="420px" alert>
       <p>{{ removing?.name }} leaves the turn order. Its index entry and journal page stay.</p>
