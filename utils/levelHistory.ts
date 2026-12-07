@@ -18,6 +18,7 @@ const PLAY_STATE = new Set([
   'levelHistory',
   'hp',
   'inventory',
+  'wornTracked',
   'notes',
   'backstory',
   'gold',

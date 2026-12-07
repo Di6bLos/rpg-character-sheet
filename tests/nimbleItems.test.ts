@@ -4,7 +4,7 @@ import { WEAPONS } from '../data/nimble/core'
 import type { InventoryItem, NimbleSheet } from '../types/sheets'
 import { ancestryBySlug } from '../data/nimble/ancestries'
 import { build, levelTo } from '../utils/nimbleAutoBuild'
-import { restoreLevel } from '../utils/levelHistory'
+import { recordLevel, restoreLevel } from '../utils/levelHistory'
 import {
   SPELL_SCROLL,
   armorPiece,
@@ -316,5 +316,25 @@ describe('removing an item (PR #89 review)', () => {
     itemsRemoved(sheet, [sword!, mail!], 1)
     expect(sheet.attacks.map((a) => a.name)).toEqual(['Dagger'])
     expect(sheet.ac).toBe(2)
+  })
+})
+
+describe('worn tracking outlives the last flagged item (PR #93 bot review)', () => {
+  it('a level lowered after deleting the only worn armor keeps the unarmored Armor', () => {
+    const sheet: NimbleSheet = {
+      ...hero(),
+      classSlug: 'commander',
+      inventory: [
+        { name: 'Rusty Mail', qty: '1', worn: true },
+        { name: 'Rope', qty: '1' },
+      ],
+    }
+    sheet.ac = wornArmor(sheet, 1).value
+    recordLevel(sheet, 2)
+    removeItem(sheet, sheet.inventory[0]!, 2)
+    const unarmored = sheet.ac
+    expect(unarmored).toBeLessThan(8)
+    restoreLevel(sheet, 1)
+    expect(sheet.ac).toBe(unarmored)
   })
 })
