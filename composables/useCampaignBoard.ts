@@ -1,5 +1,12 @@
 import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { MyCampaign, RosterEntry } from '~/types'
+import {
+  PENDING_HP_MS,
+  estimateHp,
+  overlayPendingHp,
+  type HpShown,
+  type PendingHp,
+} from '~/utils/heroHpChange'
 
 export type BoardMode = 'board' | 'console'
 
@@ -13,6 +20,12 @@ export interface CampaignBoardContext {
   gmControls: ComputedRef<boolean>
   roster: Ref<RosterEntry[]>
   reloadRoster: () => Promise<void>
+  /**
+   * Shows the GM's HP change on the roster at once (`estimateHp`), until the hero's sheet
+   * saves what its own rules made of it; `dropHpGuess` takes it back (the send failed).
+   */
+  guessHp: (characterId: string, amount: number) => void
+  dropHpGuess: (characterId: string) => void
   /** `/campaigns/:id/board` or `/campaigns/:id/gm`. */
   base: ComputedRef<string>
 }
@@ -38,8 +51,47 @@ export function provideCampaignBoard(mode: BoardMode): CampaignBoardContext & {
     () => `/campaigns/${campaignId.value}/${mode === 'console' ? 'gm' : 'board'}`,
   )
 
+  const hpGuesses = new Map<string, PendingHp>()
+
+  function shownHp(entry: RosterEntry): HpShown {
+    return { hp: entry.summary?.hp ?? 0, tempHp: entry.summary?.tempHp ?? 0 }
+  }
+  function setShown(entry: RosterEntry, hp: HpShown) {
+    entry.summary = { ...entry.summary, hp: hp.hp, tempHp: hp.tempHp }
+  }
+
   async function reloadRoster() {
-    roster.value = await store.roster(campaignId.value)
+    const rows = await store.roster(campaignId.value)
+    if (hpGuesses.size) {
+      const loaded = new Map<string, HpShown>()
+      for (const e of rows) if (e.character_id) loaded.set(e.character_id, shownHp(e))
+      const { shown, left } = overlayPendingHp(loaded, hpGuesses, Date.now())
+      hpGuesses.clear()
+      for (const [id, p] of left) hpGuesses.set(id, p)
+      for (const e of rows) {
+        const hp = e.character_id ? shown.get(e.character_id) : undefined
+        if (hp) setShown(e, hp)
+      }
+    }
+    roster.value = rows
+  }
+
+  function guessHp(characterId: string, amount: number) {
+    const entry = roster.value.find((e) => e.character_id === characterId)
+    if (!entry) return
+    const now = shownHp(entry)
+    const before = hpGuesses.get(characterId)
+    const guess = estimateHp(now, entry.summary?.hpMax ?? 0, amount)
+    hpGuesses.set(characterId, {
+      base: before?.base ?? now,
+      guess,
+      until: Date.now() + PENDING_HP_MS,
+    })
+    setShown(entry, guess)
+  }
+
+  function dropHpGuess(characterId: string) {
+    hpGuesses.delete(characterId)
   }
 
   async function load() {
@@ -62,6 +114,8 @@ export function provideCampaignBoard(mode: BoardMode): CampaignBoardContext & {
     gmControls,
     roster,
     reloadRoster,
+    guessHp,
+    dropHpGuess,
     base,
   }
   provide(KEY, ctx)
