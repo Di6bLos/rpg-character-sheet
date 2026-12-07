@@ -12,6 +12,7 @@ import {
   letter,
   newRoundStart,
   slainInOrder,
+  awayInOrder,
   renamedCombatant,
   sortOrder,
   syncSummonRows,
@@ -378,6 +379,24 @@ describe('newRoundStart', () => {
     ).toEqual({ active: 'b', round: 2 }))
   it('falls back to the top when everyone is skipped', () =>
     expect(newRoundStart([{ id: 'a' }], 1, () => true)).toEqual({ active: 'a', round: 2 }))
+})
+
+describe('awayInOrder', () => {
+  const rows = [
+    { kind: 'pc' as const, away: true, character_id: 'sable' },
+    { kind: 'pc' as const, away: false, character_id: 'iriel' },
+  ]
+  it('is the hero who left, and their summons, but not anyone else', () => {
+    expect(awayInOrder({ kind: 'pc', away: true, summon_key: null }, rows)).toBe(true)
+    expect(awayInOrder({ kind: 'pc', away: false, summon_key: null }, rows)).toBe(false)
+    expect(awayInOrder({ kind: 'summon', away: false, summon_key: 'sable:minion:1' }, rows)).toBe(
+      true,
+    )
+    expect(awayInOrder({ kind: 'summon', away: false, summon_key: 'iriel:spirit:1' }, rows)).toBe(
+      false,
+    )
+    expect(awayInOrder({ kind: 'monster', away: false, summon_key: null }, rows)).toBe(false)
+  })
 })
 
 describe('slainInOrder', () => {

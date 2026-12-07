@@ -304,6 +304,21 @@ export function newRoundStart<T extends { id: string }>(
  * death value). A hero who is down but still dying keeps their turn for death saves and
  * recovery checks; summons don't take turns.
  */
+/**
+ * A combatant whose player left the encounter (`away`): the hero's own row, or a summon of
+ * theirs (`summon_key` starts with the hero's character id). Turns go past it, and the strip
+ * shows it dimmed, keeping its place for the hero's return.
+ */
+export function awayInOrder(
+  row: Pick<InitiativeRow, 'kind' | 'away' | 'summon_key'>,
+  rows: readonly Pick<InitiativeRow, 'kind' | 'away' | 'character_id'>[],
+): boolean {
+  if (row.away) return true
+  if (row.kind !== 'summon' || !row.summon_key) return false
+  const owner = summonOwner(row.summon_key)
+  return rows.some((r) => r.kind === 'pc' && r.character_id === owner && r.away)
+}
+
 export function slainInOrder(
   row: Pick<InitiativeRow, 'kind' | 'hp_band'>,
   hero: { dead: boolean } | null,

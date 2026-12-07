@@ -41,6 +41,8 @@ const ownDice = computed(() => auth.profile?.own_dice ?? false)
 
 /** HeroScope's live sheet editor for this hero, once loaded. */
 const host = inject(BOARD_HERO, null)
+/** The editor for Leave / Rejoin encounter, once it has loaded. */
+const seatEditor = () => host?.value ?? null
 const editor = computed(() => {
   const ed = host?.value
   return ed && ed.draft.value.id === props.characterId ? ed : null
@@ -231,6 +233,7 @@ const sub = computed(() => [round.value, result.value].filter(Boolean).join(' ·
             : 'Roll initiative'
       }}
     </button>
+    <BattleEncounterSeat :source="seatEditor" />
   </section>
 </template>
 

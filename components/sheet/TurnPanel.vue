@@ -214,6 +214,7 @@ const captioned = computed(() => !!props.turn.reaction)
         >
           End turn
         </button>
+        <BattleEncounterSeat />
       </div>
     </div>
     <NimbleDiceEntry

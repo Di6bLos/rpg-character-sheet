@@ -10,6 +10,8 @@ export interface SeatedInitiative {
   combatantId: string
   initiative: number
   rolled: boolean
+  /** The player left the encounter; the row waits, as it was, for them to rejoin. */
+  away: boolean
 }
 
 /**
@@ -61,6 +63,7 @@ export function useCampaignEncounter(
             combatantId: mine.id,
             initiative: mine.initiative,
             rolled: mine.initiative_rolled ?? true,
+            away: mine.away ?? false,
           }
         : null
       if (!enc.error) {

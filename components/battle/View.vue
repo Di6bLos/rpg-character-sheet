@@ -10,7 +10,7 @@
 // the slot's `system`). PF2e (`features.heroEditor` false) gives a seated player a read-only hero card
 // (HeroBasic) and a basic turn line with Roll initiative (TurnBasic); the other heroes are in
 // the party list (right column, tablet drawer, phone Party tab), not repeated in the centre.
-import { downSummonKeys, slainInOrder } from '~/utils/initiative'
+import { awayInOrder, downSummonKeys, slainInOrder } from '~/utils/initiative'
 import { heroGone } from '~/utils/roster'
 import type { PhoneTab } from '~/utils/boardLayout'
 
@@ -23,9 +23,11 @@ const tablet = computed(() => layout.value === 'tablet')
 const phoneFrame = ref<{ tab: PhoneTab; go: (tab: PhoneTab) => void } | null>(null)
 const snackbar = useSnackbarStore()
 
-// Next turn and New round pass over slain monsters and dead heroes (not the dying).
+// Next turn and New round pass over slain monsters and dead heroes (not the dying), and
+// heroes who left the encounter (with their summons) until they rejoin.
 const init = useInitiative(campaignId, isGm, {
   skip: (row) =>
+    awayInOrder(row, init.rows.value) ||
     slainInOrder(
       row,
       row.kind === 'pc'

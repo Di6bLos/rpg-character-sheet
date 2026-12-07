@@ -16,7 +16,7 @@
 // portrait, in a shorter strip.
 import type { RosterEntry } from '~/types'
 import type { TurnRow, useInitiative } from '~/composables/useInitiative'
-import { summonOwner } from '~/utils/initiative'
+import { awayInOrder, summonOwner } from '~/utils/initiative'
 import { conditionLabels, heroDead, hpClass } from '~/utils/roster'
 import {
   activeKey,
@@ -107,7 +107,13 @@ function hpLabel(c: TurnRow): string {
 }
 
 function tokenTitle(c: TurnRow): string {
+  if (isAway(c)) return `${c.name} (left the encounter: keeps this place to rejoin)`
   return unseated(c) ? `${c.name} (not seated at this table)` : c.name
+}
+
+/** Left the encounter (or a summon of a hero who did): turns go past it until they rejoin. */
+function isAway(c: TurnRow): boolean {
+  return awayInOrder(c, props.init.rows.value)
 }
 
 function conditions(c: TurnRow): string[] {
@@ -501,6 +507,7 @@ function onFocus(slot: Slot, e: FocusEvent) {
               'is-foe': c.kind !== 'pc' && c.kind !== 'summon',
               'is-summon': c.kind === 'summon',
               'is-down': isDown(c),
+              'is-away': isAway(c),
             }"
           >
             <UiTooltip
@@ -522,7 +529,7 @@ function onFocus(slot: Slot, e: FocusEvent) {
                     ? countOf(c) > 1
                       ? `${countOf(c)} ${summonLabel(c)}, summons, act on their summoner's turn`
                       : `${summonName(c)}, summon, acts on its summoner's turn${hpLabel(c) ? `, ${hpLabel(c)}` : ''}`
-                    : `${c.name}, ${c.initiative_rolled ? `initiative ${c.initiative}` : 'waiting for Initiative'}${hpLabel(c) ? `, ${hpLabel(c)}` : ''}`
+                    : `${c.name}${isAway(c) ? ', left the encounter' : ''}, ${c.initiative_rolled ? `initiative ${c.initiative}` : 'waiting for Initiative'}${hpLabel(c) ? `, ${hpLabel(c)}` : ''}`
                 "
                 @click="onToken(c)"
                 @contextmenu="onContextMenu(slot, $event)"
@@ -546,7 +553,8 @@ function onFocus(slot: Slot, e: FocusEvent) {
                   :title="c.initiative_rolled ? 'Initiative' : 'Waiting for their Initiative roll'"
                   >{{ c.initiative_rolled ? c.initiative : '–' }}</span
                 >
-                <span v-if="slot.now" class="tok__badge tok__badge--now">Acting</span>
+                <span v-if="isAway(c)" class="tok__badge tok__badge--away">Away</span>
+                <span v-else-if="slot.now" class="tok__badge tok__badge--now">Acting</span>
                 <span v-else-if="slot.next" class="tok__badge">Next</span>
                 <span
                   v-if="countOf(c) > 1"
@@ -790,6 +798,18 @@ function onFocus(slot: Slot, e: FocusEvent) {
     opacity: 0.7;
   }
 
+  // Left the encounter: kept in its place, dashed and faint, until the player rejoins.
+  &.is-away {
+    opacity: 0.45;
+    filter: grayscale(0.8);
+    border-style: dashed;
+
+    &:hover,
+    &:focus-within {
+      opacity: 0.9;
+    }
+  }
+
   // Already acted (an earlier round, or this round before the acting token).
   &.is-done {
     opacity: 0.5;
@@ -881,6 +901,11 @@ function onFocus(slot: Slot, e: FocusEvent) {
   &--now {
     background: var(--accent);
     color: var(--on-accent);
+  }
+
+  &--away {
+    color: var(--page-soft);
+    border-color: var(--line);
   }
 }
 

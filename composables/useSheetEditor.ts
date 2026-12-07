@@ -28,6 +28,10 @@ export interface SheetEditor<T extends AnySheet = AnySheet> {
   campaignId: Ref<string | null>
   /** The hero is seated in the GM's encounter: the tracker runs it, not the player. */
   gmEncounter: Ref<boolean>
+  /** The hero has a row on the GM's tracker (any system), away or not. */
+  onTracker: Ref<boolean>
+  /** The player left the GM's encounter; the hero's row waits for them to rejoin. */
+  trackerAway: Ref<boolean>
   /** Whose turn the GM's tracker is on (a character id; null between turns or for a creature). */
   trackerTurnId: Ref<string | null>
   /** The tracker's round while a turn is running, else null. */
@@ -474,6 +478,8 @@ export function provideSheetEditor(
     campaignName,
     campaignId,
     gmEncounter,
+    onTracker: computed(() => encounter.seated.value === true),
+    trackerAway: computed(() => encounter.hero.value?.away === true),
     trackerTurnId: encounter.turnCharacterId,
     trackerRound: encounter.round,
     uploadingPortrait,

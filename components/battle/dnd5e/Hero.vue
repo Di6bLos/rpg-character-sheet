@@ -35,6 +35,7 @@ const {
   hitDie,
   hdDie,
   pools,
+  restBlocked,
   shortOpen,
   longOpen,
   confirmShort,
@@ -316,8 +317,11 @@ const abilities = computed(() =>
           :key="p.die"
           type="button"
           class="btn btn--ghost btn--sm"
-          :disabled="!canEdit || p.left < 1 || dead"
-          :title="`Roll a d${p.die} + CON and heal that much (at least 1), as on a Short Rest (SRD 5.2.1 p. 186)`"
+          :disabled="!canEdit || p.left < 1 || dead || !!restBlocked"
+          :title="
+            restBlocked ||
+            `Roll a d${p.die} + CON and heal that much (at least 1), as on a Short Rest (SRD 5.2.1 p. 186)`
+          "
           @click="hitDie(undefined, p.die)"
         >
           {{ pools.length > 1 ? `Spend a d${p.die}` : 'Spend a Hit Die' }}
@@ -325,7 +329,8 @@ const abilities = computed(() =>
         <button
           type="button"
           class="btn btn--ghost btn--sm"
-          :disabled="!canEdit"
+          :disabled="!canEdit || !!restBlocked"
+          :title="restBlocked || undefined"
           @click="shortOpen = true"
         >
           Short Rest
@@ -333,7 +338,8 @@ const abilities = computed(() =>
         <button
           type="button"
           class="btn btn--ghost btn--sm"
-          :disabled="!canEdit"
+          :disabled="!canEdit || !!restBlocked"
+          :title="restBlocked || undefined"
           @click="longOpen = true"
         >
           Long Rest

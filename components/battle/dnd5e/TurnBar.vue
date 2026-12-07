@@ -166,6 +166,7 @@ const steps = computed(() => model.value.steps)
       >
         End turn
       </button>
+      <BattleEncounterSeat />
     </div>
   </section>
 </template>

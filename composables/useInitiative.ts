@@ -38,6 +38,7 @@ function fromCombatant(c: Combatant): TurnRow {
     actions_max: c.actions_max,
     actions_used: c.actions_used,
     initiative_rolled: c.initiative_rolled ?? true,
+    away: c.away ?? false,
   }
 }
 
@@ -152,6 +153,7 @@ export function useInitiative(
         summon_key: r.summon_key ?? null,
         conditions: r.conditions ?? [],
         initiative_rolled: r.initiative_rolled ?? true,
+        away: r.away ?? false,
       }))
     }
   }

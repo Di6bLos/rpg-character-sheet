@@ -248,10 +248,12 @@ function rest(period: 'minute' | '10min' | 'hour') {
   if (canEdit.value) claim('vit:rest', () => say(timePasses(sheet.value, period)))
 }
 
+// No night's rest during an encounter (the GM's, away too, or the hero's own).
+const { restBlocked } = useEncounterSeat()
 const restOpen = ref(false)
 function confirmRest() {
   restOpen.value = false
-  if (!canEdit.value) return
+  if (!canEdit.value || restBlocked.value) return
   claim('vit:rest', () =>
     say(`${nightsRest(sheet.value, level.value)} ${dailyPreparations(sheet.value)}`),
   )
@@ -650,7 +652,13 @@ function confirmRest() {
         1 hour
       </button>
     </div>
-    <button type="button" class="btn btn--ghost" :disabled="!canEdit" @click="restOpen = true">
+    <button
+      type="button"
+      class="btn btn--ghost"
+      :disabled="!canEdit || !!restBlocked"
+      :title="restBlocked || undefined"
+      @click="restOpen = true"
+    >
       Rest for the night
     </button>
     <p v-if="resultIn('vit:rest')" class="roll-status" role="status" aria-live="polite">

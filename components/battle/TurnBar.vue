@@ -258,6 +258,7 @@ const subLine = computed(() => [headTail.value, subRest.value].filter(Boolean).j
       >
         End turn
       </button>
+      <BattleEncounterSeat />
     </div>
 
     <div v-if="sheet.casting.actions" class="turn__casting">
