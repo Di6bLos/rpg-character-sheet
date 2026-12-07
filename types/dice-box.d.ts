@@ -11,6 +11,14 @@ declare module '@3d-dice/dice-box-threejs' {
   export default class DiceBox {
     constructor(selector: string, config?: Record<string, unknown>)
     diceList: DiceMesh[]
+    /** Makes each die; its colour set is the one applied when the die is made. */
+    DiceFactory: {
+      create(type: string): DiceMesh | null
+      applyColorSet(colorset: unknown): void
+    }
+    DiceColors: { makeColorSet(colorset: Record<string, unknown>): Promise<unknown> }
+    /** The player's colour set, as the library made it. */
+    colorData: unknown
     /** The cannon-es world; `step` advances the physics by one fixed step. */
     world: { step(dt: number): void }
     /** 'simulate' while finding where the dice land, 'throw' while it plays on screen. */

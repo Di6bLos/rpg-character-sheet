@@ -219,7 +219,8 @@ export function rollCheckTwice(
       sides: 20,
       dice: [a, b],
       dropped: [first ? 1 : 0],
-      primary: first ? 0 : 1,
+      // The kept d20 of advantage or fortune is no Primary Die (that's Nimble's alone).
+      primary: -1,
       explosions: [],
       extra: null,
       mod: bonus,

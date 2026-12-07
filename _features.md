@@ -397,6 +397,7 @@ Plan: scrape Archives of Nethys, build a rules bible and library PDFs, then type
 - [x] Advantage / Disadvantage stack: each click adds a die (×2, ×3), the other chip cancels a level, × clears the dice and the odds
 - [x] Advantage / Disadvantage on the skill checks modal too (stacking in Nimble, once in 5e)
 - [x] A Clear button beside Advantage / Disadvantage
+- [x] Nimble's Primary Die in its own colour in the dice tray (the complement of the dice colour)
 - [x] Dice tray as a toggle under the hero card on tablets; on phones a Dice bottom tab, and the Scribe a toggle inside the Chat tab
 - [x] GM monster rolls in the GM's own battle log ("Only you"), never the party's
 - [x] Monster roll banner in the Encounter panel, mirroring the player's; banners hide after a countdown drawn as a border running out around their Undo / Dismiss button
