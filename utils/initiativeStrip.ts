@@ -44,3 +44,41 @@ export function browseBounds(
   const L = roundLength(n)
   return { min: L - cursor, max: round * L + L - 1 - cursor }
 }
+
+/**
+ * The strip's row of tokens: the turn order with each hero's summons right after them. Slain
+ * summons are left out (`alive`), so one summoned again comes back; summons of one kind
+ * (`kindOf`: Shadowmancer minions) share one token, and `counts` says how many it stands for
+ * (by the token's id). Summons don't take turns, so `turnAfter` keeps using the order itself;
+ * only the strip draws them.
+ */
+export function stripOrder<
+  T extends { id: string; kind: string; character_id: string | null; summon_key?: string | null },
+>(
+  order: T[],
+  rows: T[],
+  opts: { alive?: (r: T) => boolean; kindOf?: (r: T) => string } = {},
+): { row: T[]; counts: Map<string, number> } {
+  const alive = opts.alive ?? (() => true)
+  const kindOf = opts.kindOf ?? ((r: T) => r.id)
+  const counts = new Map<string, number>()
+  const byOwner = new Map<string, T[]>()
+  const first = new Map<string, T>()
+  for (const r of rows) {
+    if (r.kind !== 'summon' || !r.summon_key || !alive(r)) continue
+    const owner = r.summon_key.slice(0, r.summon_key.indexOf(':'))
+    const group = `${owner}\u0000${kindOf(r)}`
+    const lead = first.get(group)
+    if (lead) {
+      counts.set(lead.id, (counts.get(lead.id) ?? 1) + 1)
+      continue
+    }
+    first.set(group, r)
+    counts.set(r.id, 1)
+    byOwner.set(owner, [...(byOwner.get(owner) ?? []), r])
+  }
+  const row = order.flatMap((c) =>
+    c.kind === 'pc' && c.character_id ? [c, ...(byOwner.get(c.character_id) ?? [])] : [c],
+  )
+  return { row, counts }
+}
