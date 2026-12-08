@@ -34,6 +34,9 @@ if (props.pf2e) {
     },
   )
 }
+// End turn passes the GM's initiative to the next combatant.
+const passTurn = usePassTurn(props.init)
+const finishTurn = () => passTurn(() => model.value.finishTurn())
 const active = computed(() => model.value.active)
 const inEncounter = computed(() => model.value.inEncounter)
 
@@ -182,7 +185,7 @@ const steps = computed(() => model.value.steps)
         type="button"
         class="btn btn--sm"
         :disabled="!canEdit"
-        @click="model.finishTurn()"
+        @click="finishTurn"
       >
         End turn
       </button>

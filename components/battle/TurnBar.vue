@@ -64,7 +64,10 @@ function step<A extends unknown[]>(label: string, fn: (...args: A) => unknown) {
 }
 const startEncounter = step('New encounter', beginEncounter)
 const beginTurn = step('Start turn', startTurnStep)
-const finishTurn = step('End turn', endTurnStep)
+const passTurn = usePassTurn(props.init)
+const endTurnUndoable = step('End turn', endTurnStep)
+// End turn passes the GM's initiative to the next combatant (and ends this click's Undo).
+const finishTurn = () => passTurn(endTurnUndoable)
 const nextRound = step('New round', newRoundStep)
 const finishEncounter = step('End encounter', endEncounterStep)
 
