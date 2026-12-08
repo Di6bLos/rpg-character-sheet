@@ -46,6 +46,17 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Solo battle screen
+
+- [x] `/character/:id/battle` plays one hero from the battle board without a campaign, for every
+      system: the hero column, turn bar (the sheet's own New encounter → Initiative → Start / End
+      turn steps), action tiles, dice roller with Skills, and Undo. Phones get Actions / Hero / Dice
+      tabs. No initiative strip, party, chat or Scribe; results show in the result bar.
+- [x] The sheet's bar links to it ("Play solo") for a hero at no table, and to the campaign's
+      battle board ("Battle board") for a seated one; a seated hero's solo URL points to its board.
+- [x] The Vitals panels' AC badge wraps under HP in a narrow column instead of covering the HP +
+      button (the battle board's hero column).
+
 ## 2026-12-08 — PF2e on the battle board
 
 PF2e heroes now play from the battle board the way Nimble and 5e heroes do, so the sheet can

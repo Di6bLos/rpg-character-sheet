@@ -124,6 +124,17 @@ useHead({ title: () => `${draft.value.name} · Lantern` })
       </nav>
       <div v-if="editable" class="row" style="gap: 10px">
         <DiceButton />
+        <!-- Play happens on the battle board: the campaign's, or the solo one for a hero at no table. -->
+        <NuxtLink
+          :to="
+            campaignId
+              ? `/campaigns/${campaignId}/board/battle`
+              : `/character/${character.id}/battle`
+          "
+          class="btn btn--ghost"
+        >
+          {{ campaignId ? 'Battle board' : 'Play solo' }}
+        </NuxtLink>
         <button
           type="button"
           class="btn btn--ghost"

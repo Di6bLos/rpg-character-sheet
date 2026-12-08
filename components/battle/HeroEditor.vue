@@ -19,12 +19,21 @@ const props = defineProps<{
   round: number | null
   downSummons: string[]
   basic?: boolean
+  /** The solo battle screen: a plain sheet editor, no tracker, no live link to a table. */
+  solo?: boolean
 }>()
 
-const editor = provideBoardSheetEditor(props.character, {
-  canEdit: toRef(props, 'canEdit'),
-  campaignName: props.campaignName,
-})
+const editor = props.solo
+  ? provideSheetEditor(props.character, {
+      canEdit: props.canEdit,
+      campaignName: props.campaignName,
+      campaignId: null,
+    })
+  : provideBoardSheetEditor(props.character, {
+      canEdit: toRef(props, 'canEdit'),
+      campaignName: props.campaignName,
+    })
+if (props.solo) watch(toRef(props, 'canEdit'), (on) => (editor.canEdit.value = on))
 const tracker = {
   characterId: props.character.id,
   // Away from the encounter the tracker's turns don't reach the sheet (it's out of combat;
@@ -36,20 +45,23 @@ const tracker = {
   round: toRef(props, 'round'),
 }
 const system = props.character.system
-if (system === 'nimble' && !props.basic) {
-  useBoardTurnSteps(editor, { ...tracker, downSummons: toRef(props, 'downSummons') })
-  // Party cards stay live, and the turn passes once the hero is out of actions.
-  useBattleLiveHero(editor, tracker)
-} else if (system === 'pf2e') {
-  usePf2eTrackerTurnSteps(editor, tracker)
-  // Party cards stay live (the automatic turn pass reads Nimble's actions, so it stays off).
-  if (!props.basic) useBattleLiveHero(editor, tracker)
-} else if (system === 'dnd5e') {
-  useDnd5eTrackerTurnSteps(editor, tracker)
-  if (!props.basic) {
-    useDnd5eBoardSummons(editor, { ...tracker, downSummons: toRef(props, 'downSummons') })
-    // Party cards stay live (the automatic turn pass reads Nimble's actions, so it stays off).
+// Solo: the sheet's own turn steps (New encounter → Start / End turn), with no tracker to follow.
+if (!props.solo) {
+  if (system === 'nimble' && !props.basic) {
+    useBoardTurnSteps(editor, { ...tracker, downSummons: toRef(props, 'downSummons') })
+    // Party cards stay live, and the turn passes once the hero is out of actions.
     useBattleLiveHero(editor, tracker)
+  } else if (system === 'pf2e') {
+    usePf2eTrackerTurnSteps(editor, tracker)
+    // Party cards stay live (the automatic turn pass reads Nimble's actions, so it stays off).
+    if (!props.basic) useBattleLiveHero(editor, tracker)
+  } else if (system === 'dnd5e') {
+    useDnd5eTrackerTurnSteps(editor, tracker)
+    if (!props.basic) {
+      useDnd5eBoardSummons(editor, { ...tracker, downSummons: toRef(props, 'downSummons') })
+      // Party cards stay live (the automatic turn pass reads Nimble's actions, so it stays off).
+      useBattleLiveHero(editor, tracker)
+    }
   }
 }
 
