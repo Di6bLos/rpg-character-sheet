@@ -65,6 +65,12 @@ against later work.
   (`cc8f4f3`, `1d58dd5`, `aecb9ed`).
 - Reviewed Nimble conditions and polished board result banners, dice placement and layout
   (`06c9c08`, `0981822`).
+- Fixed review findings on the release: a failed ally send keeps the healing or buff on offer
+  and says so; PF2e Bless (always on the caster) offers itself for an ally too; a single-target
+  5e buff sent to an ally comes off the caster, who keeps the Concentration; the automatic turn
+  pass checks the round as well, so two GM tabs can't pass a lone survivor's turn twice; a 5e
+  hero at Exhaustion 6 counts as dead (turns skip them); the GM's last monster roll no longer
+  shows on another campaign's board; the death save help says a Stable hero stops rolling.
 
 ## 2026-12-06 — Board and sheet fixes
 
