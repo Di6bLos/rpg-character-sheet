@@ -71,7 +71,7 @@ export type BattleTile = BattleAction & {
   oddsText?: string
   /** The weapon card's toggles (5e: Two hands, Off-hand, Sneak Attack, riders; Nimble: +1d4, Zealot). */
   grips?: BattleGrip[]
-  /** Nimble: the weapon's properties with their rules (the sheet card's SheetRuleList). */
+  /** A weapon's properties (5e: and its mastery) with their rules, the sheet card's SheetRuleList. */
   ruleParts?: { label: string; title?: string; text?: string }[]
   /** Nimble: the hero's Key Stat, so the details read "KEY" as a number (NimbleRulesText). */
   keyValue?: { value: number; stats: NimbleStat[] } | null

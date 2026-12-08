@@ -172,6 +172,18 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
       offTurn: false,
       unavailable: costWhy(sheet.value, c.plan.cost),
       oddsText: [attacks.oddsText(c.plan), attacks.modeLabel(c.plan)].filter(Boolean).join(' · '),
+      ruleParts: [
+        ...c.props,
+        ...(c.masteryName
+          ? [
+              {
+                label: `${c.masteryName}${c.plan.mastery ? '' : ' (no mastery)'}`,
+                title: c.masteryName,
+                text: MASTERY_TEXT[c.masteryName as keyof typeof MASTERY_TEXT],
+              },
+            ]
+          : []),
+      ],
       grips: gripsOf(c),
       use: () => run(c.plan.name, { ...attacks.typed, key: c.key }, () => attacks.attack(c)),
     })),
