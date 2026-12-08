@@ -222,7 +222,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           w.key === ''
             ? use
             : w.key === 'blood'
-              ? () => spells.cast(s, true)
+              ? () => spells.cast(s, true, undefined, roll)
               : () => spells.cast(s, false, w.key as AltKey, roll),
       })),
     }
