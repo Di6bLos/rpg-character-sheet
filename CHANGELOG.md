@@ -46,6 +46,19 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Redesign: hero builders
+
+- [x] The Nimble, Pathfinder 2e and 5e builders share one frame (`BuilderFlow`): a step rail with
+      what each step picked, the step, and a "Your hero" preview that fills in as you pick
+      (stats with the key ones marked, Hit Points, what the class gives at level 1, a Library
+      link). Tablet turns the rail into a strip; phones get a progress strip and no preview.
+- [x] The app bar names the builder and step and offers Discard, which asks first once anything
+      is picked (Reconfigure: Cancel, back to the sheet). The Back / status / Continue footer
+      owns the bottom on every size.
+- [x] Steps you haven't reached yet are no longer marked done.
+- [x] The footer says what the current step still needs ("To continue: Choose a hero class")
+      before showing the picks so far; long Nimble class names keep their card margins.
+
 ## 2026-12-08 — Redesign: library
 
 - [x] The Library is three panes (redesign `Lib*`): a rail with the sections, the system picker and

@@ -126,10 +126,12 @@ defineEmits<{ select: [] }>()
 .hero__name {
   margin-top: 6px;
   font-family: var(--font-heading);
-  font-size: 18px;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  // Shrinks a little in narrow cards so long names (Shadowmancer) keep their margins.
+  font-size: clamp(15px, 1.4vw, 18px);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 
 .hero__tagline {
