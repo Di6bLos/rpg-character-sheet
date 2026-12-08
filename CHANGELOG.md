@@ -46,6 +46,21 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Redesign: library
+
+- [x] The Library is three panes (redesign `Lib*`): a rail with the sections, the system picker and
+      the section's filters; the list; and a detail pane that replaces the modals. Rules, Classes
+      and Documents give the detail the wider column.
+- [x] The search moves into the app bar (over the list on phones). On tablet the sections are a
+      chip row (its edges fade while more chips are past them) and the filters open in a side
+      drawer, the Filters button counting the ones on; on phones a bottom sheet.
+- [x] Phones open an entry as a full-screen view with Back; Rules stays inline there.
+- [x] Spells, Feats, Backgrounds and Species use one card list at every size, with a sort select,
+      in place of the sortable tables. The open entry is marked in the list.
+- [x] Documents is its own tab (`?doc=`): Upload in the header, the document's facts in the detail
+      pane with Read, Report and Remove. Removing the open document closes it.
+- [x] Removed the unused `useStuck` composable and `.sticky-bar` styles.
+
 ## 2026-12-08 — Redesign: settings
 
 - Settings is one page of sections with a sticky list beside it that follows the scroll

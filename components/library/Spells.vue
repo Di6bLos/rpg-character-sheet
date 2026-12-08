@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// Library → Spells: every spell of a game system as a searchable, sortable table (a card list
-// on phones) in folding sections by level (cantrips, then ranks, tiers or levels; PF2e focus
+// Library → Spells: every spell of a game system as a searchable, sortable card list in the
+// list pane, in folding sections by level (cantrips, then ranks, tiers or levels; PF2e focus
 // spells together), filtered by rank or tier, tradition or school and the rest; a row opens the
-// spell's full text. The search, filters, sort and open spell are in the URL (?tab=spells&
+// spell's full text in the detail pane (LibraryDetail); search and filters go through LibraryTools. The search, filters, sort and open spell are in the URL (?tab=spells&
 // system=pf2e&q=fire&rank=3&sort=actions&spell=spell-1530) so a link opens the same view; which
 // sections are open is remembered per browser (useLibrarySections). PF2e has ~1,200 spells, so
 // a section renders its rows only while open, 100 at a time, filtered from text lower-cased once.
@@ -45,7 +45,6 @@ import {
   searchable,
   sourceLabel,
   writeSpellQuery,
-  type SortDir,
   type SpellColumn,
   type SpellQuery,
 } from '~/utils/libraryCompendium'
@@ -436,14 +435,7 @@ const loading = computed(
   () => ((pf2e.value && !pf2eSpells.value) || (dnd5e.value && !dnd5eSpells.value)) && !failed.value,
 )
 
-function sortBy(key: string) {
-  const dir: SortDir = sortKey.value === key && state.value.dir === 'asc' ? 'desc' : 'asc'
-  update({ sort: key === DEFAULT_SPELL_SORT && dir === 'asc' ? '' : key, dir })
-}
-const ariaSort = (key: string) =>
-  sortKey.value === key ? (state.value.dir === 'desc' ? 'descending' : 'ascending') : undefined
-
-const phoneSort = computed({
+const sortPick = computed({
   get: () => sortKey.value,
   set: (key: string) => update({ sort: key === DEFAULT_SPELL_SORT ? '' : key, dir: 'asc' }),
 })
@@ -455,26 +447,6 @@ function flipDir() {
 function toggle(list: string[], id: string): string[] {
   return list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
 }
-const activeFilters = computed(() => {
-  const s = state.value
-  return [
-    s.rank,
-    s.kind.length,
-    s.trad.length,
-    s.cls,
-    s.trait,
-    s.tier,
-    s.school.length,
-    s.rare,
-    s.level,
-    s.conc,
-    s.ritual,
-    s.time.length,
-    s.src.length,
-  ].filter(Boolean).length
-})
-/** Phones fold the filters away behind a button, so the list starts near the top. */
-const filtersOpen = ref(false)
 const filtering = computed(() => {
   const s = state.value
   return !!(
@@ -521,17 +493,6 @@ const level = selectModel('level')
 const conc = selectModel('conc')
 const ritual = selectModel('ritual')
 
-// --- Phones get cards ------------------------------------------------------------------
-const phone = ref(false)
-let media: MediaQueryList | undefined
-const onMedia = (e: MediaQueryListEvent | MediaQueryList) => (phone.value = e.matches)
-onMounted(() => {
-  media = window.matchMedia('(max-width: 640px)')
-  onMedia(media)
-  media.addEventListener('change', onMedia)
-})
-onBeforeUnmount(() => media?.removeEventListener('change', onMedia))
-
 // --- Reading a spell ---------------------------------------------------------------
 // The open spell is the URL's `spell` (a PF2e id, a Nimble name), so a link opens it too.
 const reading = computed<SpellView | null>(() => {
@@ -563,21 +524,12 @@ const readingOpen = computed({
     if (!open) readSpell()
   },
 })
-
-const toolbarEl = ref<HTMLElement | null>(null)
-const toolbarStuck = useStuck(toolbarEl)
 </script>
 
 <template>
   <div class="spells">
-    <div ref="toolbarEl" class="toolbar sticky-bar" :class="{ 'is-stuck': toolbarStuck }">
-      <LibrarySystemPicker
-        :current="sys?.id"
-        :is-ready="isReady"
-        what="spells"
-        @pick="pickSystem"
-      />
-      <div class="search">
+    <LibraryTools>
+      <template #search>
         <label for="spells-q" class="sr-only">Search {{ sys?.label }} spells</label>
         <input
           id="spells-q"
@@ -586,173 +538,180 @@ const toolbarStuck = useStuck(toolbarEl)
           type="search"
           :placeholder="`Search ${sys?.label ?? ''} spells`"
         />
-      </div>
-    </div>
-
-    <button
-      v-if="sys && phone"
-      type="button"
-      class="btn btn--ghost filters__toggle"
-      :aria-expanded="filtersOpen"
-      aria-controls="spells-filters"
-      @click="filtersOpen = !filtersOpen"
-    >
-      Filters<template v-if="activeFilters"> ({{ activeFilters }})</template>
-      <span aria-hidden="true">{{ filtersOpen ? '▲' : '▼' }}</span>
-    </button>
-    <div
-      v-if="sys"
-      v-show="!phone || filtersOpen"
-      id="spells-filters"
-      class="filters"
-      role="group"
-      aria-label="Filter spells"
-    >
-      <template v-if="pf2e">
-        <div class="field">
-          <label for="spells-rank">Rank</label>
-          <select id="spells-rank" v-model="rank" class="input">
-            <option value="">Any rank</option>
-            <option value="0">Cantrip</option>
-            <option v-for="r in pf2eRanks" :key="r" :value="String(r)">Rank {{ r }}</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="spells-class">Class</label>
-          <select id="spells-class" v-model="cls" class="input">
-            <option value="">Any class</option>
-            <option v-for="c in pf2eClasses" :key="c" :value="c.toLowerCase()">{{ c }}</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="spells-trait">Trait</label>
-          <select id="spells-trait" v-model="trait" class="input">
-            <option value="">Any trait</option>
-            <option v-for="t in pf2eTraits" :key="t" :value="t.toLowerCase()">{{ t }}</option>
-          </select>
-        </div>
-        <div class="chips" role="group" aria-label="Kind">
-          <button
-            v-for="k in KINDS"
-            :key="k.id"
-            type="button"
-            class="chip"
-            :aria-pressed="state.kind.includes(k.id)"
-            @click="update({ kind: toggle(state.kind, k.id) })"
-          >
-            {{ k.label }}
-          </button>
-        </div>
-        <div class="chips" role="group" aria-label="Tradition">
-          <button
-            v-for="t in pf2eTraditions"
-            :key="t"
-            type="button"
-            class="chip"
-            :aria-pressed="state.trad.includes(t.toLowerCase())"
-            @click="update({ trad: toggle(state.trad, t.toLowerCase()) })"
-          >
-            {{ t }}
-          </button>
+      </template>
+      <template #filters>
+        <LibrarySystemPicker
+          :current="sys?.id"
+          :is-ready="isReady"
+          what="spells"
+          @pick="pickSystem"
+        />
+        <div v-if="sys" id="spells-filters" class="filters" role="group" aria-label="Filter spells">
+          <template v-if="pf2e">
+            <div class="field">
+              <label for="spells-rank">Rank</label>
+              <select id="spells-rank" v-model="rank" class="input">
+                <option value="">Any rank</option>
+                <option value="0">Cantrip</option>
+                <option v-for="r in pf2eRanks" :key="r" :value="String(r)">Rank {{ r }}</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="spells-class">Class</label>
+              <select id="spells-class" v-model="cls" class="input">
+                <option value="">Any class</option>
+                <option v-for="c in pf2eClasses" :key="c" :value="c.toLowerCase()">{{ c }}</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="spells-trait">Trait</label>
+              <select id="spells-trait" v-model="trait" class="input">
+                <option value="">Any trait</option>
+                <option v-for="t in pf2eTraits" :key="t" :value="t.toLowerCase()">{{ t }}</option>
+              </select>
+            </div>
+            <div class="lfilter">
+              <span class="lfilter__cap" aria-hidden="true">Kind</span>
+              <div class="chips" role="group" aria-label="Kind">
+                <button
+                  v-for="k in KINDS"
+                  :key="k.id"
+                  type="button"
+                  class="chip"
+                  :aria-pressed="state.kind.includes(k.id)"
+                  @click="update({ kind: toggle(state.kind, k.id) })"
+                >
+                  {{ k.label }}
+                </button>
+              </div>
+            </div>
+            <div class="lfilter">
+              <span class="lfilter__cap" aria-hidden="true">Tradition</span>
+              <div class="chips" role="group" aria-label="Tradition">
+                <button
+                  v-for="t in pf2eTraditions"
+                  :key="t"
+                  type="button"
+                  class="chip"
+                  :aria-pressed="state.trad.includes(t.toLowerCase())"
+                  @click="update({ trad: toggle(state.trad, t.toLowerCase()) })"
+                >
+                  {{ t }}
+                </button>
+              </div>
+            </div>
+          </template>
+          <template v-else-if="dnd5e">
+            <div class="field">
+              <label for="spells-level">Level</label>
+              <select id="spells-level" v-model="level" class="input">
+                <option value="">Any level</option>
+                <option value="0">Cantrip</option>
+                <option v-for="l in dnd5eLevels" :key="l" :value="String(l)">Level {{ l }}</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="spells-class">Class</label>
+              <select id="spells-class" v-model="cls" class="input">
+                <option value="">Any class</option>
+                <option v-for="c in dnd5eClasses" :key="c" :value="c">{{ capitalise(c) }}</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="spells-conc">Concentration</label>
+              <select id="spells-conc" v-model="conc" class="input">
+                <option value="">Either</option>
+                <option value="yes">Concentration</option>
+                <option value="no">No concentration</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="spells-ritual">Ritual</label>
+              <select id="spells-ritual" v-model="ritual" class="input">
+                <option value="">Either</option>
+                <option value="yes">Ritual</option>
+                <option value="no">Not a ritual</option>
+              </select>
+            </div>
+            <div class="lfilter">
+              <span class="lfilter__cap" aria-hidden="true">School</span>
+              <div class="chips" role="group" aria-label="School">
+                <button
+                  v-for="sc in dnd5eSchools"
+                  :key="sc"
+                  type="button"
+                  class="chip"
+                  :aria-pressed="state.school.includes(sc.toLowerCase())"
+                  @click="update({ school: toggle(state.school, sc.toLowerCase()) })"
+                >
+                  {{ sc }}
+                </button>
+              </div>
+            </div>
+            <div class="lfilter">
+              <span class="lfilter__cap" aria-hidden="true">Casting time</span>
+              <div class="chips" role="group" aria-label="Casting time">
+                <button
+                  v-for="t in DND5E_TIMES"
+                  :key="t.id"
+                  type="button"
+                  class="chip"
+                  :aria-pressed="state.time.includes(t.id)"
+                  @click="update({ time: toggle(state.time, t.id) })"
+                >
+                  {{ t.label }}
+                </button>
+              </div>
+            </div>
+            <div class="lfilter">
+              <span class="lfilter__cap" aria-hidden="true">Source</span>
+              <div class="chips" role="group" aria-label="Source">
+                <button
+                  v-for="src in dnd5eSources"
+                  :key="src.id"
+                  type="button"
+                  class="chip"
+                  :aria-pressed="state.src.includes(src.id)"
+                  @click="update({ src: toggle(state.src, src.id) })"
+                >
+                  {{ src.label }}
+                </button>
+              </div>
+            </div>
+          </template>
+          <template v-else>
+            <div class="field">
+              <label for="spells-tier">Tier</label>
+              <select id="spells-tier" v-model="tier" class="input">
+                <option value="">Any tier</option>
+                <option value="cantrip">Cantrip</option>
+                <option value="utility">Utility</option>
+                <option v-for="t in nimbleTiers" :key="t" :value="String(t)">Tier {{ t }}</option>
+              </select>
+            </div>
+            <div class="lfilter">
+              <span class="lfilter__cap" aria-hidden="true">School</span>
+              <div class="chips" role="group" aria-label="School">
+                <button
+                  v-for="s in SCHOOLS"
+                  :key="s"
+                  type="button"
+                  class="chip"
+                  :aria-pressed="state.school.includes(s)"
+                  @click="update({ school: toggle(state.school, s) })"
+                >
+                  {{ SCHOOL_LABELS[s] }}
+                </button>
+              </div>
+            </div>
+          </template>
+          <div class="filters__switches">
+            <UiSwitch v-model="full" label="Search the rules text too" small />
+            <UiSwitch v-if="pf2e" v-model="rare" label="Show uncommon and rare" small />
+          </div>
         </div>
       </template>
-      <template v-else-if="dnd5e">
-        <div class="field">
-          <label for="spells-level">Level</label>
-          <select id="spells-level" v-model="level" class="input">
-            <option value="">Any level</option>
-            <option value="0">Cantrip</option>
-            <option v-for="l in dnd5eLevels" :key="l" :value="String(l)">Level {{ l }}</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="spells-class">Class</label>
-          <select id="spells-class" v-model="cls" class="input">
-            <option value="">Any class</option>
-            <option v-for="c in dnd5eClasses" :key="c" :value="c">{{ capitalise(c) }}</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="spells-conc">Concentration</label>
-          <select id="spells-conc" v-model="conc" class="input">
-            <option value="">Either</option>
-            <option value="yes">Concentration</option>
-            <option value="no">No concentration</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="spells-ritual">Ritual</label>
-          <select id="spells-ritual" v-model="ritual" class="input">
-            <option value="">Either</option>
-            <option value="yes">Ritual</option>
-            <option value="no">Not a ritual</option>
-          </select>
-        </div>
-        <div class="chips" role="group" aria-label="School">
-          <button
-            v-for="sc in dnd5eSchools"
-            :key="sc"
-            type="button"
-            class="chip"
-            :aria-pressed="state.school.includes(sc.toLowerCase())"
-            @click="update({ school: toggle(state.school, sc.toLowerCase()) })"
-          >
-            {{ sc }}
-          </button>
-        </div>
-        <div class="chips" role="group" aria-label="Casting time">
-          <button
-            v-for="t in DND5E_TIMES"
-            :key="t.id"
-            type="button"
-            class="chip"
-            :aria-pressed="state.time.includes(t.id)"
-            @click="update({ time: toggle(state.time, t.id) })"
-          >
-            {{ t.label }}
-          </button>
-        </div>
-        <div class="chips" role="group" aria-label="Source">
-          <button
-            v-for="src in dnd5eSources"
-            :key="src.id"
-            type="button"
-            class="chip"
-            :aria-pressed="state.src.includes(src.id)"
-            @click="update({ src: toggle(state.src, src.id) })"
-          >
-            {{ src.label }}
-          </button>
-        </div>
-      </template>
-      <template v-else>
-        <div class="field">
-          <label for="spells-tier">Tier</label>
-          <select id="spells-tier" v-model="tier" class="input">
-            <option value="">Any tier</option>
-            <option value="cantrip">Cantrip</option>
-            <option value="utility">Utility</option>
-            <option v-for="t in nimbleTiers" :key="t" :value="String(t)">Tier {{ t }}</option>
-          </select>
-        </div>
-        <div class="chips" role="group" aria-label="School">
-          <button
-            v-for="s in SCHOOLS"
-            :key="s"
-            type="button"
-            class="chip"
-            :aria-pressed="state.school.includes(s)"
-            @click="update({ school: toggle(state.school, s) })"
-          >
-            {{ SCHOOL_LABELS[s] }}
-          </button>
-        </div>
-      </template>
-      <div class="filters__switches">
-        <UiSwitch v-model="full" label="Search the rules text too" small />
-        <UiSwitch v-if="pf2e" v-model="rare" label="Show uncommon and rare" small />
-      </div>
-    </div>
+    </LibraryTools>
 
     <div class="summary">
       <p class="small muted" role="status">
@@ -769,9 +728,9 @@ const toolbarStuck = useStuck(toolbarEl)
         @expand="fold.expandAll"
         @collapse="fold.collapseAll"
       />
-      <div v-if="phone" class="summary__sort">
+      <div class="summary__sort">
         <label for="spells-sort" class="sr-only">Sort by</label>
-        <select id="spells-sort" v-model="phoneSort" class="input">
+        <select id="spells-sort" v-model="sortPick" class="input">
           <option v-for="c in columns" :key="c.key" :value="c.key">Sort: {{ c.label }}</option>
         </select>
         <button
@@ -794,7 +753,7 @@ const toolbarStuck = useStuck(toolbarEl)
     <section v-else class="panel panel--flush" :aria-label="`${sys?.label ?? ''} spells`">
       <div v-if="loading" class="spinner" role="status" aria-label="Loading spells" />
 
-      <div v-else-if="phone">
+      <div v-else>
         <div v-for="sec in sections" :key="sec.key" class="group">
           <LibrarySectionHead
             :label="sec.label"
@@ -805,7 +764,12 @@ const toolbarStuck = useStuck(toolbarEl)
           />
           <ul :id="sectionId(sec.key)" class="cards" :hidden="!fold.isOpen(sec.key)">
             <li v-for="v in fold.isOpen(sec.key) ? fold.shown(sec) : []" :key="v.id">
-              <button type="button" class="card" aria-haspopup="dialog" @click="readSpell(v.id)">
+              <button
+                type="button"
+                class="card"
+                :aria-current="reading?.id === v.id ? 'true' : undefined"
+                @click="readSpell(v.id)"
+              >
                 <span class="card__head">
                   <strong>{{ v.name }}</strong>
                   <span v-if="v.glyph" class="glyph"
@@ -842,93 +806,6 @@ const toolbarStuck = useStuck(toolbarEl)
         </div>
       </div>
 
-      <div
-        v-else
-        class="table-wrap"
-        tabindex="0"
-        role="region"
-        aria-label="Spells, scroll sideways for more"
-      >
-        <table class="table spell-table">
-          <thead>
-            <tr>
-              <th
-                v-for="c in columns"
-                :key="c.key"
-                scope="col"
-                :aria-sort="ariaSort(c.key)"
-                :class="`col-${c.key}`"
-              >
-                <button type="button" class="sort" @click="sortBy(c.key)">
-                  {{ c.label }}
-                  <span class="sort__arrow" aria-hidden="true">{{
-                    ariaSort(c.key) === 'descending' ? '▼' : ariaSort(c.key) ? '▲' : '↕'
-                  }}</span>
-                </button>
-              </th>
-            </tr>
-          </thead>
-          <tbody v-for="sec in sections" :id="sectionId(sec.key)" :key="sec.key">
-            <tr class="group-row">
-              <th :colspan="columns.length" scope="rowgroup">
-                <LibrarySectionHead
-                  :label="sec.label"
-                  :count="sec.rows.length"
-                  :open="fold.isOpen(sec.key)"
-                  :controls="sectionId(sec.key)"
-                  @toggle="fold.toggle(sec.key)"
-                />
-              </th>
-            </tr>
-            <tr
-              v-for="v in fold.isOpen(sec.key) ? fold.shown(sec) : []"
-              :key="v.id"
-              @click="readSpell(v.id)"
-            >
-              <td v-for="c in columns" :key="c.key" :class="`col-${c.key}`">
-                <template v-if="c.key === 'name'">
-                  <button type="button" class="name" aria-haspopup="dialog">
-                    <strong>{{ v.name }}</strong>
-                  </button>
-                  <span v-if="sec.mixed" class="level">{{ v.level }}</span>
-                  <span v-if="v.rarity" class="rarity">{{ v.rarity }}</span>
-                  <span
-                    v-for="f in v.flags"
-                    :key="f.abbr"
-                    class="flag"
-                    :title="f.label"
-                    :aria-label="f.label"
-                    >{{ f.abbr }}</span
-                  >
-                  <span v-if="v.tag" class="badge badge--outline tag">{{ v.tag }}</span>
-                  <span v-if="v.blurb" class="blurb" :title="v.blurb">{{ v.blurb }}</span>
-                </template>
-                <template v-else-if="c.key === 'actions' && v.glyph">
-                  <span class="glyph" :title="v.glyphWords"
-                    ><span aria-hidden="true">{{ v.glyph }}</span
-                    ><span class="sr-only">{{ v.glyphWords }}</span></span
-                  >
-                </template>
-                <template v-else>{{ v.cells[c.key] || '—' }}</template>
-              </td>
-            </tr>
-            <tr v-if="fold.isOpen(sec.key) && fold.hidden(sec)" class="more-row">
-              <td :colspan="columns.length">
-                <button
-                  type="button"
-                  class="btn btn--ghost btn--sm"
-                  @click="fold.showMore(sec.key)"
-                >
-                  Show {{ Math.min(SECTION_PAGE, fold.hidden(sec)) }} more<span class="sr-only">
-                    in {{ sec.label }}</span
-                  >
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
       <p v-if="!loading && !all.length" class="empty-list muted">
         {{ q.trim() ? `No spells match “${q.trim()}”.` : 'No spells match these filters.' }}
         <button v-if="filtering" type="button" class="btn btn--ghost btn--sm" @click="clearFilters">
@@ -939,7 +816,7 @@ const toolbarStuck = useStuck(toolbarEl)
 
     <LibraryNotice v-if="sys" :text="sys.attribution" />
 
-    <UiDialog v-model="readingOpen" :title="reading?.name ?? ''" width="640px" sheet>
+    <LibraryDetail v-model="readingOpen" :title="reading?.name ?? ''">
       <template #eyebrow>
         <p v-if="reading" class="eyebrow read__eyebrow">
           <span v-if="reading.glyph" class="glyph"
@@ -974,10 +851,7 @@ const toolbarStuck = useStuck(toolbarEl)
         />
         <p v-if="reading.source" class="read__source">{{ reading.source }}</p>
       </template>
-      <template #actions>
-        <button type="button" class="btn btn--ghost" @click="readSpell()">Close</button>
-      </template>
-    </UiDialog>
+    </LibraryDetail>
   </div>
 </template>
 
@@ -988,40 +862,10 @@ const toolbarStuck = useStuck(toolbarEl)
   gap: 16px;
 }
 
-.toolbar {
-  --sticky-top: var(--subnav-h);
-  margin-block: -10px;
-  padding-block: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.search {
-  flex: 0 1 280px;
-}
-
 .filters {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 16px;
-
-  .field {
-    flex: 0 1 180px;
-    min-width: 140px;
-  }
-}
-
-.filters__toggle {
-  align-self: flex-start;
-  gap: 8px;
-
-  span {
-    font-size: 10px;
-  }
+  flex-direction: column;
+  gap: 14px;
 }
 
 .filters__switches {
@@ -1049,111 +893,6 @@ const toolbarStuck = useStuck(toolbarEl)
 
   select {
     flex: 1;
-  }
-}
-
-.spell-table {
-  min-width: 860px;
-  font-size: 14px;
-
-  th {
-    padding: 0;
-  }
-
-  td {
-    padding: 8px 14px;
-  }
-
-  td:first-child {
-    padding-left: 20px;
-  }
-
-  tbody tr:not(.group-row, .more-row) {
-    cursor: pointer;
-
-    &:hover td {
-      background: var(--accent-tint);
-    }
-  }
-
-  .group-row th {
-    padding: 0;
-    border-top: 1px solid var(--line);
-  }
-
-  tbody:first-of-type .group-row th {
-    border-top: 0;
-  }
-
-  .more-row td {
-    padding: 8px 20px 12px;
-  }
-
-  .col-name {
-    min-width: 200px;
-  }
-
-  .col-cost {
-    white-space: nowrap;
-  }
-
-  .col-time,
-  .col-duration,
-  .col-source,
-  .col-traditions,
-  .col-defense,
-  .col-range {
-    color: var(--page-soft);
-  }
-}
-
-.sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  text-align: left;
-
-  th:first-child & {
-    padding-left: 20px;
-  }
-
-  &:hover {
-    color: var(--page-text);
-  }
-}
-
-.sort__arrow {
-  font-size: 10px;
-  opacity: 0.55;
-
-  [aria-sort] & {
-    opacity: 1;
-    color: var(--accent-text);
-  }
-}
-
-.name {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--page-text);
-  font: inherit;
-  text-align: left;
-
-  &:hover strong {
-    color: var(--accent-text);
   }
 }
 
@@ -1185,18 +924,6 @@ const toolbarStuck = useStuck(toolbarEl)
   .card__head & {
     margin-left: 0;
   }
-}
-
-.tag {
-  margin-left: 8px;
-}
-
-.level {
-  margin-left: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--page-muted);
-  white-space: nowrap;
 }
 
 .glyph {
@@ -1232,6 +959,12 @@ const toolbarStuck = useStuck(toolbarEl)
   &:hover,
   &:focus-visible {
     background: var(--accent-tint);
+  }
+
+  // The spell open in the detail pane.
+  &[aria-current='true'] {
+    background: var(--accent-tint);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
 }
 
@@ -1276,18 +1009,6 @@ const toolbarStuck = useStuck(toolbarEl)
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-}
-
-.blurb {
-  display: block;
-  max-width: 52ch;
-  margin-top: -6px;
-  padding-bottom: 6px;
-  overflow: hidden;
-  font-size: 13px;
-  color: var(--page-muted);
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .empty-list {
@@ -1401,17 +1122,5 @@ const toolbarStuck = useStuck(toolbarEl)
   margin: 12px 0 0;
   font-size: 13px;
   color: var(--page-muted);
-}
-
-@media (max-width: 860px) {
-  .search {
-    flex: 1 1 100%;
-  }
-}
-
-@media (max-width: 640px) {
-  .filters .field {
-    flex: 1 1 140px;
-  }
 }
 </style>
