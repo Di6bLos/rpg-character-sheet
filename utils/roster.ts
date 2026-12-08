@@ -62,11 +62,13 @@ export function pf2eDeathAt(s: HeroSummary | null | undefined): number {
 }
 
 /**
- * A downed 5e / PF2e hero who is dead: three failed death saves (5e) or, PF2e, Dying at the
- * sheet engine's death value (4, 5 with Diehard, less Doomed).
+ * A 5e / PF2e hero who is dead: three failed death saves or Exhaustion 6 (5e, as `isDead` in
+ * utils/dnd5ePlay.ts) or, PF2e, Dying at the sheet engine's death value (4, 5 with Diehard,
+ * less Doomed).
  */
 export function heroDead(s: HeroSummary | null | undefined): boolean {
   if (isDead(pf2eSheetOf(s))) return true
+  if ((s?.exhaustion ?? 0) >= 6) return true
   if (pf2eDying(s)) return false
   return (s?.deathSaves?.failures ?? 0) >= 3
 }
