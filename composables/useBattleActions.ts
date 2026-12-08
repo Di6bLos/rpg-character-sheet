@@ -2,7 +2,8 @@
 // battle-board tiles. Nothing here is a rule: availability comes from the fields
 // the sheet panels already read (via utils/battleActions.ts), and each tile's
 // `use` is the exact call the matching sheet button makes.
-import type { NimbleSheet } from '~/types/sheets'
+import { WEAPON_PROPERTIES } from '~/data/nimble/core'
+import type { NimbleSheet, NimbleStat } from '~/types/sheets'
 import {
   castWays,
   reactionReason,
@@ -10,7 +11,9 @@ import {
   type ActionOdds,
   type BattleAction,
 } from '~/utils/battleActions'
+import { keyStatValue } from '~/utils/nimbleBuild'
 import { usedUpLabel } from '~/utils/nimblePlay'
+import { ruleKey } from '~/utils/ruleTips'
 import { targetNeed } from '~/utils/nimbleSpellRules'
 import { upgradesFor, type UpgradeTarget } from '~/utils/nimbleUpgrades'
 import type { NimbleResultOptions } from './useNimbleActions'
@@ -61,6 +64,10 @@ export type BattleTile = BattleAction & {
   oddsText?: string
   /** The weapon card's toggles (5e: Two hands, Off-hand, Sneak Attack, riders; Nimble: +1d4, Zealot). */
   grips?: BattleGrip[]
+  /** Nimble: the weapon's properties with their rules (the sheet card's SheetRuleList). */
+  ruleParts?: { label: string; title?: string; text?: string }[]
+  /** Nimble: the hero's Key Stat, so the details read "KEY" as a number (NimbleRulesText). */
+  keyValue?: { value: number; stats: NimbleStat[] } | null
   /** Nimble: what its sheet card's "Upgraded by" lists (NimbleModifiers), with their names. */
   upgrades?: UpgradeTarget & { names: string[] }
 }
@@ -124,6 +131,14 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
   const waiting = computed(() => sheet.value.inEncounter && !sheet.value.turnActive)
 
   const base = { tier: null, actions: 0, mana: 0, dice: '', detail: '', desc: '', school: null }
+
+  /** A weapon's properties, each with its rules (Core p. 34), as the sheet's attack card. */
+  const propParts = (props: string) =>
+    props
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((label) => ({ label, title: label, text: WEAPON_PROPERTIES[ruleKey(label)] }))
 
   /** The weapon card's toggles: "may roll +1d4" (Thunder Gauntlets) and Zealot's mana on melee. */
   function weaponGrips(w: (typeof nimble.attacks.value)[number]): BattleGrip[] {
@@ -246,6 +261,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       unavailable: weaponReason(w),
       odds: oddsOf(w),
       grips: weaponGrips(w),
+      ruleParts: [...propParts(w.props), ...(w.boost ? [{ label: w.boost }] : [])],
       use: w.roll,
       ...up({ target: w.name, weapon: w.props }),
     })),
@@ -475,6 +491,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       ...reactionTiles.value,
     ].map((t) => ({
       ...t,
+      keyValue: keyStatValue(sheet.value),
       use: named(t.name, t.use),
       choices: t.choices?.map((c) => ({ ...c, use: named(t.name, c.use) })),
     })),

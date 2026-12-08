@@ -79,6 +79,19 @@ export function spellNotNow(
   return s.actions > 0 || s.damaging ? 'Not your turn' : ''
 }
 
+/**
+ * Rules text with "KEY" read as the hero's number, as NimbleRulesText shows it ("1d12+KEY" →
+ * "1d12+2"), for plain-text places like a tile's tooltip; unchanged without a key value.
+ */
+export function keyedText(text: string, key: { value: number } | null | undefined): string {
+  if (!key) return text
+  const num = key.value < 0 ? `−${-key.value}` : String(key.value)
+  return text.replace(
+    /(\+)?\bKEY\b/g,
+    (_m, plus?: string) => (plus && key.value >= 0 ? '+' : '') + num,
+  )
+}
+
 /** One way to cast a Nimble spell, as SpellCard's buttons offer them. */
 export interface CastWay {
   /** '' the plain cast, 'blood' My Blood, My Power's Wound, else the alternate cost's key. */

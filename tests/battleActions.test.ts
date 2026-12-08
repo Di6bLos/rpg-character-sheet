@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   castReason,
   castWays,
+  keyedText,
   dnd5eReadyNote,
   dnd5eTurnLeft,
   oddsLine,
@@ -110,6 +111,20 @@ describe("castWays (SpellCard cast buttons as a tile's picks)", () => {
 
   it('is just the plain cast when the spell has no other way', () => {
     expect(castWays({ ...spell, alts: [] }, '')).toHaveLength(1)
+  })
+})
+
+describe("keyedText (KEY as the hero's number, for tooltips)", () => {
+  it('reads KEY and +KEY as the number, a negative one without the plus', () => {
+    expect(keyedText('1d12+KEY damage, Upcast: +KEY.', { value: 3 })).toBe(
+      '1d12+3 damage, Upcast: +3.',
+    )
+    expect(keyedText('Heal KEY HP, +KEY more', { value: -1 })).toBe('Heal −1 HP, −1 more')
+  })
+
+  it('leaves the text alone without a key value or a KEY', () => {
+    expect(keyedText('1d12+KEY', null)).toBe('1d12+KEY')
+    expect(keyedText('KEYSTONE stays', { value: 2 })).toBe('KEYSTONE stays')
   })
 })
 

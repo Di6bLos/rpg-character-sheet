@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // An action's details on touch, opened by a tap on its tile (a tap never uses it): the
-// name, kind and tier line, costs, the rules text, a Nimble tile's "Upgraded by"
+// name, kind and tier line, costs, the rules text (a weapon's properties with their rules on a
+// tap, SheetRuleList; KEY as the hero's number, NimbleRulesText), a Nimble tile's "Upgraded by"
 // (NimbleModifiers), why it is unavailable, its upcast stepper (a 5e spell: how to cast it),
 // its toggles (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4, Zealot, a target
 // status), then its picks (Opportunity Attack, Help, a Nimble spell's other costs) or one big
@@ -94,7 +95,10 @@ const swipe = computed(() =>
           <dd>{{ f.value }}</dd>
         </div>
       </dl>
-      <p v-if="a.desc" class="det__desc">{{ a.desc }}</p>
+      <p v-if="a.ruleParts?.length" class="det__desc"><SheetRuleList :parts="a.ruleParts" /></p>
+      <p v-else-if="a.desc" class="det__desc">
+        <NimbleRulesText :text="a.desc" :key-value="a.keyValue" />
+      </p>
       <NimbleModifiers
         v-if="a.upgrades"
         :target="a.upgrades.target"

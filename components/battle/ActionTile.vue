@@ -14,7 +14,7 @@
 // tile then renders no tooltip, tier button or picker of its own.
 import type { FunctionalComponent } from 'vue'
 import type { BattleTile } from '~/composables/useBattleActions'
-import { guarded, oddsLine, tileSub } from '~/utils/battleActions'
+import { guarded, keyedText, oddsLine, tileSub } from '~/utils/battleActions'
 
 const props = defineProps<{
   action: BattleTile
@@ -89,7 +89,7 @@ const tipProps = computed(() =>
         title: a.value.name,
         sub: sub.value,
         text: [
-          a.value.desc,
+          keyedText(a.value.desc, a.value.keyValue),
           a.value.upgrades && `Upgraded by: ${a.value.upgrades.names.join(', ')}.`,
         ]
           .filter(Boolean)
