@@ -155,6 +155,7 @@ export function useBattlePf2eActions(options: { onResult?: (message: string) => 
     ...(w.type ? [{ label: cap(w.type) }] : []),
     ...w.traits.map((t) => ({ label: cap(t), title: t, text: traitText(t) })),
     ...w.runes.map((r) => ({ label: r, title: r, text: runeText(r) })),
+    ...(w.dmgNote ? [{ label: w.dmgNote }] : []),
   ]
 
   /** The sheet card's Two hands and Versatile toggles. */
