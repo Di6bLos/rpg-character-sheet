@@ -12,6 +12,7 @@ import {
 } from '~/utils/battleActions'
 import { usedUpLabel } from '~/utils/nimblePlay'
 import { targetNeed } from '~/utils/nimbleSpellRules'
+import { upgradesFor, type UpgradeTarget } from '~/utils/nimbleUpgrades'
 import type { NimbleResultOptions } from './useNimbleActions'
 
 /** A pick that completes a tile (Opportunity Attack's weapon, Help's ally). */
@@ -60,6 +61,8 @@ export type BattleTile = BattleAction & {
   oddsText?: string
   /** The weapon card's toggles (5e: Two hands, Off-hand, Sneak Attack, riders; Nimble: +1d4, Zealot). */
   grips?: BattleGrip[]
+  /** Nimble: what its sheet card's "Upgraded by" lists (NimbleModifiers), with their names. */
+  upgrades?: UpgradeTarget & { names: string[] }
 }
 
 /** The odds fields of a sheet attack, as the tile's `odds`. */
@@ -151,6 +154,12 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
   type Castable = (typeof spells.tiers.value)[number]['spells'][number]
   const target = useAttackTarget()
 
+  /** The tile's "Upgraded by", when anything upgrades it. */
+  function up(t: UpgradeTarget): { upgrades?: BattleTile['upgrades'] } {
+    const names = upgradesFor(sheet.value, t).map((m) => m.name)
+    return names.length ? { upgrades: { ...t, names } } : {}
+  }
+
   /** TargetNeed's checkbox (Ignite: "Target is Smoldering"), the Target row's same chip. */
   function needGrips(s: Castable): BattleGrip[] {
     const need = targetNeed(s)
@@ -238,6 +247,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       odds: oddsOf(w),
       grips: weaponGrips(w),
       use: w.roll,
+      ...up({ target: w.name, weapon: w.props }),
     })),
     ...nimble.inventionAttacks.value.map((inv) => ({
       ...base,
@@ -253,6 +263,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       unavailable: inv.why,
       odds: oddsOf(inv),
       use: inv.run,
+      ...up({ target: inv.name }),
     })),
   ])
 
@@ -285,6 +296,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       odds: oddsOf(a),
       grips: needGrips(a.spell),
       use: a.run,
+      ...up({ target: a.name }),
       ...castChoices(a.spell, a.why, a.run, true),
     }))
     const support = spells.tiers.value
@@ -325,6 +337,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           unavailable: open,
           grips: needGrips(s),
           use: free ? () => spells.cast(s, false, free.key) : () => spells.cast(s),
+          ...up({ target: s.name }),
           ...(picks.choices ? { choices: picks.choices } : {}),
         }
       })
@@ -341,6 +354,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       // The sheet's Reactions panel reads `blocked` (no turn or condition check there).
       unavailable: s.blocked,
       use: () => spells.cast(s),
+      ...up({ target: s.name }),
       ...castChoices(s, s.blocked, () => spells.cast(s)),
     }))
     return [...attacks, ...support, ...reacts]
@@ -377,6 +391,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         unavailable: reactionReason(r),
         choices,
         use: () => void nimble.toggleReaction(r.name),
+        ...up({ target: r.name }),
       }
     }),
   )
@@ -394,6 +409,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         desc: [a.who, a.props].filter(Boolean).join(' · '),
         unavailable: a.why,
         use: a.run,
+        ...(a.summon ? up({ summon: a.summon }) : {}),
       })),
       ...nimble.attackAbilities.value.map((a) => ({
         ...base,
@@ -406,6 +422,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         desc: a.desc,
         unavailable: a.why,
         use: a.use,
+        ...up({ target: a.name }),
       })),
     ].map((a) => ({ ...a, group: 'attack' as const, offTurn: false }))
     const actions = nimble.abilityActions.value
@@ -420,6 +437,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         desc: a.desc,
         unavailable: a.why,
         use: a.use,
+        ...up({ target: a.name }),
       }))
     // The Actions panel's limited-use abilities (SheetActions `mine`), one tile per counter.
     const counters = nimble.abilities.value
@@ -436,6 +454,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           unavailable:
             c.left === 0 ? usedUpLabel(c) : c.notNow || (c.short ? 'Not enough actions' : ''),
           use: () => nimble.spend(c, a.name, 1),
+          ...up({ target: a.name }),
         })),
       )
     const support = [...actions, ...counters].map((a) => ({

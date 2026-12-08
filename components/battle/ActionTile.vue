@@ -81,7 +81,19 @@ const Bare: FunctionalComponent = (_, { slots }) => slots.default?.()
 const Tooltip = resolveComponent('UiTooltip')
 const wrap = computed(() => (touch.value ? Bare : Tooltip))
 const tipProps = computed(() =>
-  touch.value ? {} : { title: a.value.name, sub: sub.value, text: a.value.desc, keys: keys.value },
+  touch.value
+    ? {}
+    : {
+        title: a.value.name,
+        sub: sub.value,
+        text: [
+          a.value.desc,
+          a.value.upgrades && `Upgraded by: ${a.value.upgrades.names.join(', ')}.`,
+        ]
+          .filter(Boolean)
+          .join(' '),
+        keys: keys.value,
+      },
 )
 
 function onClick() {
