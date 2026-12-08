@@ -1,0 +1,80 @@
+// The phone's bottom bar (design/screens/redesign ShellPhone, SheetPhone; the battle board's
+// tabs): 62px plus the bottom safe area, each item an icon over an 11px label, the current
+// one in the accent with a short bar along its top. `@use` it and put `bottom-bar` on the
+// bar, `bottom-bar__item` on each item (a link with aria-current or a tab with
+// aria-selected), `bottom-bar__icon` on its svg and `bottom-bar__badge` on a count.
+@mixin bottom-bar {
+  .bottom-bar {
+    flex: none;
+    border-top: 1px solid var(--line);
+    background: var(--nav-bg);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .bottom-bar__list {
+    height: 62px;
+    display: flex;
+  }
+
+  .bottom-bar__item {
+    all: unset;
+    position: relative;
+    flex: 1 1 0;
+    min-width: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 11px;
+    color: var(--page-muted);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+
+    &[aria-selected='true'],
+    &[aria-current='page'],
+    &[aria-expanded='true'] {
+      color: color-mix(in srgb, var(--accent) 70%, var(--page-text));
+      font-weight: 700;
+
+      &::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 30%;
+        right: 30%;
+        height: 2px;
+        border-radius: 2px;
+        background: var(--accent);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -4px;
+      border-radius: 8px;
+    }
+  }
+
+  .bottom-bar__icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  .bottom-bar__badge {
+    position: absolute;
+    top: 7px;
+    right: calc(50% - 22px);
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 10.5px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+  }
+}

@@ -16,7 +16,8 @@ import { plural } from '~/utils/format'
 
 const props = withDefaults(
   defineProps<{
-    init: ReturnType<typeof useInitiative>
+    /** The battle tab's initiative; the board's other tabs (Journal, Maps) have none. */
+    init?: ReturnType<typeof useInitiative>
     variant?: 'desktop' | 'tablet'
     /** Tablet: the Scribe is open to this user (the frame checks, useLoreAvailable). */
     scribe?: boolean
@@ -43,12 +44,11 @@ function toggleDrawer(tab: DrawerTab) {
   right.openDrawer(right.drawer.value === tab ? null : tab)
 }
 
-const hasOrder = computed(() => props.init.order.value.length > 0)
-const newRound = useNewRound(props.init)
-const nextTurn = useNextTurn(props.init)
-const acting = computed(
-  () => props.init.order.value.find((c) => c.id === props.init.turnId.value)?.name ?? '',
-)
+const init = props.init
+const hasOrder = computed(() => (init?.order.value.length ?? 0) > 0)
+const newRound = init ? useNewRound(init) : () => {}
+const nextTurn = init ? useNextTurn(init) : () => {}
+const acting = computed(() => init?.order.value.find((c) => c.id === init.turnId.value)?.name ?? '')
 
 // --- Campaign menu ------------------------------------------------------------------
 const menuOpen = ref(false)
@@ -83,6 +83,9 @@ const endOpen = ref(false)
       'bar--touch': touch && !tablet,
     }"
   >
+    <NuxtLink to="/dashboard" class="bar__logo" aria-label="Lantern dashboard">
+      <LanternLogo :size="tablet ? 30 : 22" :word="false" />
+    </NuxtLink>
     <div ref="menuEl" class="bar__camp" @keydown.esc="closeMenu(true)">
       <!-- GM: the name opens Table (invites, session, players); on a tablet, the menu. -->
       <button
@@ -135,13 +138,13 @@ const endOpen = ref(false)
 
     <span class="bar__space" />
 
-    <div v-if="hasOrder" class="bar__round" role="status">
+    <div v-if="init && hasOrder" class="bar__round" role="status">
       <span class="small muted">Round</span>
       <b>{{ init.round.value }}</b>
       <span v-if="acting" class="bar__acting small muted">· {{ acting }} is acting</span>
     </div>
 
-    <div v-if="tablet" class="bar__drawer" role="group" aria-label="Party and chat">
+    <div v-if="tablet && init" class="bar__drawer" role="group" aria-label="Party and chat">
       <button
         type="button"
         class="bar__icon"
@@ -189,11 +192,11 @@ const endOpen = ref(false)
       </button>
     </div>
 
-    <template v-if="tablet && gmControls">
+    <template v-if="tablet && gmControls && init">
       <BattleGmPhoneMenu tablet :init="init" />
       <BattleUndoButton />
     </template>
-    <div v-else-if="gmControls" class="bar__tools">
+    <div v-else-if="gmControls && init" class="bar__tools">
       <button
         type="button"
         class="btn btn--ghost btn--sm"
@@ -241,11 +244,13 @@ const endOpen = ref(false)
       <BattleUndoButton />
     </div>
 
+    <AppAccountMenu nav :size="tablet ? 40 : 36" />
+
     <template v-if="gmControls">
       <UiDialog v-model="tableOpen" title="Table" width="960px">
         <BoardTableAdmin />
       </UiDialog>
-      <BattleGmEndEncounter v-model="endOpen" :init="init" />
+      <BattleGmEndEncounter v-if="init" v-model="endOpen" :init="init" />
     </template>
   </header>
 </template>
@@ -258,7 +263,17 @@ const endOpen = ref(false)
   gap: 16px;
   padding: 4px 20px;
   border-bottom: 1px solid var(--line);
+  background: var(--nav-bg);
   white-space: nowrap;
+}
+
+// The app's logo stands in for the app bar's (this bar replaces it on the board).
+.bar__logo {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
 }
 
 .bar__camp {
@@ -338,6 +353,7 @@ const endOpen = ref(false)
     &[aria-current='page'] {
       background: var(--accent-tint);
       color: var(--accent-text);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
     }
   }
 }
@@ -389,7 +405,7 @@ const endOpen = ref(false)
 }
 
 // Tight widths: drop the "· Marx is acting" note before anything wraps.
-@media (max-width: 1360px) {
+@media (max-width: 1500px) {
   .bar--gm .bar__acting {
     display: none;
   }
@@ -401,18 +417,27 @@ const endOpen = ref(false)
   padding: 4px 12px 4px 16px;
   min-height: 56px;
 
+  // The logo and account menu share the bar: the title gives way, and the round (shown in
+  // the turn bar below) steps aside.
+  .bar__camp {
+    flex: 0 1 160px;
+  }
+
   .bar__title {
-    max-width: 180px;
+    max-width: 100%;
+    min-height: 44px;
+  }
+
+  .bar__round {
+    display: none;
+  }
+
+  .btn {
     min-height: 44px;
   }
 
   .bar__tabs a {
     min-height: 44px;
-    padding: 0 10px;
-  }
-
-  .bar__round {
-    flex: 0 1 auto;
     padding: 0 10px;
   }
 }

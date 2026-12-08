@@ -20,6 +20,8 @@ import {
 } from '~/utils/nimbleBuild'
 
 definePageMeta({ middleware: 'auth' })
+// A flow: its sticky footer owns the bottom, so the phone's app nav steps aside.
+useOwnChrome({ bottom: true })
 useHead({ title: 'New Nimble hero · Lantern' })
 
 const auth = useAuthStore()

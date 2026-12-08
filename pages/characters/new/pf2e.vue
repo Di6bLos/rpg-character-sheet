@@ -52,6 +52,8 @@ import {
 } from '~/utils/pf2eBuild'
 
 definePageMeta({ middleware: 'auth' })
+// A flow: its sticky footer owns the bottom, so the phone's app nav steps aside.
+useOwnChrome({ bottom: true })
 useHead({ title: 'New Pathfinder 2e hero · Lantern' })
 
 const auth = useAuthStore()

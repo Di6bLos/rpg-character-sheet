@@ -42,6 +42,22 @@ against later work.
       marked complete.
 - [ ] Complete PF2e battle-board action tiles and turn bar. The old list also requested GM HP and
       condition changes and target/odds rows; later entries record those as implemented.
+- [ ] Site redesign (`design/screens/redesign/`), one PR per page after the shell: dashboard,
+      campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
+      action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
+
+## 2026-12-08 — Redesign: app shell
+
+- Replaced the 69px topbar with one full-width bar (48px desktop, 56px tablet, 52px phone;
+  `AppBar`) and a phone bottom nav (Dashboard, Characters, Campaigns, Library, Me; `AppBottomNav`).
+  The account menu is one component (`AppAccountMenu`, `AppAccountItems`) shared by the bar, the
+  phone's Me sheet and the phone battle bar.
+- The campaign board's bar is now the app's bar on every tab: the battle bar carries the logo and
+  the account menu (with the app's sections), and Journal, Maps & images and NPCs use it too in
+  place of their big header and underline tabs.
+- Screens claim the bar or the phone's bottom with `useOwnChrome` (the board, the phone battle
+  frame, the hero builders); toasts and notifications follow the chrome (`--bar-h`,
+  `--bottom-ui`). The battle board's bottom tabs are built on the shared `AppBottomTabs`.
 
 ## 2026-12-07 — Battle board and table play
 

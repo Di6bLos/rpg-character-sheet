@@ -11,19 +11,24 @@
 import type { useInitiative } from '~/composables/useInitiative'
 import type { PhoneRole } from '~/utils/boardLayout'
 
-const props = defineProps<{
-  init: ReturnType<typeof useInitiative>
-  role: PhoneRole
-}>()
+const props = withDefaults(
+  defineProps<{
+    /** The battle tab's initiative; the board's other tabs (Journal, Maps) have none. */
+    init?: ReturnType<typeof useInitiative>
+    role?: PhoneRole
+    /** List the app's sections in the menu (off where the app's bottom nav shows them). */
+    appNav?: boolean
+  }>(),
+  { init: undefined, role: undefined, appNav: true },
+)
 defineSlots<{ tools?: () => unknown }>()
 
 const route = useRoute()
 const auth = useAuthStore()
 const { campaign, campaignId, isGm, gmControls, base } = useCampaignBoard()
 const { tabs, isCurrent } = useBoardNav()
-const { ownDice, savingDice, toggleOwnDice, signOut } = useAccountMenu()
 
-const hasOrder = computed(() => props.init.order.value.length > 0)
+const hasOrder = computed(() => (props.init?.order.value.length ?? 0) > 0)
 
 /** The board's sections, with the shorter Maps label for the phone menu. */
 const SECTION_LABELS: Record<string, string> = { maps: 'Maps' }
@@ -54,14 +59,16 @@ watch(
 
 // GM: Table (invites, session, players), as the desktop bar's campaign name opens.
 const tableOpen = ref(false)
+// The account items (and the app's sections, unless the bottom nav shows them) open as a
+// sheet, so the menu stays short enough to see its end.
+const accountOpen = ref(false)
+function openAccount() {
+  open.value = false
+  accountOpen.value = true
+}
 function openTable() {
   open.value = false
   tableOpen.value = true
-}
-
-async function onSignOut() {
-  open.value = false
-  await signOut()
 }
 </script>
 
@@ -97,39 +104,17 @@ async function onSignOut() {
           </button>
         </nav>
         <BattleCampaignMenu @navigate="close()" />
-        <nav aria-label="Primary" class="pbar__links">
-          <NuxtLink to="/dashboard">Dashboard</NuxtLink>
-          <NuxtLink to="/characters">Characters</NuxtLink>
-          <NuxtLink to="/campaigns">Campaigns</NuxtLink>
-          <NuxtLink to="/library">Library</NuxtLink>
-        </nav>
-        <div
-          class="pbar__links"
-          role="group"
-          :aria-label="`Account: ${auth.profile?.display_name ?? ''}`"
-        >
-          <NuxtLink v-if="auth.isStaff" to="/admin">Admin area</NuxtLink>
-          <NuxtLink to="/settings">Settings</NuxtLink>
-          <button
-            type="button"
-            role="switch"
-            class="pbar__toggle"
-            :aria-checked="ownDice"
-            :disabled="savingDice || auth.isSuspended"
-            title="The app checks things off but rolls nothing; you roll at the table. For all your heroes."
-            @click="toggleOwnDice"
-          >
-            Manual dice
-            <span class="pbar__switch" aria-hidden="true"><span /></span>
+        <div class="pbar__links pbar__account">
+          <button type="button" aria-haspopup="dialog" @click="openAccount">
+            Account<span class="pbar__who">{{ auth.profile?.display_name }}</span>
           </button>
-          <button type="button" @click="onSignOut">Sign out</button>
         </div>
       </div>
     </div>
 
     <span class="pbar__space" />
 
-    <span v-if="hasOrder" class="pbar__round" role="status">
+    <span v-if="init && hasOrder" class="pbar__round" role="status">
       <span>Round</span> <b>{{ init.round.value }}</b>
     </span>
 
@@ -152,9 +137,15 @@ async function onSignOut() {
         <path d="M7 3h8l4 4v14H7V3ZM15 3v4h4M10 12h6M10 16h6" />
       </svg>
     </NuxtLink>
-    <BattleGmPhoneMenu v-if="role === 'gm'" :init="init" />
+    <BattleGmPhoneMenu v-if="role === 'gm' && init" :init="init" />
     <slot name="tools" />
-    <BattleUndoButton v-if="role === 'gm' || (role === 'player' && campaign.myCharacterId)" icon />
+    <BattleUndoButton
+      v-if="init && (role === 'gm' || (role === 'player' && campaign.myCharacterId))"
+      icon
+    />
+    <UiDialog v-model="accountOpen" title="Account" sheet>
+      <AppAccountItems role="group" :nav="appNav" @done="accountOpen = false" />
+    </UiDialog>
     <UiDialog v-if="gmControls" v-model="tableOpen" title="Table" width="960px">
       <BoardTableAdmin />
     </UiDialog>
@@ -283,50 +274,19 @@ async function onSignOut() {
   padding-top: 10px;
 }
 
-.pbar__toggle {
+.pbar__account {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.pbar__account button {
   justify-content: space-between;
   gap: 12px;
-
-  &:disabled {
-    cursor: progress;
-  }
 }
 
-// The same small switch as the account menu's.
-.pbar__switch {
-  position: relative;
-  flex: none;
-  width: 34px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--track);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-
-  span {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--page-muted);
-    transition: transform 0.15s;
-  }
-
-  [aria-checked='true'] > & {
-    background: var(--accent);
-
-    span {
-      background: var(--on-accent);
-      transform: translateX(14px);
-    }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pbar__switch span {
-    transition: none;
-  }
+.pbar__who {
+  font-size: 13px;
+  color: var(--page-muted);
 }
 
 .pbar__space {
