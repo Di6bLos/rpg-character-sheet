@@ -46,6 +46,15 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Players see Nimble creature armor
+
+- [x] In Nimble campaigns players see each creature's Armor (None / Medium / Heavy): in the
+      initiative token's hover box (and its screen-reader label) and as a fixed first line on
+      its Bestiary entry, outside the facts the GM reveals. The stat blocks stay GM-only: the
+      members-only `campaign_creature_armor` RPC returns only the Armor line, and nothing in
+      5e or PF2e campaigns, where AC stays with the GM.
+- [ ] Apply `20261209130000_creature_armor.sql` to the hosted project.
+
 ## 2026-12-08 — End turn passes the turn
 
 - [x] A player pressing End turn on their own turn on the battle board (Nimble, 5e, PF2e) now
