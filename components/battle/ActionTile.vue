@@ -14,7 +14,7 @@
 // tile then renders no tooltip, tier button or picker of its own.
 import type { FunctionalComponent } from 'vue'
 import type { BattleTile } from '~/composables/useBattleActions'
-import { guarded, tileSub } from '~/utils/battleActions'
+import { guarded, oddsLine, tileSub } from '~/utils/battleActions'
 
 const props = defineProps<{
   action: BattleTile
@@ -42,8 +42,8 @@ const tone = computed(() => {
 const sub = computed(() => tileSub(a.value))
 
 const gripsOn = computed(() => a.value.grips?.filter((g) => g.on) ?? [])
-/** What the toggles are called: a weapon's grip, a spell's options (its target's status). */
-const gripWord = computed(() => (a.value.kind === 'weapon' ? 'Grip' : 'Options'))
+/** What the toggles are called: a 5e weapon's grip, else options (+1d4, Zealot, a target status). */
+const gripWord = computed(() => (a.value.kind === 'weapon' && a.value.cost ? 'Grip' : 'Options'))
 /** The grips button's label: the one toggle on ("2H"), how many, or "Grip" / "Options". */
 const gripShort = computed(() => {
   const on = gripsOn.value
@@ -56,7 +56,7 @@ const keys = computed(() => {
   return [
     a.value.cost ?? (n ? `${n} ${n === 1 ? 'action' : 'actions'}` : 'No action'),
     a.value.castWith?.options.find((o) => o.key === a.value.castWith?.at)?.label ?? '',
-    a.value.oddsText ?? '',
+    a.value.oddsText ?? oddsLine(a.value.odds),
     gripsOn.value.map((g) => g.label).join(', '),
     a.value.mana ? `${a.value.mana} mana` : '',
     a.value.unavailable ||
