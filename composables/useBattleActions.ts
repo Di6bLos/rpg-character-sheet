@@ -4,12 +4,14 @@
 // `use` is the exact call the matching sheet button makes.
 import type { NimbleSheet } from '~/types/sheets'
 import {
+  castWays,
   reactionReason,
   weaponReason,
   type ActionOdds,
   type BattleAction,
 } from '~/utils/battleActions'
 import { usedUpLabel } from '~/utils/nimblePlay'
+import { targetNeed } from '~/utils/nimbleSpellRules'
 import type { NimbleResultOptions } from './useNimbleActions'
 
 /** A pick that completes a tile (Opportunity Attack's weapon, Help's ally). */
@@ -20,7 +22,10 @@ export interface BattleChoice {
   use: () => void
 }
 
-/** 5e: a toggle a weapon tile offers before its attack (a grip, Sneak Attack). */
+/**
+ * A toggle a weapon tile offers before its attack: 5e grips, Sneak Attack and riders; Nimble's
+ * optional extra die (Thunder Gauntlets) and Zealot mana.
+ */
 export interface BattleGrip {
   key: string
   label: string
@@ -29,6 +34,8 @@ export interface BattleGrip {
   title: string
   on: boolean
   toggle: () => void
+  /** Why it can't be turned on now; '' or absent when it can. */
+  why?: string
 }
 
 export type BattleTile = BattleAction & {
@@ -51,7 +58,7 @@ export type BattleTile = BattleAction & {
   }
   /** 5e: the odds line the sheet's card shows ("vs AC 15: 60% hit · 5% crit · Advantage"). */
   oddsText?: string
-  /** 5e: the weapon card's grip and Sneak Attack toggles (Two hands, Off-hand, Thrown…). */
+  /** The weapon card's toggles (5e: Two hands, Off-hand, Sneak Attack, riders; Nimble: +1d4, Zealot). */
   grips?: BattleGrip[]
 }
 
@@ -115,6 +122,106 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
 
   const base = { tier: null, actions: 0, mana: 0, dice: '', detail: '', desc: '', school: null }
 
+  /** The weapon card's toggles: "may roll +1d4" (Thunder Gauntlets) and Zealot's mana on melee. */
+  function weaponGrips(w: (typeof nimble.attacks.value)[number]): BattleGrip[] {
+    const out: BattleGrip[] = []
+    if (w.optionalDice)
+      out.push({
+        key: 'extra',
+        label: `Roll ${w.optionalDice}`,
+        short: w.optionalDice,
+        title:
+          'Roll the extra die on this attack: each 1 pushes you back 1 space and knocks you Prone',
+        on: w.extraOn,
+        toggle: w.toggleExtra,
+      })
+    if (w.zealot)
+      for (let n = 1; n <= nimble.zealMax.value; n++)
+        out.push({
+          key: `zealot:${n}`,
+          label: `Zealot ${n} mana`,
+          short: `Z${n}`,
+          title: `Spend ${n} mana on Zealot: +${n * 5} radiant damage`,
+          on: nimble.zealot.value === n,
+          toggle: () => nimble.setZealot(nimble.zealot.value === n ? 0 : n),
+        })
+    return out
+  }
+
+  type Castable = (typeof spells.tiers.value)[number]['spells'][number]
+  const target = useAttackTarget()
+
+  /** TargetNeed's checkbox (Ignite: "Target is Smoldering"), the Target row's same chip. */
+  function needGrips(s: Castable): BattleGrip[] {
+    const need = targetNeed(s)
+    if (!need) return []
+    const on = !!target.value[need.key]
+    return [
+      {
+        key: `need:${need.key}`,
+        label: `Target is ${need.label}`,
+        short: need.label.slice(0, 4),
+        title: `${s.name} needs a ${need.label} target: set it here or on the Target row`,
+        on,
+        toggle: () => {
+          target.value = { ...target.value, [need.key]: !on }
+        },
+      },
+    ]
+  }
+  type AltKey = Parameters<typeof spells.cast>[2]
+
+  /**
+   * SpellCard's other cast buttons (alternate costs, My Blood, My Power) as the tile's picks;
+   * nothing when the plain cast is the only one.
+   */
+  function castChoices(
+    s: Castable,
+    plain: string,
+    use: () => void,
+    roll = false,
+  ): { unavailable?: string; choices?: BattleChoice[] } {
+    const ways = castWays(s, plain)
+    if (ways.length < 2) return {}
+    return {
+      unavailable: ways.some((w) => w.unavailable === '') ? '' : plain,
+      choices: ways.map((w) => ({
+        ...w,
+        use:
+          w.key === ''
+            ? use
+            : w.key === 'blood'
+              ? () => spells.cast(s, true)
+              : () => spells.cast(s, false, w.key as AltKey, roll),
+      })),
+    }
+  }
+
+  /**
+   * Rolling their own dice, the attacks that just landed with a crit trigger get an "It crit"
+   * tile, the sheet's CritButton: it sets off what the app does on its own crit, once.
+   */
+  const critTiles = computed<BattleTile[]>(() => {
+    if (!sheet.value.ownDice) return []
+    const ready = [
+      ...nimble.attacks.value.map((w) => ({ ...w, key: `w:${w.name}` })),
+      ...spells.spellAttacks.value,
+      ...summons.summonAttacks.value,
+    ].filter((a) => a.critReady && a.critBy?.length && a.crit)
+    return ready.map((a) => ({
+      ...base,
+      key: `crit:${a.key}`,
+      name: `${a.name}: It crit`,
+      kind: 'ability' as const,
+      group: 'attack' as const,
+      detail: a.critBy!.join(', '),
+      desc: `A crit sets off: ${a.critBy!.join(', ')}`,
+      offTurn: waiting.value,
+      unavailable: '',
+      use: a.crit!,
+    }))
+  })
+
   const weapons = computed<BattleTile[]>(() => [
     ...nimble.attacks.value.map((w, i) => ({
       ...base,
@@ -129,6 +236,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       offTurn: false,
       unavailable: weaponReason(w),
       odds: oddsOf(w),
+      grips: weaponGrips(w),
       use: w.roll,
     })),
     ...nimble.inventionAttacks.value.map((inv) => ({
@@ -153,7 +261,6 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     const reactionNames = new Set(spells.reactionSpells.value.map((s) => s.name))
     const summonOf = new Map(spells.summonSpells.value.map((s) => [s.name, s]))
     const full = (summon: string) => !!summons.available.value.find((a) => a.id === summon)?.full
-    type Castable = (typeof spells.tiers.value)[number]['spells'][number]
     const fields = (s: Castable) => ({
       tier: s.tier,
       actions: s.actions,
@@ -176,7 +283,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       offTurn: false,
       unavailable: a.why,
       odds: oddsOf(a),
+      grips: needGrips(a.spell),
       use: a.run,
+      ...castChoices(a.spell, a.why, a.run, true),
     }))
     const support = spells.tiers.value
       .flatMap((g) => g.spells)
@@ -202,6 +311,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
                       ? `Needs ${s.cost}`
                       : 'Not enough mana'
                     : '')
+        const picks = free || summon ? {} : castChoices(s, unavailable, () => spells.cast(s))
+        const open = picks.unavailable ?? unavailable
         return {
           ...base,
           ...fields(s),
@@ -210,9 +321,11 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           kind: 'spell' as const,
           group: 'support' as const,
           detail: RANGE.exec(s.desc)?.[0] ?? '',
-          offTurn: waiting.value && unavailable === '',
-          unavailable,
+          offTurn: waiting.value && open === '',
+          unavailable: open,
+          grips: needGrips(s),
           use: free ? () => spells.cast(s, false, free.key) : () => spells.cast(s),
+          ...(picks.choices ? { choices: picks.choices } : {}),
         }
       })
     const reacts = spells.reactionSpells.value.map((s) => ({
@@ -228,6 +341,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       // The sheet's Reactions panel reads `blocked` (no turn or condition check there).
       unavailable: s.blocked,
       use: () => spells.cast(s),
+      ...castChoices(s, s.blocked, () => spells.cast(s)),
     }))
     return [...attacks, ...support, ...reacts]
   })
@@ -334,13 +448,17 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
   })
 
   const actions = computed<BattleTile[]>(() =>
-    [...weapons.value, ...spellTiles.value, ...abilityTiles.value, ...reactionTiles.value].map(
-      (t) => ({
-        ...t,
-        use: named(t.name, t.use),
-        choices: t.choices?.map((c) => ({ ...c, use: named(t.name, c.use) })),
-      }),
-    ),
+    [
+      ...weapons.value,
+      ...critTiles.value,
+      ...spellTiles.value,
+      ...abilityTiles.value,
+      ...reactionTiles.value,
+    ].map((t) => ({
+      ...t,
+      use: named(t.name, t.use),
+      choices: t.choices?.map((c) => ({ ...c, use: named(t.name, c.use) })),
+    })),
   )
 
   const mana = computed(() => {

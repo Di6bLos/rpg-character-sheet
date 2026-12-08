@@ -79,6 +79,45 @@ export function spellNotNow(
   return s.actions > 0 || s.damaging ? 'Not your turn' : ''
 }
 
+/** One way to cast a Nimble spell, as SpellCard's buttons offer them. */
+export interface CastWay {
+  /** '' the plain cast, 'blood' My Blood, My Power's Wound, else the alternate cost's key. */
+  key: string
+  label: string
+  unavailable: string
+}
+
+/**
+ * SpellCard's cast buttons as picks: the plain cast (`plain`: why it can't be cast now), My
+ * Blood, My Power's Wound and each alternate cost (Invoke Chaos, temp HP, half your HP…),
+ * each with why it can't be used now; '' when it can. A free alternate skips the turn and
+ * action checks, as on the card.
+ */
+export function castWays(
+  s: {
+    label: string
+    bloodLabel: string
+    alts: { key: string; label: string; why: string; free?: boolean }[]
+    notNow: string
+    needs: string
+    busy: boolean
+    noActions: boolean
+  },
+  plain: string,
+): CastWay[] {
+  const held =
+    s.needs || s.notNow || (s.busy ? 'Finish casting first' : s.noActions ? 'No actions left' : '')
+  return [
+    { key: '', label: s.label, unavailable: plain },
+    ...(s.bloodLabel ? [{ key: 'blood', label: s.bloodLabel, unavailable: held }] : []),
+    ...s.alts.map((a) => ({
+      key: a.key,
+      label: a.label,
+      unavailable: s.needs || a.why || (a.free ? '' : held),
+    })),
+  ]
+}
+
 /** Runs an action's click only when it is available; a dimmed tile does nothing. */
 export function guarded(a: BattleAction & { use: () => void }): void {
   if (a.unavailable === '') a.use()

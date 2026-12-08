@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   castReason,
+  castWays,
   dnd5eReadyNote,
   dnd5eTurnLeft,
   oddsLine,
@@ -57,6 +58,58 @@ describe('castReason', () => {
       'Needs 2 minions',
     )
     expect(castReason({}, ok)).toBe('')
+  })
+})
+
+describe("castWays (SpellCard cast buttons as a tile's picks)", () => {
+  const spell = {
+    label: 'Cast · 3 mana',
+    bloodLabel: '',
+    alts: [
+      { key: 'chaos', label: 'Cast · 2 mana · Invoke Chaos', why: '' },
+      { key: 'temp', label: 'Cast · 5 temp HP (Frostbite)', why: 'Needs 5 temp HP' },
+    ],
+    notNow: '',
+    needs: '',
+    busy: false,
+    noActions: false,
+  }
+
+  it('lists the plain cast first, then each alternate cost with its own reason', () => {
+    expect(castWays(spell, 'Not enough mana')).toEqual([
+      { key: '', label: 'Cast · 3 mana', unavailable: 'Not enough mana' },
+      { key: 'chaos', label: 'Cast · 2 mana · Invoke Chaos', unavailable: '' },
+      { key: 'temp', label: 'Cast · 5 temp HP (Frostbite)', unavailable: 'Needs 5 temp HP' },
+    ])
+  })
+
+  it('adds My Blood, My Power and holds non-free casts while waiting or out of actions', () => {
+    const ways = castWays(
+      { ...spell, bloodLabel: 'Cast · 1 Wound', notNow: 'Not your turn' },
+      'Not your turn',
+    )
+    expect(ways.map((w) => [w.key, w.unavailable])).toEqual([
+      ['', 'Not your turn'],
+      ['blood', 'Not your turn'],
+      ['chaos', 'Not your turn'],
+      ['temp', 'Needs 5 temp HP'],
+    ])
+    expect(castWays({ ...spell, noActions: true }, '')[1]?.unavailable).toBe('No actions left')
+  })
+
+  it('lets a free alternate through off-turn, but not past what the spell needs', () => {
+    const free = {
+      ...spell,
+      alts: [{ key: 'initiative', label: 'Cast · free', why: '', free: true }],
+    }
+    expect(castWays({ ...free, notNow: 'Not your turn', busy: true }, 'x')[1]?.unavailable).toBe('')
+    expect(castWays({ ...free, needs: 'Needs a Smoldering target' }, 'x')[1]?.unavailable).toBe(
+      'Needs a Smoldering target',
+    )
+  })
+
+  it('is just the plain cast when the spell has no other way', () => {
+    expect(castWays({ ...spell, alts: [] }, '')).toHaveLength(1)
   })
 })
 

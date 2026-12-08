@@ -2,10 +2,12 @@
 // One action on the battle board: element dot, name, cost (action pips, mana), dice and
 // one detail, with the full text, costs and the reason it's greyed out in a tooltip.
 // A click does what the sheet's button does (through `guarded`, so a dimmed tile does
-// nothing); Opportunity Attack and Help open a picker of their choices instead, and
-// upcastable spells get a tier popover (NimbleUpcast), 5e spells a popover of how to cast
-// them (slot level, Pact slot, free cast, ritual), 5e weapons a popover of their grips and
-// Sneak Attack (BattleGrips; the corner button names what's on). A 5e tile shows its cost
+// nothing); Opportunity Attack, Help and Nimble spells with other costs (alternate costs, My
+// Blood, My Power) open a picker of their choices instead, and upcastable spells get a tier
+// popover (NimbleUpcast, with the spell's target checkbox), 5e spells a popover of how to cast
+// them (slot level, Pact slot, free cast, ritual), weapons a popover of their grips and toggles
+// (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4 and Zealot; the corner button
+// names what's on), and a Nimble spell needing a target status its checkbox. A 5e tile shows its cost
 // ("Bonus Action") where a Nimble one shows its action pips.
 // On touch a tap only opens the details (ActionDetails: a bottom sheet on a phone, a
 // popover elsewhere), which hold the picks, the upcast stepper, the grips and the Use button; the
@@ -202,6 +204,7 @@ function onClick() {
         :disabled="readonly"
         @set="a.upcast.set"
       />
+      <BattleGrips v-if="a.grips?.length" :name="a.name" :grips="a.grips" :disabled="readonly" />
     </BattleActionPop>
     <BattleActionPop
       v-else-if="a.grips?.length && !touch"

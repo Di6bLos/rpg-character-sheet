@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// A 5e weapon tile's toggles before its attack, as the sheet's weapon card has them: Two
-// hands, Thrown, Off-hand, Long range and Sneak Attack (useDnd5eAttacks' grips and Sneak
-// Attack pick; the tile's damage and odds follow them). In the tile's popover and in
-// ActionDetails.
+// A weapon tile's toggles before its attack, as the sheet's weapon card has them. 5e: Two
+// hands, Thrown, Off-hand, Long range, Sneak Attack and the riders (Divine Smite, maneuvers,
+// Brutal Strike…; useDnd5eAttacks). Nimble: the optional extra die (Thunder Gauntlets) and
+// Zealot's mana (useNimbleActions). A toggle that can't go on now is greyed with why. In the
+// tile's popover and in ActionDetails.
 import type { BattleGrip } from '~/composables/useBattleActions'
 
 defineProps<{
@@ -20,8 +21,8 @@ defineProps<{
       type="button"
       class="chip grip"
       :aria-pressed="g.on"
-      :title="g.title"
-      :disabled="disabled"
+      :title="g.why && !g.on ? `${g.why}\n${g.title}` : g.title"
+      :disabled="disabled || (!!g.why && !g.on)"
       @click="g.toggle"
     >
       {{ g.label }}
