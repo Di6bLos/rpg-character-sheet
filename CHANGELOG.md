@@ -46,6 +46,14 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — App bar on the campaign board
+
+- [x] On desktop and tablets the campaign board (Battle, Journal, Maps & images, NPCs) keeps the
+      app's top bar: logo, Dashboard / Characters / Campaigns / Library and the account menu,
+      with the board's own bar (campaign name, tabs, round and turn tools) under it. The board
+      bar loses its duplicate logo and account menu. Phones keep the one board bar, whose
+      campaign menu already holds the sections.
+
 ## 2026-12-08 — Redesign: the sheet is for reference
 
 - [x] The character sheet of every system is for reference, and play happens on the battle
