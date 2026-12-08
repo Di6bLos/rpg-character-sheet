@@ -211,8 +211,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     plain: string,
     use: () => void,
     roll = false,
+    hold = '',
   ): { unavailable?: string; choices?: BattleChoice[] } {
-    const ways = castWays(s, plain)
+    const ways = castWays(s, plain, hold)
     if (ways.length < 2) return {}
     return {
       unavailable: ways.some((w) => w.unavailable === '') ? '' : plain,
@@ -346,7 +347,16 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
                       ? `Needs ${s.cost}`
                       : 'Not enough mana'
                     : '')
-        const picks = free || summon ? {} : castChoices(s, unavailable, () => spells.cast(s))
+        // A summon keeps its Wound payment (Greater Shadow with My Blood, My Power), which needs
+        // no minions, but nothing past the max or a second cast this turn.
+        const hold = summon
+          ? full(summon.summon)
+            ? 'At the max'
+            : s.used
+              ? 'Used this turn'
+              : ''
+          : ''
+        const picks = free ? {} : castChoices(s, unavailable, () => spells.cast(s), false, hold)
         const open = picks.unavailable ?? unavailable
         return {
           ...base,

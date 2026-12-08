@@ -46,6 +46,14 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — My Blood, My Power on the board's spell tiles
+
+- [x] A damaging spell cast with My Blood, My Power from a battle tile rolls its damage (and asks
+      for Manual dice) like the plain cast, instead of only spending the Wound and actions.
+- [x] Summoning spells (Greater Shadow) keep their My Blood, My Power choice on the board: the
+      Wound payment needs no minions, and nothing past the summon's max or a second cast that
+      turn goes through.
+
 ## 2026-12-08 — Stats and saves up the hero column
 
 - [x] The battle board's Nimble hero column shows Stats & saves straight under the Armor / Speed /
