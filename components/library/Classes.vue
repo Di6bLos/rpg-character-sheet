@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Library → Classes: an index of every class of a game system (name, key stat, HP, source;
 // Nimble classes with their sigil) that the search narrows, saying what matched ("Feature:
-// Sneak Attack"). A class opens in a modal with its summary, advancement table, features by
+// Sneak Attack"). A class opens in the detail pane (LibraryDetail) with its summary, advancement table, features by
 // level, subclasses and options, and spell slots, under a sticky section nav. The open class
 // is in the URL (?tab=classes&system=pf2e&class=rogue&q=sneak), so a link opens it, with what
 // the search matched opened and scrolled to.
@@ -233,7 +233,7 @@ watch(
     await nextTick()
     await nextTick()
     document
-      .querySelector('dialog[open] .fold.is-hit, dialog[open] .cbody__ability.is-hit')
+      .querySelector('.ldetail .fold.is-hit, .ldetail .cbody__ability.is-hit')
       ?.scrollIntoView({ block: 'start' })
   },
   { flush: 'post' },
@@ -276,7 +276,7 @@ const navEl = ref<HTMLElement | null>(null)
 const bandStyle = ref<Record<string, string>>({})
 function alignBand() {
   const nav = navEl.value
-  const panel = nav?.closest<HTMLElement>('.dialog__body')
+  const panel = nav?.closest<HTMLElement>('.ldetail')
   if (!nav || !panel) return
   const p = panel.getBoundingClientRect()
   const n = nav.getBoundingClientRect()
@@ -289,7 +289,7 @@ let bandObserver: ResizeObserver | null = null
 watch(navEl, (nav, old) => {
   bandObserver?.disconnect()
   old?.parentElement?.removeEventListener('scroll', alignBand)
-  const panel = nav?.closest<HTMLElement>('.dialog__body')
+  const panel = nav?.closest<HTMLElement>('.ldetail')
   if (!nav || !panel) return
   nav.parentElement?.addEventListener('scroll', alignBand, { passive: true })
   panel.addEventListener('animationend', alignBand, { once: true })
@@ -298,21 +298,12 @@ watch(navEl, (nav, old) => {
   alignBand()
 })
 onBeforeUnmount(() => bandObserver?.disconnect())
-
-const toolbarEl = ref<HTMLElement | null>(null)
-const toolbarStuck = useStuck(toolbarEl)
 </script>
 
 <template>
   <div class="classes">
-    <div ref="toolbarEl" class="toolbar sticky-bar" :class="{ 'is-stuck': toolbarStuck }">
-      <LibrarySystemPicker
-        :current="sys?.id"
-        :is-ready="isReady"
-        what="classes"
-        @pick="pickSystem"
-      />
-      <div class="search">
+    <LibraryTools>
+      <template #search>
         <label for="classes-q" class="sr-only">Search {{ sys?.label }} classes and features</label>
         <input
           id="classes-q"
@@ -321,8 +312,16 @@ const toolbarStuck = useStuck(toolbarEl)
           type="search"
           :placeholder="`Search ${sys?.label ?? ''} classes and features`"
         />
-      </div>
-    </div>
+      </template>
+      <template #filters>
+        <LibrarySystemPicker
+          :current="sys?.id"
+          :is-ready="isReady"
+          what="classes"
+          @pick="pickSystem"
+        />
+      </template>
+    </LibraryTools>
 
     <p class="small muted summary" role="status">
       <template v-if="loading">Loading classes…</template>
@@ -344,7 +343,7 @@ const toolbarStuck = useStuck(toolbarEl)
           <button
             type="button"
             class="panel ccard"
-            aria-haspopup="dialog"
+            :aria-current="reading?.slug === e.slug ? 'true' : undefined"
             @click="readClass(e.slug)"
           >
             <span v-if="e.sigil" class="ccard__sigil"
@@ -373,7 +372,7 @@ const toolbarStuck = useStuck(toolbarEl)
 
     <LibraryNotice v-if="sys" :text="sys.attribution" />
 
-    <UiDialog v-model="readingOpen" :title="reading?.name ?? ''" width="960px" sheet>
+    <LibraryDetail v-model="readingOpen" :title="reading?.name ?? ''">
       <template #eyebrow>
         <p v-if="reading" class="read__eyebrow">
           <span v-if="reading.sigil" class="read__sigil"
@@ -415,10 +414,7 @@ const toolbarStuck = useStuck(toolbarEl)
           :spell-name="spellName"
         />
       </div>
-      <template #actions>
-        <button type="button" class="btn btn--ghost" @click="readClass()">Close</button>
-      </template>
-    </UiDialog>
+    </LibraryDetail>
   </div>
 </template>
 
@@ -429,28 +425,13 @@ const toolbarStuck = useStuck(toolbarEl)
   gap: 16px;
 }
 
-.toolbar {
-  --sticky-top: var(--subnav-h);
-  margin-block: -10px;
-  padding-block: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.search {
-  flex: 0 1 320px;
-}
-
 .summary {
   margin: 0;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -480,6 +461,12 @@ const toolbarStuck = useStuck(toolbarEl)
 
   &:hover .ccard__name {
     color: var(--accent-text);
+  }
+
+  // The class open in the detail pane.
+  &[aria-current='true'] {
+    border-color: var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
 }
 
@@ -543,18 +530,27 @@ const toolbarStuck = useStuck(toolbarEl)
 
 .class-nav {
   position: sticky;
-  top: -4px;
+  top: -14px;
   z-index: 1;
   flex: none;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 0 -4px -20px;
-  padding: 4px 4px 10px;
+  margin: -14px -16px 6px;
+  padding: 10px 16px;
   // The panel's own parchment (Cursed) or colour, with the sticky bars' divider.
   background: var(--panel-bg);
   background-repeat: no-repeat;
   box-shadow: 0 1px 0 var(--line);
+  // See-through panels (Eldritch): blur what scrolls under the band so it can't be read through.
+  backdrop-filter: blur(10px);
+
+  // Touch: 44px chips.
+  @media (hover: none) and (pointer: coarse) {
+    .chip {
+      min-height: 44px;
+    }
+  }
 }
 
 // Cursed's panel darkens towards its edges (an inset shadow the band covers): carry a little
@@ -690,12 +686,6 @@ const toolbarStuck = useStuck(toolbarEl)
   :deep(.cbody__slots td:first-child),
   :deep(.cbody__slots th:first-child) {
     text-align: left;
-  }
-}
-
-@media (max-width: 860px) {
-  .search {
-    flex: 1 1 100%;
   }
 }
 </style>

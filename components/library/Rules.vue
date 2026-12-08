@@ -190,11 +190,17 @@ watch(
 )
 
 // --- Reading position ----------------------------------------------------------------
-const toolbarEl = ref<HTMLElement | null>(null)
-const toolbarStuck = useStuck(toolbarEl)
+// The text sits in the page's detail pane (inline on phones); a new topic starts at its top.
+const { layout } = useBoardLayout()
+const phone = computed(() => layout.value === 'phone')
+const paneEl = ref<HTMLElement | null>(null)
 watch(
   () => topic.value?.slug,
-  (now, before) => before && nextTick(() => revealAfterStickyBar(toolbarEl.value)),
+  (now, before) => {
+    if (!before) return
+    if (phone.value) nextTick(() => window.scrollTo({ top: 0 }))
+    else paneEl.value?.scrollTo({ top: 0 })
+  },
 )
 
 const index = computed(() => sys.value?.topics.findIndex((t) => t.slug === topic.value?.slug) ?? -1)
@@ -209,14 +215,8 @@ const phoneTopic = computed({
 
 <template>
   <div class="rules">
-    <div ref="toolbarEl" class="toolbar sticky-bar" :class="{ 'is-stuck': toolbarStuck }">
-      <LibrarySystemPicker
-        :current="sys?.id"
-        :is-ready="hasTopics"
-        what="rules"
-        @pick="pickSystem"
-      />
-      <div class="search">
+    <LibraryTools>
+      <template #search>
         <label for="rules-q" class="sr-only">Search {{ sys?.label }} rules</label>
         <input
           id="rules-q"
@@ -225,8 +225,16 @@ const phoneTopic = computed({
           type="search"
           :placeholder="`Search ${sys?.label ?? ''} rules`"
         />
-      </div>
-    </div>
+      </template>
+      <template #filters>
+        <LibrarySystemPicker
+          :current="sys?.id"
+          :is-ready="hasTopics"
+          what="rules"
+          @pick="pickSystem"
+        />
+      </template>
+    </LibraryTools>
 
     <div v-if="sys" class="rules__body">
       <nav class="rules__topics" :aria-label="`${sys.label} topics`">
@@ -254,109 +262,96 @@ const phoneTopic = computed({
         </select>
       </div>
 
-      <article class="panel rules__text" :aria-busy="loading">
-        <p v-if="failed" class="rules__error" role="alert">
-          {{ failed }}
-          <button type="button" class="btn btn--ghost btn--sm" @click="retry">Try again</button>
-        </p>
+      <Teleport defer to="#lib-detail" :disabled="phone">
+        <article
+          ref="paneEl"
+          class="panel rules__text ldetail"
+          :class="{ 'rules__text--pane': !phone }"
+          :aria-busy="loading"
+        >
+          <p v-if="failed" class="rules__error" role="alert">
+            {{ failed }}
+            <button type="button" class="btn btn--ghost btn--sm" @click="retry">Try again</button>
+          </p>
 
-        <template v-if="searching">
-          <header class="rules__head">
-            <div class="eyebrow">{{ sys.label }}</div>
-            <h2>Search results</h2>
-            <p class="rules__meta" role="status">
-              <template v-if="!searched">Searching…</template>
-              <template v-else-if="totalHits">
-                {{ totalHits }} {{ totalHits === 1 ? 'section' : 'sections' }} in {{ hits.length }}
-                {{ hits.length === 1 ? 'topic' : 'topics' }} match “{{ q.trim() }}”
-              </template>
-              <template v-else
-                >Nothing in the {{ sys.label }} rules matches “{{ q.trim() }}”.</template
+          <template v-if="searching">
+            <header class="rules__head">
+              <div class="eyebrow">{{ sys.label }}</div>
+              <h2>Search results</h2>
+              <p class="rules__meta" role="status">
+                <template v-if="!searched">Searching…</template>
+                <template v-else-if="totalHits">
+                  {{ totalHits }} {{ totalHits === 1 ? 'section' : 'sections' }} in
+                  {{ hits.length }} {{ hits.length === 1 ? 'topic' : 'topics' }} match “{{
+                    q.trim()
+                  }}”
+                </template>
+                <template v-else
+                  >Nothing in the {{ sys.label }} rules matches “{{ q.trim() }}”.</template
+                >
+              </p>
+            </header>
+            <!-- Keyed on the words so a new search starts from unmarked text. -->
+            <div ref="textEl" :key="terms.join(' ')">
+              <section v-for="h in hits" :key="h.topic.slug" class="rules__hit">
+                <h3 class="rules__hit-title">
+                  <NuxtLink :to="topicLink(h.topic)" :aria-current="undefined">{{
+                    h.topic.title
+                  }}</NuxtLink>
+                </h3>
+                <!-- eslint-disable-next-line vue/no-v-html -- loreHtml escapes everything first -->
+                <div class="rules-text" v-html="hitHtml(h)" />
+              </section>
+            </div>
+          </template>
+
+          <template v-else-if="topic && !failed">
+            <header class="rules__head">
+              <div class="eyebrow">{{ sys.label }}</div>
+              <h2>{{ topic.title }}</h2>
+              <p class="rules__meta">
+                {{ sys.credit ?? `Summarised from ${sys.sources}, with printed page numbers.` }}
+              </p>
+            </header>
+            <div v-if="!topicHtml" class="spinner" role="status" aria-label="Loading the rules" />
+            <!-- eslint-disable-next-line vue/no-v-html -- loreHtml escapes everything first -->
+            <div v-else ref="textEl" class="rules-text" v-html="topicHtml" />
+            <nav v-if="topicHtml" class="rules__pager" aria-label="More topics">
+              <NuxtLink
+                v-if="prev"
+                :to="topicLink(prev)"
+                :aria-current="undefined"
+                class="btn btn--ghost btn--sm"
               >
-            </p>
-          </header>
-          <!-- Keyed on the words so a new search starts from unmarked text. -->
-          <div ref="textEl" :key="terms.join(' ')">
-            <section v-for="h in hits" :key="h.topic.slug" class="rules__hit">
-              <h3 class="rules__hit-title">
-                <NuxtLink :to="topicLink(h.topic)" :aria-current="undefined">{{
-                  h.topic.title
-                }}</NuxtLink>
-              </h3>
-              <!-- eslint-disable-next-line vue/no-v-html -- loreHtml escapes everything first -->
-              <div class="rules-text" v-html="hitHtml(h)" />
-            </section>
-          </div>
-        </template>
+                ← {{ prev.title }}
+              </NuxtLink>
+              <span v-else />
+              <NuxtLink
+                v-if="next"
+                :to="topicLink(next)"
+                :aria-current="undefined"
+                class="btn btn--ghost btn--sm rules__next"
+              >
+                {{ next.title }} →
+              </NuxtLink>
+            </nav>
+          </template>
 
-        <template v-else-if="topic && !failed">
-          <header class="rules__head">
-            <div class="eyebrow">{{ sys.label }}</div>
-            <h2>{{ topic.title }}</h2>
-            <p class="rules__meta">
-              {{ sys.credit ?? `Summarised from ${sys.sources}, with printed page numbers.` }}
-            </p>
-          </header>
-          <div v-if="!topicHtml" class="spinner" role="status" aria-label="Loading the rules" />
-          <!-- eslint-disable-next-line vue/no-v-html -- loreHtml escapes everything first -->
-          <div v-else ref="textEl" class="rules-text" v-html="topicHtml" />
-          <nav v-if="topicHtml" class="rules__pager" aria-label="More topics">
-            <NuxtLink
-              v-if="prev"
-              :to="topicLink(prev)"
-              :aria-current="undefined"
-              class="btn btn--ghost btn--sm"
-            >
-              ← {{ prev.title }}
-            </NuxtLink>
-            <span v-else />
-            <NuxtLink
-              v-if="next"
-              :to="topicLink(next)"
-              :aria-current="undefined"
-              class="btn btn--ghost btn--sm rules__next"
-            >
-              {{ next.title }} →
-            </NuxtLink>
-          </nav>
-        </template>
-
-        <LibraryNotice :text="sys.attribution" />
-      </article>
+          <LibraryNotice :text="sys.attribution" />
+        </article>
+      </Teleport>
     </div>
   </div>
 </template>
 
 <style scoped lang="scss">
-.toolbar {
-  --sticky-top: var(--subnav-h);
-  margin-block: -10px;
-  padding-block: 10px;
+.rules__body {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 12px;
 }
 
-.search {
-  flex: 0 1 280px;
-}
-
-.rules__body {
-  display: grid;
-  grid-template-columns: 250px minmax(0, 1fr);
-  align-items: start;
-  gap: 24px;
-  margin-top: 24px;
-}
-
 .rules__topics {
-  position: sticky;
-  top: calc(var(--subnav-h, 0px) + 84px);
-  max-height: calc(100vh - var(--subnav-h, 0px) - 100px);
-  overflow-y: auto;
-
   ul {
     display: flex;
     flex-direction: column;
@@ -425,6 +420,14 @@ const phoneTopic = computed({
 .rules__text {
   min-width: 0;
   padding: 24px 28px;
+}
+
+// In the detail pane: the pane's full height, scrolling itself.
+.rules__text--pane {
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .rules__head {
@@ -524,13 +527,7 @@ const phoneTopic = computed({
 }
 
 // Phones and narrow tablets: a topic select over the text instead of the side list.
-@media (max-width: 860px) {
-  .rules__body {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-    margin-top: 16px;
-  }
-
+@media (max-width: 767px) {
   .rules__topics {
     display: none;
   }

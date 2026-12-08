@@ -17,14 +17,6 @@ onMounted(() => void campaigns.fetchMine())
 const route = useRoute()
 if (typeof route.query.q === 'string') q.value = route.query.q
 
-// The filter bar pins under the Library sub-nav while the cards slide up under it.
-const filtersEl = ref<HTMLElement | null>(null)
-const filtersStuck = useStuck(filtersEl)
-// A new search starts at the top of the list.
-watch([system, creatureType, source, q], () =>
-  nextTick(() => revealAfterStickyBar(filtersEl.value)),
-)
-
 // --- Detail -------------------------------------------------------------------------
 const open = ref<PoolNpc | null>(null)
 const detailOpen = computed({
@@ -83,34 +75,42 @@ async function remove() {
       <NuxtLink to="/settings#npc-suggestions">Suggest your own</NuxtLink>.
     </p>
 
-    <div ref="filtersEl" class="pool__filters sticky-bar" :class="{ 'is-stuck': filtersStuck }">
-      <label class="pool__sys">
-        <span class="sr-only">Source</span>
-        <select v-model="source" class="input">
-          <option v-for="o in SOURCE_FILTERS" :key="String(o.value)" :value="o.value">
-            {{ o.label }}
-          </option>
-        </select>
-      </label>
-      <label class="pool__sys">
-        <span class="sr-only">Creature type</span>
-        <select v-model="creatureType" class="input">
-          <option :value="null">All creature types</option>
-          <option v-for="t in CREATURE_TYPES" :key="t" :value="t">{{ t }}</option>
-        </select>
-      </label>
-      <label class="pool__sys">
-        <span class="sr-only">Game system</span>
-        <select v-model="system" class="input">
-          <option :value="null">All systems</option>
-          <option v-for="s in SYSTEMS" :key="s.id" :value="s.id">{{ s.label }}</option>
-        </select>
-      </label>
-      <label class="pool__q">
-        <span class="sr-only">Search NPCs</span>
-        <input v-model="q" type="search" class="input" placeholder="Search by name" />
-      </label>
-    </div>
+    <LibraryTools>
+      <template #search>
+        <label for="pool-q" class="sr-only">Search NPCs</label>
+        <input
+          id="pool-q"
+          v-model="q"
+          type="search"
+          class="input"
+          placeholder="Search NPCs by name"
+        />
+      </template>
+      <template #filters>
+        <div class="field">
+          <label for="pool-source">Source</label>
+          <select id="pool-source" v-model="source" class="input">
+            <option v-for="o in SOURCE_FILTERS" :key="String(o.value)" :value="o.value">
+              {{ o.label }}
+            </option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pool-type">Creature type</label>
+          <select id="pool-type" v-model="creatureType" class="input">
+            <option :value="null">All creature types</option>
+            <option v-for="t in CREATURE_TYPES" :key="t" :value="t">{{ t }}</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pool-system">Game system</label>
+          <select id="pool-system" v-model="system" class="input">
+            <option :value="null">All systems</option>
+            <option v-for="s in SYSTEMS" :key="s.id" :value="s.id">{{ s.label }}</option>
+          </select>
+        </div>
+      </template>
+    </LibraryTools>
 
     <div v-if="loading" class="spinner" role="status" aria-label="Loading NPCs" />
     <p v-else-if="!list.length" class="empty">
@@ -118,7 +118,12 @@ async function remove() {
     </p>
     <ul v-else class="pool__grid">
       <li v-for="n in list" :key="n.id">
-        <button type="button" class="panel pool__card" @click="open = n">
+        <button
+          type="button"
+          class="panel pool__card"
+          :aria-current="open?.id === n.id ? 'true' : undefined"
+          @click="open = n"
+        >
           <UiAvatar
             :name="n.name"
             :src="npcImageUrl(n.image_path)"
@@ -149,7 +154,7 @@ async function remove() {
       </button>
     </div>
 
-    <UiDialog v-model="detailOpen" :title="open?.name ?? ''" width="680px">
+    <LibraryDetail v-model="detailOpen" :title="open?.name ?? ''">
       <div v-if="open" class="stack">
         <NpcStatBlock
           :name="open.name"
@@ -177,9 +182,8 @@ async function remove() {
         <button v-if="canDelete" type="button" class="btn btn--quiet" @click="remove">
           Remove from pool
         </button>
-        <button type="button" class="btn btn--ghost" @click="open = null">Close</button>
       </template>
-    </UiDialog>
+    </LibraryDetail>
   </div>
 </template>
 
@@ -193,25 +197,6 @@ async function remove() {
 .pool__intro {
   margin: 0;
   max-width: 760px;
-}
-
-.pool__filters {
-  --sticky-top: var(--subnav-h, 0px);
-  // Breathing room while pinned, without changing the resting layout.
-  margin-block: -10px;
-  padding-block: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 18px;
-}
-
-.pool__sys .input {
-  width: auto;
-}
-
-.pool__q {
-  flex: 1 1 220px;
 }
 
 .pool__grid {
@@ -232,6 +217,12 @@ async function remove() {
   gap: 12px;
   text-align: left;
   cursor: pointer;
+
+  // The entry open in the detail pane.
+  &[aria-current='true'] {
+    border-color: var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
 }
 
 .pool__text {
