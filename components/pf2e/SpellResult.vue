@@ -32,7 +32,9 @@ const emit = defineEmits<{
   <div v-if="result || offers" class="spell-result">
     <p v-if="result" class="roll-status" role="status" aria-live="polite">{{ result }}</p>
     <div
-      v-if="offers && (offers.healing || offers.temp || offers.offer || offers.blood)"
+      v-if="
+        offers && (offers.healing || offers.temp || offers.offer || offers.ally || offers.blood)
+      "
       class="spell-result__offers"
     >
       <button
@@ -85,7 +87,7 @@ const emit = defineEmits<{
       <SheetAllyOffer
         :spell="offers.def.name"
         :heal="offers.healing"
-        :effect="offers.offer ? offers.ally : null"
+        :effect="offers.ally ?? null"
         :disabled="disabled"
         @sent="(line, what) => emit('ally', line, what)"
       />
