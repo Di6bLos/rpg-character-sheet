@@ -7,9 +7,9 @@
 // drawer. Every frame sits inside one HeroScope, so switching frames (a rotation) keeps
 // the hero's sheet editor and its automatic turn steps. A 5e hero gets the same hero column,
 // turn bar and action tiles as a Nimble one, in their 5e versions (BattleDnd5e*, picked by
-// the slot's `system`). PF2e (`features.heroEditor` false) gives a seated player a read-only hero card
-// (HeroBasic) and a basic turn line with Roll initiative (TurnBasic); the other heroes are in
-// the party list (right column, tablet drawer, phone Party tab), not repeated in the centre.
+// the slot's `system`), and a PF2e hero theirs (BattlePf2eHero, the 5e turn bar with `pf2e`,
+// useBattlePf2eActions' tiles). Without `features.heroEditor` (no system today) a seated
+// player gets a read-only hero card (HeroBasic) and a basic turn line (TurnBasic).
 import { awayInOrder, downSummonKeys, slainInOrder } from '~/utils/initiative'
 import { heroGone } from '~/utils/roster'
 import type { PhoneTab } from '~/utils/boardLayout'
@@ -179,6 +179,7 @@ function onGridHero(characterId: string) {
         </template>
         <BattleActions v-else-if="tab === 'actions' && hero" compact sheet />
         <BattleDnd5eHero v-else-if="tab === 'hero' && system === 'dnd5e'" compact />
+        <BattlePf2eHero v-else-if="tab === 'hero' && system === 'pf2e'" compact />
         <BattleHero v-else-if="tab === 'hero' && hero" compact />
         <template v-else-if="tab === 'hero' && basicHeroId">
           <BattleHeroBasic v-if="basicEntry" compact :entry="basicEntry" />
@@ -214,6 +215,7 @@ function onGridHero(characterId: string) {
         <BattleGmTurnBar v-if="gmControls" compact :init="init" :roster="roster" />
         <BattleTurnBasic v-else-if="basicHeroId" compact :init="init" :character-id="basicHeroId" />
         <BattleDnd5eTurnBar v-else-if="system === 'dnd5e'" compact :init="init" />
+        <BattleDnd5eTurnBar v-else-if="system === 'pf2e'" compact pf2e :init="init" />
         <BattleTurnBar v-else compact :init="init" />
       </template>
       <template #dialogs="{ go }">
@@ -225,7 +227,8 @@ function onGridHero(characterId: string) {
           @whisper="go('chat')"
         >
           <template v-if="hero" #own-hp
-            ><BattleDnd5eHeroHp v-if="system === 'dnd5e'" /><BattleHeroHp v-else
+            ><BattleDnd5eHeroHp v-if="system === 'dnd5e'" /><BattleHeroHp
+              v-else-if="system !== 'pf2e'"
           /></template>
         </BattleHeroCardDialog>
       </template>
@@ -245,6 +248,7 @@ function onGridHero(characterId: string) {
       <template #left>
         <BattleLeftColumn>
           <BattleDnd5eHero v-if="system === 'dnd5e'" />
+          <BattlePf2eHero v-else-if="system === 'pf2e'" />
           <BattleHero v-else-if="hero" />
           <BattleHeroBasic v-else-if="basicEntry" :entry="basicEntry" />
           <p v-else-if="basicHeroId" class="panel battle-empty" role="status">Loading your hero…</p>
@@ -264,6 +268,7 @@ function onGridHero(characterId: string) {
       </template>
       <template #turn>
         <BattleDnd5eTurnBar v-if="system === 'dnd5e'" :init="init" />
+        <BattleDnd5eTurnBar v-else-if="system === 'pf2e'" pf2e :init="init" />
         <BattleTurnBar v-else-if="hero" :init="init" />
         <BattleGmTurnBar v-else-if="gmControls" compact :init="init" :roster="roster" />
         <BattleTurnBasic v-else-if="basicHeroId" :init="init" :character-id="basicHeroId" />
@@ -290,7 +295,8 @@ function onGridHero(characterId: string) {
         </p>
         <BattleHeroCardDialog v-model:character-id="cardId" :roster="roster" :gm="gmControls">
           <template v-if="hero" #own-hp
-            ><BattleDnd5eHeroHp v-if="system === 'dnd5e'" /><BattleHeroHp v-else
+            ><BattleDnd5eHeroHp v-if="system === 'dnd5e'" /><BattleHeroHp
+              v-else-if="system !== 'pf2e'"
           /></template>
         </BattleHeroCardDialog>
       </template>
@@ -326,6 +332,7 @@ function onGridHero(characterId: string) {
       <template #left>
         <BattleLeftColumn>
           <BattleDnd5eHero v-if="system === 'dnd5e'" />
+          <BattlePf2eHero v-else-if="system === 'pf2e'" />
           <BattleHero v-else-if="hero" />
           <BattleHeroBasic v-else-if="basicEntry" :entry="basicEntry" />
           <p v-else-if="basicHeroId" class="panel battle-empty" role="status">Loading your hero…</p>
@@ -346,6 +353,7 @@ function onGridHero(characterId: string) {
       <template #centre>
         <template v-if="hero">
           <BattleDnd5eTurnBar v-if="system === 'dnd5e'" :init="init" />
+          <BattleDnd5eTurnBar v-else-if="system === 'pf2e'" pf2e :init="init" />
           <BattleTurnBar v-else :init="init" />
           <BattleActions />
         </template>
@@ -372,7 +380,8 @@ function onGridHero(characterId: string) {
              hero column's HP) and not the left column, which may be closed (hidden). -->
         <BattleHeroCardDialog v-model:character-id="cardId" :roster="roster" :gm="gmControls">
           <template v-if="hero" #own-hp
-            ><BattleDnd5eHeroHp v-if="system === 'dnd5e'" /><BattleHeroHp v-else
+            ><BattleDnd5eHeroHp v-if="system === 'dnd5e'" /><BattleHeroHp
+              v-else-if="system !== 'pf2e'"
           /></template>
         </BattleHeroCardDialog>
       </template>

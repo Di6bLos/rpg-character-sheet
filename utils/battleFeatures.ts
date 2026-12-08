@@ -6,7 +6,7 @@ import { SPELL_STATUSES } from '~/utils/nimbleConditions'
 
 /** What the battle board offers for a campaign's game system. */
 export interface BattleFeatures {
-  /** The sheet-editor hero column, action tiles and turn steps (HeroScope): Nimble and 5e. */
+  /** The sheet-editor hero column, action tiles and turn steps (HeroScope): every system. */
   heroEditor: boolean
   /** Nimble's own hero rules on the board (Armor, Wounds, mana, condition ends). */
   nimbleHero: boolean
@@ -21,14 +21,14 @@ export interface BattleFeatures {
 }
 
 /**
- * Nimble's features (pips, summons, initiative modes; 5e has summons too) and PF2e's points; the hero editor for
- * Nimble and 5e; PF2e otherwise gets the plain board (HeroBasic, TurnBasic). The GM's HP and condition controls on a hero are
- * on for every system (each sheet applies them with its own rules), so they have no flag.
+ * Nimble's features (pips, summons, initiative modes; 5e has summons too) and PF2e's points; the
+ * hero editor for every system. The GM's HP and condition controls on a hero are on for every
+ * system (each sheet applies them with its own rules), so they have no flag.
  */
 export function battleFeatures(system: GameSystem): BattleFeatures {
   const on = system === 'nimble'
   return {
-    heroEditor: on || system === 'dnd5e',
+    heroEditor: true,
     nimbleHero: on,
     pips: on,
     summons: on || system === 'dnd5e',

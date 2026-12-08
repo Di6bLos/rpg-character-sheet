@@ -583,16 +583,16 @@ function create() {
 }
 
 export type Pf2eStrikes = ReturnType<typeof create>
-const KEY: InjectionKey<Pf2eStrikes> = Symbol('pf2e-strikes')
+export const PF2E_STRIKES: InjectionKey<Pf2eStrikes> = Symbol('pf2e-strikes')
 
 export function providePf2eStrikes(): Pf2eStrikes {
   const strikes = create()
-  provide(KEY, strikes)
+  provide(PF2E_STRIKES, strikes)
   return strikes
 }
 
 export function usePf2eStrikes(): Pf2eStrikes {
-  const strikes = inject(KEY)
+  const strikes = inject(PF2E_STRIKES)
   if (!strikes) throw new Error('usePf2eStrikes() must be used inside the PF2e sheet')
   return strikes
 }

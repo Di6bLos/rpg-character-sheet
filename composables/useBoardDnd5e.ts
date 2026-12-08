@@ -11,14 +11,21 @@ export interface BoardDnd5e {
 /** The current hero's 5e sheet state, set by BattleDnd5eApis and read through HeroScope. */
 export const BOARD_DND5E: InjectionKey<ShallowRef<BoardDnd5e | null>> = Symbol('board-dnd5e')
 
-/** An object that reads through to `get()`'s current value (see provideBoardHero). */
-function forward<T extends object>(get: () => T | null | undefined, name: string): T {
+/**
+ * An object that reads through to `get()`'s current value (see provideBoardHero); `system`
+ * names the hero it waits for in the error ("5e", "PF2e").
+ */
+export function boardForward<T extends object>(
+  get: () => T | null | undefined,
+  name: string,
+  system = '5e',
+): T {
   return new Proxy({} as T, {
     get: (_target, key) => {
       const api = get()
       if (api) return Reflect.get(api, key)
       if (typeof key !== 'string' || key.startsWith('__v') || key === 'then') return undefined
-      throw new Error(`${name}(): no 5e hero yet (read "${key}" outside \`v-if="hero"\`)`)
+      throw new Error(`${name}(): no ${system} hero yet (read "${key}" outside \`v-if="hero"\`)`)
     },
   })
 }
@@ -34,11 +41,11 @@ export function provideBoardDnd5e(): ShallowRef<BoardDnd5e | null> {
   provide(BOARD_DND5E, current)
   provide(
     DND5E_SHEET,
-    forward(() => current.value?.sheet, 'useDnd5eSheet'),
+    boardForward(() => current.value?.sheet, 'useDnd5eSheet'),
   )
   provide(
     DND5E_CASTING,
-    forward(() => current.value?.casting, 'useDnd5eCasting'),
+    boardForward(() => current.value?.casting, 'useDnd5eCasting'),
   )
   return current
 }

@@ -480,17 +480,17 @@ function create(strikesApi: Pf2eStrikes) {
 }
 
 export type Pf2eActions = ReturnType<typeof create>
-const KEY: InjectionKey<Pf2eActions> = Symbol('pf2e-actions')
+export const PF2E_ACTIONS: InjectionKey<Pf2eActions> = Symbol('pf2e-actions')
 
 /** Call in the sheet after providePf2eStrikes, with what it returned. */
 export function providePf2eActions(strikes: Pf2eStrikes): Pf2eActions {
   const actions = create(strikes)
-  provide(KEY, actions)
+  provide(PF2E_ACTIONS, actions)
   return actions
 }
 
 export function usePf2eActions(): Pf2eActions {
-  const actions = inject(KEY)
+  const actions = inject(PF2E_ACTIONS)
   if (!actions) throw new Error('usePf2eActions() must be used inside the PF2e sheet')
   return actions
 }
