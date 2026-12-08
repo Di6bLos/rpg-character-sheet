@@ -46,6 +46,19 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Redesign: settings
+
+- Settings is one page of sections with a sticky list beside it that follows the scroll
+  (Appearance, Dice, Notifications, AI providers, NPC suggestions, Account); a chip row on
+  phones, theme previews 2×2 on tablets.
+- Changes save as you make them; the bar says Saving… / Saved just now (Retry if it fails).
+  The Save and Reset buttons and the separate live preview are gone: the app itself changes.
+- Theme cards preview each theme in its own colours, corners and display face. Accent, dice and
+  Primary Die colours share one picker (round swatches, an auto swatch, custom hex);
+  Theme default replaces Reset to theme default.
+- Manual dice can be switched here as well as in the account menu; Account shows who you're
+  signed in as, with Sign out.
+
 ## 2026-12-08 — Redesign: campaigns, characters and join
 
 - Campaigns: one row per table (system, live encounter state, round and who is acting, the
