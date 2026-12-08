@@ -49,6 +49,8 @@ import {
 import { loreHtml } from '~/utils/loreText'
 
 definePageMeta({ middleware: 'auth' })
+// A flow: its sticky footer owns the bottom, so the phone's app nav steps aside.
+useOwnChrome({ bottom: true })
 
 const auth = useAuthStore()
 const store = useCharacterStore()

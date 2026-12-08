@@ -88,7 +88,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', measure))
 
 <style scoped lang="scss">
 .tablet {
-  height: calc(100dvh - var(--battle-top, 69px));
+  height: calc(100dvh - var(--battle-top, 0px));
   display: flex;
   flex-direction: column;
   overflow: hidden;

@@ -160,7 +160,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', measure))
 .battle {
   // A closed side column's rail.
   --battle-rail: 22px;
-  height: calc(100dvh - var(--battle-top, 69px));
+  height: calc(100dvh - var(--battle-top, 0px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
