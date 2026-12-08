@@ -46,6 +46,18 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Redesign: dashboard
+
+- Rebuilt the dashboard on the new shell (desktop: main column and a 360px rail; tablet: tables
+  across the top, heroes beside a 300px rail; phone: the most pressing table, hero rows, Needs
+  you). At the table: one card per campaign with its system, "In an encounter" (live from the
+  turn order), the round and who is acting, the party and Open board / Open <hero> or GM
+  console. Your heroes: portrait or sigil with "Acting now · <table>", the table, or "No table".
+  Needs you: your turn, invites, unread chat per campaign and heroes without a backstory.
+  Latest at your tables: the newest chat lines across campaigns. The document library panel
+  is gone (it lives in Library); New hero sits in the rail on desktop and in the bar on tablet
+  and phone (`CharacterNewHero`). Pure parts in `utils/dashboard.ts`, `tests/dashboard.test.ts`.
+
 ## 2026-12-08 — Redesign: app shell
 
 - Replaced the 69px topbar with one full-width bar (48px desktop, 56px tablet, 52px phone;
