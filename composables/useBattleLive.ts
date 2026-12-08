@@ -7,7 +7,7 @@ import type { SheetEditor } from '~/composables/useSheetEditor'
 import type { NimbleSheet } from '~/types/sheets'
 import { actionsLeft } from '~/utils/nimblePlay'
 import { plural } from '~/utils/format'
-import { syncSummonRows } from '~/utils/initiative'
+import { awayInOrder, syncSummonRows } from '~/utils/initiative'
 
 /** How long the player has to keep their turn once they're out of actions. */
 export const AUTO_END_MS = 4000
@@ -66,6 +66,34 @@ export function provideBattleLive(
         run: undo,
       })
   }
+
+  // A hero whose player leaves the encounter on their own turn: the GM's board passes it
+  // (once, `advanceFrom`), as it does for one out of actions. Once per turn: an Undo that
+  // puts the turn back on them leaves it there.
+  let passed = ''
+  watch(
+    () => {
+      const row = init.rows.value.find((r) => r.id === init.turnId.value)
+      return gmControls.value && row?.kind === 'pc' && row.away ? row : null
+    },
+    async (row) => {
+      if (!row) return
+      // Everyone left: nobody to pass to (turnAfter would land on another away hero, and
+      // passing again and again would keep writing the encounter).
+      if (init.rows.value.every((r) => awayInOrder(r, init.rows.value))) return
+      const turn = `${row.id}@${init.round.value}`
+      if (passed === turn) return
+      passed = turn
+      const undo = await init.advanceFrom(row.id)
+      if (!undo) return
+      gmUndo?.set(`${row.name}'s turn pass`, undo)
+      snackbar.show(`${row.name} left the encounter: next turn`, 'info', 6000, {
+        label: 'Undo',
+        run: undo,
+      })
+    },
+    { immediate: true },
+  )
 
   function subscribe() {
     if (channel) void supabase.removeChannel(channel)

@@ -13,7 +13,8 @@ import { turnHeadline } from '~/utils/turnSteps'
 
 const props = defineProps<{ init: ReturnType<typeof useInitiative>; compact?: boolean }>()
 
-const { draft, canEdit, gmEncounter } = useSheet<Dnd5eSheet>()
+// Away from the GM's encounter, Rejoin is the way back in: no New / Join encounter.
+const { draft, canEdit, gmEncounter, trackerAway } = useSheet<Dnd5eSheet>()
 const { touch } = useBoardLayout()
 const announce = useAnnounce()
 const { model } = useDnd5eTurnSteps({ onResult: announce })
@@ -49,7 +50,10 @@ const otherActing = computed(() => {
 
 const sub = computed(() =>
   [
-    joining.value ? "The GM's encounter is running: join it and roll Initiative." : '',
+    joining.value && !trackerAway.value
+      ? "The GM's encounter is running: join it and roll Initiative."
+      : '',
+    trackerAway.value ? 'You left the encounter: Rejoin to come back as you left.' : '',
     sheet.value.inEncounter && model.value.initiative != null
       ? `Initiative ${model.value.initiative}`
       : '',
@@ -89,7 +93,7 @@ const steps = computed(() => model.value.steps)
 
     <div class="turn__steps">
       <button
-        v-if="steps.includes('encounter')"
+        v-if="steps.includes('encounter') && !trackerAway"
         type="button"
         class="btn btn--sm"
         :class="{ 'btn--ghost': !joining }"
@@ -99,7 +103,7 @@ const steps = computed(() => model.value.steps)
         {{ joining ? 'Join encounter' : 'New encounter' }}
       </button>
       <button
-        v-if="steps.includes('initiative')"
+        v-if="steps.includes('initiative') && !trackerAway"
         type="button"
         class="btn btn--sm btn--pulse"
         :disabled="!canEdit"
@@ -108,7 +112,7 @@ const steps = computed(() => model.value.steps)
         Roll Initiative
       </button>
       <NimbleDiceEntry
-        v-if="model.typed"
+        v-if="model.typed && !trackerAway"
         class="turn__entry"
         label="Your Initiative total"
         action="Set"
@@ -166,6 +170,7 @@ const steps = computed(() => model.value.steps)
       >
         End turn
       </button>
+      <BattleEncounterSeat />
     </div>
   </section>
 </template>

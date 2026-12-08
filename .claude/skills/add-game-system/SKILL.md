@@ -11,7 +11,7 @@ Load `rpg-rules` first, and fill in `references/<system>.md` from the stub as th
 
 ## Checklist
 
-Track progress in `_features.md` (project rule: check tasks off as they land).
+Record completed changes and update relevant pending items in `CHANGELOG.md`.
 
 1. **Sources and license**
    - Put the books in `.local/<system>/` and add them to `rpg-rules/references/books.md` (layout, page offset, open vs own-book).
@@ -27,7 +27,7 @@ Track progress in `_features.md` (project rule: check tasks off as they land).
 7. **Audit**: generalise the `rules-auditor` agent's "What the build actually produces" step to the new system, then audit each class (one agent per class, in parallel).
 8. **Builder page**: `pages/characters/new/<system>.vue`, following `/characters/new/nimble` (class → ancestry → stats → background → review). Reuse `components/nimble/ChoicePicker.vue`'s pattern. Match `design/` for UI.
 9. **Sheet integration**: data-driven level-up in `components/sheet/LevelUpDialog.vue` when `classSlug` is set, using `useSheetEditor` / `useSheet()` for the working copy and autosave.
-10. **Docs**: update CLAUDE.md (Architecture, Routes) and `_features.md`. Run the `ui-ux-reviewer` agent after the builder page lands (project rule: only after major UI changes).
+10. **Docs**: update CLAUDE.md (Architecture, Routes) and `CHANGELOG.md`. Run the `ui-ux-reviewer` agent after the builder page lands (project rule: only after major UI changes).
 
 ## Done when
 

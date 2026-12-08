@@ -1,186 +1,151 @@
-# Copilot Instructions — RPG Character Sheet App
+# Lantern Repository Instructions
 
-## Project Overview
-A web app where users can create accounts and build, store, and manage RPG character sheets. Built with Vue 3 and Supabase. Initially supports the **Nimble RPG** system, with plans to add more RPG templates in the future. A dice rolling feature is also planned.
+## Stack and entry points
 
----
+- Nuxt 3 SPA (`ssr: false`), Vue 3 Composition API, TypeScript, Pinia, and Supabase.
+- The app uses custom SCSS and CSS variables, not a component library.
+- `nuxt.config.ts` defines runtime configuration, SPA settings, and Nuxt auto-import behavior.
+- `pages/` contains routes; `components/` contains reusable UI; `composables/` and `utils/`
+  hold shared state and rules logic; `stores/` contains Pinia state; `types/` contains
+  database and sheet models.
+- `assets/styles/main.scss` contains shared classes. Theme tokens live in
+  `assets/styles/_themes.scss` and `utils/themes.ts`.
+- `supabase/migrations/` owns the database schema, RLS policies, RPCs, and storage setup.
+  Edge Functions live in `supabase/functions/`.
 
-## Tech Stack
-- **Frontend:** Vue 3 (Composition API), Vue Router, Pinia
-- **UI Component Library:** Vuetify 3
-- **Styling:** SASS — use `.scss` files for custom styles, leverage Vuetify's SASS variables for theming
-- **Backend & Auth:** Supabase (PostgreSQL, Supabase Auth, Supabase Storage)
+## Setup and commands
 
----
+Requires Node.js `^20.19.0 || >=22.12.0`; use Node 22.18.0 when needed.
 
-## General Coding Guidelines
-- Use the **Vue 3 Composition API** with `<script setup>` syntax in all components
-- Keep components small and focused on a single responsibility
-- Use **Pinia** for all shared/global state (auth state, character data, theme preference)
-- Use **Vue Router** for navigation between pages
-- Always use `async/await` for Supabase calls — wrap in `try/catch` with user-friendly error handling
-- Add clear comments explaining what code does, especially for Supabase queries and auth logic — this is a beginner-friendly project
-- Prefer readability over cleverness
-
----
-
-## Project Structure
-```
-src/
-├── assets/          # Global styles, images
-│   └── styles/      # SCSS files
-├── components/      # Reusable UI components
-│   ├── character/   # Character sheet, card, stat fields, etc.
-│   ├── dashboard/   # Dashboard-specific components
-│   └── ui/          # Generic UI (avatar, theme toggle, etc.)
-├── composables/     # Reusable logic (useAuth, useCharacter, etc.)
-├── pages/           # Route-level page components
-├── router/          # Vue Router config
-├── stores/          # Pinia stores
-└── supabase/        # Supabase client init and helper functions
+```bash
+npm install
+npm run dev          # Hosted/local Supabase values from .env.local at :3000
+npm run dev:local    # Supabase stack, seed accounts, app at :3100
+npm run dev:seed     # Re-seed local test data
+npm run build
+npm run generate
+npm run preview
+npm run type-check
+npm run lint         # Oxlint, then ESLint; both modify files with --fix
+npm run format
+npm run test         # Vitest suite
 ```
 
----
+Run one test file:
 
-## Theming
-- Default theme is **dark**
-- Users can toggle between light and dark — store preference in `localStorage`
-- Use Vuetify's built-in theming system configured with SASS variables
-- Keep the color palette consistent — define primary, secondary, and surface colors in the Vuetify theme config, not inline
+```bash
+npx vitest run tests/nimblePlay.test.ts
+```
 
-### Formatting
-- Use Prettier for consistent code formatting — run `npm run format` before committing
-- Follow Vuetify's recommended class naming and structure for components to ensure proper styling
-- Use SASS variables for any custom styles to maintain consistency with the Vuetify theme
-- Avoid inline styles — all styles should be in `.scss` files or defined through Vuetify's theming system
-- Use Vuetify's grid system for responsive layouts instead of custom CSS where possible
-- For conditional classes, use Vue's `:class` binding with clear, descriptive class names that reflect the state (e.g. `:class="{ 'is-active': isActive }"`)
-- Use tab 4 spaces for indentation
+Run one test by name:
 
----
+```bash
+npx vitest run tests/nimblePlay.test.ts -t "damage"
+```
 
-## Authentication
-- Use **Supabase Auth** with email/password (username stored in the `profiles` table)
-- On sign-up, create a corresponding row in a `profiles` table with `user_id`, `username`, `avatar_url`, and `display_name`
-- Protect all dashboard and character routes — redirect unauthenticated users to the login page using a Vue Router navigation guard
-- Store the current user session in a Pinia auth store (`stores/auth.js`)
+Vitest configuration and alias setup are in `vitest.config.ts`; tests are under `tests/**/*.test.ts`.
+For hosted development, copy `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` into `.env.local`.
 
----
+## Architecture
 
-## Supabase Database Schema
+### Character systems
 
-### `profiles` table
-| Column | Type | Notes |
-|---|---|---|
-| id | uuid | Foreign key → `auth.users.id` |
-| username | text | Unique |
-| display_name | text | |
-| avatar_url | text | Nullable |
-| created_at | timestamptz | |
+Three systems share a sheet shell and JSON model but have separate rules engines:
 
-### `characters` table
-| Column | Type | Notes |
-|---|---|---|
-| id | uuid | Primary key |
-| user_id | uuid | Foreign key → `profiles.id` |
-| system | text | e.g. `"nimble"` — for future multi-template support |
-| name | text | |
-| image_url | text | Nullable |
-| level | integer | Default 1 |
-| class | text | |
-| race | text | |
-| str | integer | Strength |
-| dex | integer | Dexterity |
-| int | integer | Intelligence |
-| wil | integer | Willpower |
-| armor | integer | |
-| hit_points | integer | |
-| notes | text | Nullable |
-| created_at | timestamptz | |
-| updated_at | timestamptz | |
+- Nimble: `utils/nimbleBuild.ts`, `utils/nimblePlay.ts`, `data/nimble/`, and
+  `components/nimble/`.
+- Pathfinder 2e: `utils/pf2eBuild.ts`, `utils/pf2ePlay.ts`, `data/pf2e/`, and
+  `components/pf2e/`.
+- D&D 5e: `utils/dnd5eBuild.ts`, `utils/dnd5eLevelUp.ts`, `utils/dnd5ePlay.ts`,
+  `data/dnd5e/`, and `components/dnd5e/`.
 
-- Always apply **Row Level Security (RLS)** — users can only read and write their own data
-- Use Supabase Storage for character images (bucket: `character-images`)
+`types/sheets.ts` is the system-specific JSON contract stored in `characters.sheet`.
+Sheet-specific pages dispatch to `components/sheet/NimbleSheet.vue`,
+`components/sheet/Pf2eSheet.vue`, or `components/sheet/Dnd5eSheet.vue`.
+Builder and level-up logic must stay separate from Vue components: put pure rules decisions in
+`utils/` and cover them with Vitest tests.
 
----
+Data-driven 5e/PF2e/Nimble records are loaded through their system-specific loaders or build
+utilities. Changes to generated data, source parsing, or licensing-sensitive rule text require
+running the corresponding generator or data integrity test; do not manually edit generated JSON
+unless the task specifically concerns the generator.
 
-## Pages & Routing
+### Sheet editing and persistence
 
-| Route | Page | Notes |
-|---|---|---|
-| `/` | Landing / Login | Redirect to `/dashboard` if already logged in |
-| `/signup` | Sign Up | |
-| `/dashboard` | User Dashboard | Protected route |
-| `/character/new` | New Character Sheet | Protected route |
-| `/character/:id` | View Character Sheet | Protected route |
-| `/character/:id/edit` | Edit Character Sheet | Protected route |
+`composables/useSheetEditor.ts` owns the character working copy, debounced autosave, and save
+deduplication. Its JSON comparison intentionally skips writes when the database already contains
+the same data.
 
----
+- Mutate `editor.draft`; the deep watcher marks and autosaves it.
+- Use `saveNow()` for a change that must persist immediately.
+- Read sheet state with `useSheet()`; do not create a second editor for a sheet.
+- Board and sheet views share the live editor rather than maintaining duplicate turn or HP state.
+- HP, conditions, rests, turn economy, and level changes belong in the system rules utilities,
+  not in presentation components.
 
-## Dashboard (`/dashboard`)
-- Display the user's **display name** and an **avatar** showing their first initial (fallback if no avatar image)
-- A prominent **"Create Character"** button that navigates to `/character/new`
-- Characters displayed in a **responsive card grid**
-  - Each card shows: character image (or a placeholder if none), character name, and level
-  - Clicking a card navigates to `/character/:id`
+Supabase access normally goes through `lib/supabase.ts`, Pinia stores, or a composable. RLS
+policies and RPCs in `supabase/migrations/` are part of the feature behavior; do not weaken
+authorization in the client to compensate for a server restriction.
 
----
+### Campaign board
 
-## Character Sheet
+`components/battle/View.vue` chooses the phone, tablet, or desktop battle frame. It mounts a
+single `HeroScope`/`HeroEditor` so the seated hero's sheet state is shared across board columns.
+The initiative strip, party views, GM controls, and sheet panels consume separate system-specific
+composables but share board layout and live campaign state.
 
-### Fields (Nimble RPG)
-- Character Name
-- Character Image (upload, stored in Supabase Storage)
-- Level
-- Class
-- Race
-- Core Stats: STR, DEX, INT, WIL
-- Armor
-- Hit Points
-- Notes (textarea)
+Live changes use Supabase realtime and the campaign broadcast channel. Do not add direct polling
+when an existing `useBattleLive*`, `useHeroHpChanges`, or `useHeroConditionChanges` mechanism
+applies.
 
-### View Mode (`/character/:id`)
-- Display all fields in a clean, readable layout
-- **Edit button** — navigates to `/character/:id/edit`
-- **Level Up button** — increments level by 1 and opens stat fields (STR, DEX, INT, WIL, Armor, HP) for editing. Name and Race are NOT editable during level up.
+## Rules data conventions
 
-### Edit Mode (`/character/:id/edit`)
-- All fields are editable
-- Save and Cancel buttons
-- On save, update the record in Supabase and navigate back to view mode
+- Game data is committed code in `data/nimble/`, `data/pf2e/`, and `data/dnd5e/`; source PDFs and
+  downloaded source caches belong under gitignored `.local/`.
+- PF2e data is generated from AoN/ORC data and must remain setting-neutral under the repository's
+  licensing rules.
+- 5e source data and authored mechanics are tracked in `data/dnd5e/`; SRD and non-SRD behavior
+  must remain distinguishable through the existing types and source metadata.
+- Keep citations, source names, and licensed summaries with the data or generator when changing
+  rules text. Do not copy third-party art or copy out-of-scope rules text.
+- Pure rules parsers and engines have tests in `tests/`; when an existing rules parser matches
+  a text pattern, extend the existing pattern and allowlist rather than replacing it with ad hoc
+  component logic.
 
----
+## Component conventions
 
-## Character Image Handling
-- Users can upload a character image when creating or editing a sheet
-- Store images in Supabase Storage under `character-images/{user_id}/{character_id}`
-- Display a styled placeholder (e.g. silhouette or initials) if no image is uploaded
-- Show a preview before saving
+- Use `<script setup lang="ts">` in Vue components.
+- Use Nuxt auto-imports for stores/composables, but ambiguous exports are deliberately removed
+  by `scripts/lib/autoImports.ts`. Import system-specific names such as `takeDamage`, `heal`,
+  `conditionMods`, or `proficiency` explicitly from their utility file when the name exists in
+  multiple systems.
+- Preserve Nuxt folder-prefix auto-registration for components, such as
+  `components/ui/Dialog.vue` becoming `<UiDialog>`.
+- `UiDialog` is a native dialog, `UiFold` is the shared fold control, and `UiTooltip`/`UiHelp`
+  are the shared tooltip and heading-help patterns.
+- Theme all UI through `assets/styles/_themes.scss`, CSS variables, and `.panel`/shared classes.
+  Inside `.panel`, do not reset `--page-*` outside its remapping; Cursed parchment depends on
+  nested text using `--panel-*` values.
+- Use the design reference under `design/` for screen structure and exact visual states, but treat
+  Vue components as the source of behavior. Do not edit `.dc.html` captures manually.
 
----
+## Testing and verification
 
-## Future Features (keep architecture in mind)
-- **More RPG system templates** — the `system` column on `characters` allows routing to different sheet layouts per system
-- **Dice roller** — plan for a reusable `DiceRoller` component that can be used standalone or embedded in a character sheet
+- Add or update focused Vitest coverage when changing pure rules, persistence behavior,
+  level-up/build behavior, or board mechanics.
+- Run the smallest relevant test file first, then `npm run type-check` or `npm run lint` for the
+  affected change. Run `npm run test` when the change crosses shared rules or data boundaries.
+- Test single files with `npx vitest run tests/<name>.test.ts`.
+- After a feature or UI change, smoke-test the local app with `npm run dev:local`, using
+  `admin@test.local`, `gm@test.local`, or `player@test.local` as appropriate.
+- For major layout, new page, or new component work, use the UI/UX review workflow after the
+  implementation. Minor fixes do not require a separate UI review.
 
----
+## Branches and features
 
-## Error Handling & UX
-- Show a **Vuetify snackbar** for success and error messages (e.g. "Character saved!", "Login failed")
-- Show loading spinners during async operations
-- Validate all forms before submitting — use Vuetify's built-in form validation
-
----
-
-## What to Avoid
-- Do not use the Options API — always use `<script setup>`
-- Do not store sensitive data in `localStorage` (auth tokens are handled by Supabase automatically)
-- Do not call Supabase directly from templates — always go through a composable or store
-- Do not hardcode colors — use the Vuetify theme system
-
----
-
-## Features & Task List
-- See [features.md](./_features.md) for a detailed task list and roadmap.
-- when implementing features, check off tasks in that list and add comments linking to the relevant task ID (e.g. `// Task 014: Vue Router Setup`) to keep track of progress and maintain clarity on which code corresponds to which feature.
-
+- Before repository updates, start a new branch from an up-to-date `stage`:
+  `git checkout stage && git pull && git checkout -b <type>/<short-name>`.
+- Never commit directly to `stage` or `main`; pull requests target `stage`.
+- Record completed changes and update relevant pending items in `CHANGELOG.md`.
+- Follow `.github/commit-instructions.md`: 50-character titles, 72-character body lines, and a
+  `TAG: ` commit prefix.

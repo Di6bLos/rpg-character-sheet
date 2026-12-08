@@ -41,6 +41,8 @@ const ownDice = computed(() => auth.profile?.own_dice ?? false)
 
 /** HeroScope's live sheet editor for this hero, once loaded. */
 const host = inject(BOARD_HERO, null)
+/** The editor for Leave / Rejoin encounter, once it has loaded. */
+const seatEditor = () => host?.value ?? null
 const editor = computed(() => {
   const ed = host?.value
   return ed && ed.draft.value.id === props.characterId ? ed : null
@@ -65,8 +67,10 @@ const row = computed(() =>
 )
 const acting = computed(() => props.init.order.value.find((c) => c.id === props.init.turnId.value))
 const mine = computed(() => !!acting.value && acting.value.character_id === props.characterId)
-/** Seated without an Initiative yet, and alive. */
-const canRoll = computed(() => !!row.value && row.value.initiative_rolled === false && !dead.value)
+/** Seated without an Initiative yet, alive, and in the encounter (away, Rejoin comes first). */
+const canRoll = computed(
+  () => !!row.value && row.value.initiative_rolled === false && !row.value.away && !dead.value,
+)
 const round = computed(() => (props.init.turnId.value ? `Round ${props.init.round.value}` : ''))
 
 const busy = ref(false)
@@ -105,7 +109,7 @@ watch(canRoll, (now, before) => {
 const who = ref<HTMLElement | null>(null)
 
 async function send(total: number) {
-  if (busy.value) return
+  if (busy.value || row.value?.away) return
   busy.value = true
   try {
     const { note, failed } = await sendInitiative(campaignId.value, props.characterId, total)
@@ -231,6 +235,7 @@ const sub = computed(() => [round.value, result.value].filter(Boolean).join(' ·
             : 'Roll initiative'
       }}
     </button>
+    <BattleEncounterSeat :source="seatEditor" />
   </section>
 </template>
 

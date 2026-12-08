@@ -12,7 +12,19 @@ import type {
 } from '~/data/pf2e/types'
 import type { Dnd5eRecharge, Dnd5eSpellcastingKind, Dnd5eUses } from '~/data/dnd5e/types'
 
+/**
+ * The whole sheet as it was when the player left the GM's encounter (`set_my_away`). While
+ * away the hero is out of combat (the sheet's End encounter ran) and anything goes; rejoining
+ * puts this back, so they return exactly as they left: HP, uses, spells, turn and all.
+ */
+export interface EncounterSnapshot {
+  sheet: Record<string, unknown>
+  level: number
+}
+
 export interface SheetCommon {
+  /** Set while away from the GM's encounter (`EncounterSnapshot`). */
+  encounterSnapshot?: EncounterSnapshot
   /** Race / ancestry. */
   lineage: string
   class: string
