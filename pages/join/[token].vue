@@ -43,29 +43,89 @@ async function join() {
 </script>
 
 <template>
-  <div class="page page--narrow">
+  <div class="join">
     <div v-if="loading" class="spinner" role="status" aria-label="Checking invite" />
-    <div v-else-if="!preview" class="empty">
-      <h1 style="font-size: 24px; margin-bottom: 8px">This invite link isn’t valid</h1>
-      <p style="margin-bottom: 16px">
-        It may have been revoked. Ask the Game Master for a new one.
+    <section v-else-if="!preview" class="panel join__card" role="alert">
+      <h1>This invite link isn’t valid</h1>
+      <p>It may have expired or been revoked. Ask the Game Master for a new one.</p>
+      <div class="join__actions">
+        <NuxtLink to="/campaigns" class="btn">Go to campaigns</NuxtLink>
+      </div>
+    </section>
+    <section v-else class="panel join__card" aria-labelledby="join-h">
+      <span class="join__eyebrow">You’re invited</span>
+      <div class="join__title">
+        <h1 id="join-h">{{ preview.name }}</h1>
+        <span class="badge" :class="`badge--${preview.system}`">{{
+          systemLabel(preview.system)
+        }}</span>
+      </div>
+      <p>
+        Run by {{ preview.gm_name }}. You’ll see its battle board, journal and party chat, and can
+        seat a {{ systemLabel(preview.system) }} hero there.
       </p>
-      <NuxtLink to="/campaigns" class="btn">Go to campaigns</NuxtLink>
-    </div>
-    <section v-else class="panel stack" style="align-items: flex-start">
-      <span class="badge" :class="`badge--${preview.system}`">{{
-        systemLabel(preview.system)
-      }}</span>
-      <h1 style="font-size: 32px">Join {{ preview.name }}?</h1>
-      <p class="muted">
-        Run by {{ preview.gm_name }}. You’ll see its board, journal and party messages.
-      </p>
-      <div class="row">
-        <NuxtLink to="/campaigns" class="btn btn--ghost">Not now</NuxtLink>
+      <div class="join__actions">
         <button type="button" class="btn" :disabled="joining" @click="join">
           {{ joining ? 'Joining…' : 'Join campaign' }}
         </button>
+        <NuxtLink to="/campaigns" class="btn btn--ghost">Not now</NuxtLink>
       </div>
     </section>
   </div>
 </template>
+
+<style scoped lang="scss">
+.join {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 48px 16px 32px;
+}
+
+.join__card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px;
+
+  h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 26px;
+    letter-spacing: var(--display-spacing, 0.06em);
+  }
+
+  p {
+    margin: 0;
+    color: var(--panel-soft);
+    line-height: 1.5;
+  }
+}
+
+.join__eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--panel-muted);
+}
+
+.join__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.join__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+
+  .btn {
+    min-height: 44px;
+  }
+}
+</style>
