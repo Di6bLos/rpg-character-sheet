@@ -9,7 +9,8 @@
 // and posts to party chat. A Nimble hero gets the sheet's Target row and the Taunted /
 // Frightened chips with the Disadvantage / Advantage steppers (the same state the tiles roll
 // with). A 5e hero also gets the sheet's Target row and the next attack's
-// Advantage / Disadvantage above the tiles, a dice entry while a Manual dice roll waits, and
+// Advantage / Disadvantage above the tiles with the sheet's pre-roll buys (Luck Point, Tides of
+// Chaos), a dice entry while a Manual dice roll waits, and
 // "Heal yourself" after a healing spell.
 import type { BattleTile } from '~/composables/useBattleActions'
 import type { AnySheet, Pf2eSheet } from '~/types/sheets'
@@ -175,6 +176,7 @@ const empty = computed(() =>
         :steppers="[]"
         @toggle="five.toggleMode"
       />
+      <Dnd5eAfterRoll pre />
     </details>
     <details v-else-if="pf" class="actions__target">
       <summary>Target &amp; odds</summary>
