@@ -11,8 +11,15 @@ import {
   type ActionOdds,
   type BattleAction,
 } from '~/utils/battleActions'
-import { keyStatValue } from '~/utils/nimbleBuild'
-import { usedUpLabel } from '~/utils/nimblePlay'
+import { abilityBaseName, keyStatValue } from '~/utils/nimbleBuild'
+import {
+  abilityCounters,
+  abilityTrigger,
+  manaPool,
+  spellshape,
+  spellshapeCost,
+  usedUpLabel,
+} from '~/utils/nimblePlay'
 import { ruleKey } from '~/utils/ruleTips'
 import { targetNeed } from '~/utils/nimbleSpellRules'
 import { upgradesFor, type UpgradeTarget } from '~/utils/nimbleUpgrades'
@@ -90,7 +97,7 @@ function first(text: string): string {
 const RANGE = /^(Range|Reach|Line|Cone)[^.]*/
 
 export function useBattleActions(options: NimbleResultOptions = {}) {
-  const { draft } = useSheet<NimbleSheet>()
+  const { draft, canEdit } = useSheet<NimbleSheet>()
   const sheet = computed(() => draft.value.sheet)
   // Shared with the phone's result bar (one per hero editor, see useBattleResult).
   const result = useBattleResult()
@@ -412,6 +419,80 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     }),
   )
 
+  /**
+   * The Mage's Spellshaper options (the sheet's Spellshaper panel), 1/turn: an option with a
+   * variable cost picks its mana; each calls the sheet's `spellshape`.
+   */
+  function shaperTiles() {
+    const level = draft.value.level
+    const counter = abilityCounters(sheet.value, level).find(
+      (e) => abilityBaseName(e.ability.name) === 'Spellshaper',
+    )?.counters[0]
+    const spent = !!counter && counter.used >= counter.max
+    const pool = manaPool(sheet.value)
+    const shape = (name: string, amount: number) => () => {
+      if (canEdit.value) onResult(spellshape(sheet.value, level, name, amount))
+    }
+    return sheet.value.abilities.flatMap((a) => {
+      const cost = spellshapeCost(a.desc)
+      if (!cost) return []
+      const why = spent ? 'Used this turn' : cost.min > pool ? `Needs ${cost.min} mana` : ''
+      const amounts = cost.more
+        ? Array.from({ length: Math.max(0, pool - cost.min + 1) }, (_, i) => cost.min + i)
+        : []
+      return [
+        {
+          ...base,
+          key: `shape:${a.name}`,
+          name: a.name,
+          mana: cost.refund ? 0 : cost.min,
+          detail: cost.refund ? `−${cost.refund} mana · +1 action` : 'Spellshaper · 1/turn',
+          desc: a.desc.replace(/^\([^)]*\)\s*/, ''),
+          unavailable: why,
+          use: shape(a.name, cost.min),
+          ...(amounts.length > 1
+            ? {
+                choices: amounts.map((n) => ({
+                  key: String(n),
+                  label: `${n} mana`,
+                  unavailable: why,
+                  use: shape(a.name, n),
+                })),
+              }
+            : {}),
+        },
+      ]
+    })
+  }
+
+  /**
+   * The sheet's Trigger buttons: an ability whose text grants something the app tracks (temp
+   * HP, actions, Fury Dice, charges, minions) applies it when it triggers, at any time.
+   */
+  function triggerTiles(): BattleTile[] {
+    const level = draft.value.level
+    return sheet.value.abilities.flatMap((a) => {
+      const trigger = abilityTrigger(sheet.value, level, a.desc)
+      if (!trigger) return []
+      return [
+        {
+          ...base,
+          key: `trigger:${a.name}`,
+          name: a.name,
+          kind: 'ability' as const,
+          group: 'support' as const,
+          detail: trigger.label,
+          desc: a.desc,
+          offTurn: waiting.value,
+          unavailable: '',
+          use: () => {
+            if (canEdit.value) onResult(`${a.name}: ${trigger.fire()}`)
+          },
+        },
+      ]
+    })
+  }
+
   const abilityTiles = computed<BattleTile[]>(() => {
     const attacks = [
       ...summons.summonAttacks.value.map((a) => ({
@@ -473,13 +554,13 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           ...up({ target: a.name }),
         })),
       )
-    const support = [...actions, ...counters].map((a) => ({
+    const support = [...actions, ...counters, ...shaperTiles()].map((a) => ({
       ...a,
       kind: 'ability' as const,
       group: 'support' as const,
       offTurn: waiting.value && a.unavailable === '',
     }))
-    return [...attacks, ...support]
+    return [...attacks, ...support, ...triggerTiles()]
   })
 
   const actions = computed<BattleTile[]>(() =>
