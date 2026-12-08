@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The player's hero on the battle board (left column), top to bottom: who they are,
-// HP and Wounds, Armor / Speed / Init / Hit dice, mana or the class resource (with its
-// controls from the sheet's resource panel: Rage, Fury and Judgment dice, Power dice, moves),
-// the spell held in Concentration with End (as the 5e Hero), conditions, summons, stats with save marks, and rests. Runs inside HeroScope's
+// HP and Wounds, Armor / Speed / Init / Hit dice, stats with save marks, mana or the class
+// resource (with its controls from the sheet's resource panel: Rage, Fury and Judgment dice,
+// Power dice, moves), the spell held in Concentration with End (as the 5e Hero), conditions,
+// summons, and rests. Runs inside HeroScope's
 // sheet editor and uses the sheet's own rules (composables and utils); read-only
 // when the player can't edit. On touch every one-tap control here and in its parts is a
 // 44px target with 8px between neighbours (the phone's Hero tab, tablets). Compact
@@ -125,6 +126,26 @@ const stats = computed(() =>
       </div>
     </div>
 
+    <div class="hero__block">
+      <span class="sect">Stats &amp; saves</span>
+      <div class="hero__stats">
+        <button
+          v-for="s in stats"
+          :key="s.k"
+          type="button"
+          class="hero__stat"
+          :class="s.mode && `hero__stat--${s.mode}`"
+          :title="s.title"
+          :aria-label="`${s.title}, ${s.v}`"
+          :disabled="!canEdit"
+          @click="rollSave(s.k)"
+        >
+          <b>{{ s.v }}</b>
+          <span>{{ s.label }}</span>
+        </button>
+      </div>
+    </div>
+
     <div v-if="hasMana" class="hero__mana">
       <BoardManaGauge class="hero__gauge" :mana="sheet.mana" :name="draft.name" />
       <button
@@ -185,26 +206,6 @@ const stats = computed(() =>
 
     <BattleHeroConditions />
     <BattleHeroSummons />
-
-    <div class="hero__block">
-      <span class="sect">Stats &amp; saves</span>
-      <div class="hero__stats">
-        <button
-          v-for="s in stats"
-          :key="s.k"
-          type="button"
-          class="hero__stat"
-          :class="s.mode && `hero__stat--${s.mode}`"
-          :title="s.title"
-          :aria-label="`${s.title}, ${s.v}`"
-          :disabled="!canEdit"
-          @click="rollSave(s.k)"
-        >
-          <b>{{ s.v }}</b>
-          <span>{{ s.label }}</span>
-        </button>
-      </div>
-    </div>
 
     <BattleHeroRest />
   </section>

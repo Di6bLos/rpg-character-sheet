@@ -1,11 +1,10 @@
 <script setup lang="ts">
 // A 5e hero on the battle board (left column; the phone's Hero tab), the Nimble Hero's twin,
 // top to bottom: who they are, HP and death saves (HeroHp), AC / Speed / Initiative / Passive
-// Perception / Proficiency, the turn's economy on the phone (its one-row turn bar has no room),
+// Perception / Proficiency, the six abilities with their saves, the turn's economy on the phone (its one-row turn bar has no room),
 // Concentration with End, spell slots and the limited uses with −/+, conditions with
 // Exhaustion's level and the effects on the hero (Edit opens the sheet's own Conditions
-// panel), its companions and summons (HeroSummons), the six abilities with their saves, and
-// Short / Long Rest. Runs inside HeroScope's
+// panel), its companions and summons (HeroSummons), and Short / Long Rest. Runs inside HeroScope's
 // sheet editor with the 5e sheet's own rules (useDnd5eVitals, utils/dnd5ePlay.ts); read-only
 // when the player can't edit. On touch every one-tap control is a 44px target.
 import type { Dnd5eAbility, Dnd5eSheet } from '~/types/sheets'
@@ -176,6 +175,26 @@ const abilities = computed(() =>
       </UiTooltip>
     </div>
 
+    <div class="hero__block">
+      <span class="sect">Abilities &amp; saves</span>
+      <div class="hero__stats hero__stats--six">
+        <button
+          v-for="s in abilities"
+          :key="s.k"
+          type="button"
+          class="hero__stat"
+          :class="{ 'hero__stat--adv': s.prof }"
+          :title="s.title"
+          :aria-label="s.title"
+          :disabled="!canEdit"
+          @click="rollSave(s.k)"
+        >
+          <b>{{ s.mod }}</b>
+          <span>{{ s.k }}{{ s.prof ? ' ✦' : '' }} {{ s.save }}</span>
+        </button>
+      </div>
+    </div>
+
     <div v-if="compact" class="hero__block">
       <span class="sect">This turn · {{ turn.leftText }}</span>
       <BattleDnd5eEconomy :turn="turn" compact />
@@ -285,26 +304,6 @@ const abilities = computed(() =>
     </div>
 
     <BattleDnd5eHeroSummons class="hero__block" />
-
-    <div class="hero__block">
-      <span class="sect">Abilities &amp; saves</span>
-      <div class="hero__stats hero__stats--six">
-        <button
-          v-for="s in abilities"
-          :key="s.k"
-          type="button"
-          class="hero__stat"
-          :class="{ 'hero__stat--adv': s.prof }"
-          :title="s.title"
-          :aria-label="s.title"
-          :disabled="!canEdit"
-          @click="rollSave(s.k)"
-        >
-          <b>{{ s.mod }}</b>
-          <span>{{ s.k }}{{ s.prof ? ' ✦' : '' }} {{ s.save }}</span>
-        </button>
-      </div>
-    </div>
 
     <div class="hero__block">
       <span class="sect"
