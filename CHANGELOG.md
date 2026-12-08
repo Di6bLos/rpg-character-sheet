@@ -46,6 +46,15 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — End turn passes the turn
+
+- [x] A player pressing End turn on their own turn on the battle board (Nimble, 5e, PF2e) now
+      passes the GM's initiative to the next combatant at once, as running out of actions
+      already did. Before, the sheet ended its turn ("waiting for your next turn") while the
+      tracker stayed on the hero until the GM pressed Next turn.
+- [x] The result banner under the actions has a Dismiss button beside Undo, so it can go
+      without waiting out the Undo countdown.
+
 ## 2026-12-08 — App bar on the campaign board
 
 - [x] On desktop and tablets the campaign board (Battle, Journal, Maps & images, NPCs) keeps the

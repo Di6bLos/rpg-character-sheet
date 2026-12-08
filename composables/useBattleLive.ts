@@ -171,8 +171,9 @@ export function useBattleLive(): BattleLive | null {
  * table each time the hero is saved, and once the hero is out of actions on its turn
  * (the tracker says it's acting, Start turn ran), counts down AUTO_END_MS with a "Keep my
  * turn" button on the toast, then asks the GM's board to pass the turn. Gaining an action
- * back (Undo included), ending the turn by hand or the tracker moving on stops the countdown; keeping the
- * turn holds until the next turn.
+ * back (Undo included), ending the turn by hand or the tracker moving on stops the countdown;
+ * keeping the turn holds until the next turn. Ending the turn by hand (End turn, every
+ * system) asks the GM's board to pass it at once.
  */
 export function useBattleLiveHero(
   editor: SheetEditor,
@@ -196,6 +197,20 @@ export function useBattleLiveHero(
       !!s.turnActive &&
       actionsLeft(s) === 0
     )
+  })
+
+  // End turn pressed by hand on the hero's tracker turn passes it at once. Only the step
+  // itself counts (the turn going from active to ended while the tracker still has the hero
+  // acting): when the tracker moves on first, its own End turn runs after the turn has left
+  // the hero, and a turn landing on a hero whose last turn is still marked over isn't one.
+  const turnActive = computed(() => {
+    const s = editor.draft.value.sheet as { turnActive?: boolean; turn?: { active?: boolean } }
+    return editor.draft.value.system === 'nimble' ? !!s.turnActive : !!s.turn?.active
+  })
+  watch(turnActive, (now, before) => {
+    if (!before || now || !editor.canEdit.value) return
+    if (props.turnCharacterId.value !== props.characterId) return
+    live.turnDone(props.characterId)
   })
 
   let kept = false
