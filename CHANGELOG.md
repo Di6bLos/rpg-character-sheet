@@ -46,6 +46,25 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — PF2e on the battle board
+
+PF2e heroes now play from the battle board the way Nimble and 5e heroes do, so the sheet can
+stop being a play surface.
+
+- [x] The PF2e sheet state (Strikes, abilities, spell attacks) runs under the board's hero
+      editor (`hostBoardPf2e` / `provideBoardPf2e`); `heroEditor` is on for every system.
+- [x] Hero column: name and class, saves and Perception to roll, the sheet's Vitals and
+      Resources panels; the phone's Hero tab adds the turn's action and reaction circles.
+- [x] Turn bar: the 5e bar runs PF2e's turn model (actions, reaction, Initiative, Start and End
+      turn); the Initiative roll goes to the result bar and chat.
+- [x] Action tiles: Strikes at the turn's multiple attack penalty with a Damage / Critical row
+      after a hit, abilities with their picks, basic, skill and class actions, reactions, attack
+      spells; the Spells panels sit folded under the tiles for slots, focus and other spells.
+- [x] Board skill checks and saves roll PF2e checks (Fortune / Misfortune from the odds chips).
+- [x] The phone hero strip shows a PF2e hero's AC and Hero Points (Dying while dying).
+- [x] Fix: reloading the board while away from the encounter no longer starts the hero's turn
+      before their tracker row has loaded.
+
 ## 2026-12-08 — Redesign: hero builders
 
 - [x] The Nimble, Pathfinder 2e and 5e builders share one frame (`BuilderFlow`): a step rail with

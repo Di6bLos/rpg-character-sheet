@@ -1,14 +1,21 @@
 <script setup lang="ts">
 // The phone board's strip with the player's hero, on every tab but Hero: portrait (the
 // dead portrait once dead), name, an HP bar with temp HP, the first two conditions,
-// and Armor and mana (or the class resource); a 5e hero's AC and spell slots (or Speed). A
+// and Armor and mana (or the class resource); a 5e hero's AC and spell slots (or Speed); a
+// PF2e hero's AC and Hero Points (Dying while dying). A
 // tap goes to the Hero tab.
 import type { ComputedRef } from 'vue'
-import type { AnySheet, Dnd5eSheet, NimbleSheet } from '~/types/sheets'
+import type { AnySheet, Dnd5eSheet, NimbleSheet, Pf2eSheet } from '~/types/sheets'
 import { exhaustionOf } from '~/utils/dnd5eConditions'
 import { acNow, isDead as dnd5eDead, speedNow } from '~/utils/dnd5ePlay'
 import { slotsLeft } from '~/utils/dnd5eSpells'
 import { armorNow } from '~/utils/nimblePlay'
+import {
+  acNow as pf2eAc,
+  activeConditions,
+  conditionValue,
+  isDead as pf2eDead,
+} from '~/utils/pf2ePlay'
 import { hpClass, nimbleSigil } from '~/utils/roster'
 
 const emit = defineEmits<{ 'go-hero': [] }>()
@@ -90,8 +97,31 @@ function dnd5eStrip(): Strip {
   }
 }
 
+/** PF2e: conditions with their values, AC now, Dying while dying, else Hero Points. */
+function pf2eStrip(): Strip {
+  const pf = sheet as ComputedRef<Pf2eSheet>
+  const all = computed(() =>
+    [...activeConditions(pf.value)].map((c) => {
+      const v = conditionValue(pf.value, c)
+      return { name: v ? `${c} ${v}` : c, tone: 'set' }
+    }),
+  )
+  return {
+    dead: computed(() => pf2eDead(pf.value)),
+    chips: computed(() => all.value.slice(0, 2)),
+    more: computed(() => all.value.length - 2),
+    armor: computed(() => ({ label: 'AC', value: pf2eAc(pf.value).value })),
+    tile: computed(() =>
+      pf.value.dying > 0
+        ? { label: 'Dying', value: String(pf.value.dying), mana: false }
+        : { label: 'Hero Pts', value: String(pf.value.heroPoints), mana: true },
+    ),
+  }
+}
+
+const system = draft.value.system
 const { dead, chips, more, armor, tile } =
-  draft.value.system === 'dnd5e' ? dnd5eStrip() : nimbleStrip()
+  system === 'dnd5e' ? dnd5eStrip() : system === 'pf2e' ? pf2eStrip() : nimbleStrip()
 
 const hpMax = computed(() => Math.max(1, sheet.value.hpMax))
 const hpPct = computed(() => Math.min(100, Math.max(0, (sheet.value.hp / hpMax.value) * 100)))
