@@ -6,7 +6,9 @@
 // round 44px button.
 defineProps<{ icon?: boolean }>()
 
-const { gmControls } = useCampaignBoard()
+// The solo battle screen has no campaign: only the player's Undo.
+const board = useCampaignBoardOptional()
+const gmControls = computed(() => board?.gmControls.value ?? false)
 const player = useActionUndo()
 const gm = useGmUndo()
 const snackbar = useSnackbarStore()

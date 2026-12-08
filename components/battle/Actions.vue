@@ -37,6 +37,8 @@ const battleResult = useBattleResult()
 // On touch (touch desktops too) the filter chips and search are touch-sized too.
 const { touch } = useBoardLayout()
 const announce = useAnnounce()
+/** The solo screen posts nowhere (useAnnounce goes to a chat that drops it). */
+const solo = useSoloBattle()
 
 /** The hero's system, fixed for this panel's life (HeroScope remounts it for a new hero). */
 const dnd5e = draft.value.system === 'dnd5e'
@@ -285,7 +287,7 @@ const empty = computed(() =>
       v-if="!sheet"
       :text="lastResult"
       :detail="lastDetail"
-      note="Posted to party chat"
+      :note="solo ? '' : 'Posted to party chat'"
       :seq="battleResult.seq.value"
       :hold="!!(draft.sheet as { ownDice?: boolean }).ownDice || !!pf?.prompt.value"
       :undo-label="undo?.label.value ?? ''"

@@ -15,6 +15,8 @@ import { freeRoll, freeText, parseFreeRoll, withD20, type FreeExpr } from '~/uti
 const props = defineProps<{
   /** Inside a campaign board: offer "Post to party chat". */
   chat?: boolean
+  /** The Skills button without a chat (the solo battle screen). */
+  skills?: boolean
 }>()
 
 const DICE = [4, 6, 8, 10, 12, 20, 100]
@@ -22,7 +24,7 @@ const DICE = [4, 6, 8, 10, 12, 20, 100]
 const uid = useId()
 const board = props.chat ? useBoardChat() : null
 // On a board where the viewer plays a hero: the Skills button opens the skill checks modal.
-const skills = props.chat ? useBattleSkills() : null
+const skills = props.chat || props.skills ? useBattleSkills() : null
 const text = ref('')
 /** −2: 2× advantage; +1: disadvantage. */
 const odds = ref(0)
