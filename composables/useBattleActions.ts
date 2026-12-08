@@ -169,7 +169,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       {
         key: `need:${need.key}`,
         label: `Target is ${need.label}`,
-        short: need.label.slice(0, 4),
+        short: need.label,
         title: `${s.name} needs a ${need.label} target: set it here or on the Target row`,
         on,
         toggle: () => {

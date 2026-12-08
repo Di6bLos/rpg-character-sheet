@@ -42,11 +42,13 @@ const tone = computed(() => {
 const sub = computed(() => tileSub(a.value))
 
 const gripsOn = computed(() => a.value.grips?.filter((g) => g.on) ?? [])
-/** The grips button's label: the one toggle on ("2H"), how many, or "Grip". */
+/** What the toggles are called: a weapon's grip, a spell's options (its target's status). */
+const gripWord = computed(() => (a.value.kind === 'weapon' ? 'Grip' : 'Options'))
+/** The grips button's label: the one toggle on ("2H"), how many, or "Grip" / "Options". */
 const gripShort = computed(() => {
   const on = gripsOn.value
   if (on.length > 1) return `${on.length} on`
-  return on[0]?.short ?? 'Grip'
+  return on[0]?.short ?? gripWord.value
 })
 
 const keys = computed(() => {
@@ -170,7 +172,7 @@ function onClick() {
       type="button"
       class="act__up"
       :class="{ 'act__up--on': gripsOn.length }"
-      :aria-label="`Grip for ${a.name}: ${gripsOn.map((g) => g.label).join(', ') || 'none'}`"
+      :aria-label="`${gripWord} for ${a.name}: ${gripsOn.map((g) => g.label).join(', ') || 'none'}`"
       :aria-expanded="upcasting"
       @click="upcasting = !upcasting"
     >
@@ -222,7 +224,7 @@ function onClick() {
       v-else-if="a.grips?.length && !touch"
       v-model="upcasting"
       :anchor="upBtn"
-      :label="`Grip for ${a.name}`"
+      :label="`${gripWord} for ${a.name}`"
     >
       <BattleGrips :name="a.name" :grips="a.grips" :disabled="readonly" />
     </BattleActionPop>

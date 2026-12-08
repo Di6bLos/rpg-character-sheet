@@ -14,7 +14,7 @@ defineProps<{
 </script>
 
 <template>
-  <div class="grips" role="group" :aria-label="`Grip for ${name}`">
+  <div class="grips" role="group" :aria-label="`Options for ${name}`">
     <button
       v-for="g in grips"
       :key="g.key"
