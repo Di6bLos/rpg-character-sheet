@@ -46,6 +46,12 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Board columns stay under the bar
+
+- [x] On desktop boards in windows 820px tall or less, the left and right columns' backdrop
+      no longer paints 6px over the board's top bar (it reached up 12px while the gap above
+      the columns shrinks to 6px there).
+
 ## 2026-12-08 — Players see Nimble creature armor
 
 - [x] In Nimble campaigns players see each creature's Armor (None / Medium / Heavy): in the
