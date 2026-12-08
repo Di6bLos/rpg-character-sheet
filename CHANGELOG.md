@@ -46,6 +46,23 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Redesign: campaigns, characters and join
+
+- Campaigns: one row per table (system, live encounter state, round and who is acting, the
+  party) with Open board or GM console, Journal and a ⋯ menu (Copy invite link for the GM, Open
+  your hero); a rail with Invites (Accept / Decline), Join a table (paste an invite link) and,
+  for a GM, Seats to fill (no players yet, players without a hero, invites waiting) with Copy
+  invite link. The create form moved into a New campaign dialog (`CampaignCreateDialog`),
+  opened from the page on desktop and the bar on tablet and phone; tablet puts the rail under
+  the list.
+- Characters: a grid of hero cards with their system and where each sits, then the tables your
+  heroes are seated at; New hero in the header (desktop) or the bar. The blank-sheet dialog the
+  PF2e and 5e builders link to (`?blank=`) moved here; `CharacterSlots` is gone.
+- Join: the invite page in the new style.
+- Shared: `useTables` (turn orders and rosters, live), `CampaignTableCard`, `CharacterCard` and
+  `UiMenu`; the dashboard uses them too. Pure parts in `utils/campaigns.ts`
+  (`tests/campaigns.test.ts`).
+
 ## 2026-12-08 — Redesign: dashboard
 
 - Rebuilt the dashboard on the new shell (desktop: main column and a 360px rail; tablet: tables

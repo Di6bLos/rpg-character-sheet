@@ -5,10 +5,10 @@
 // the top, heroes beside a 300px rail. Phone: the first table, heroes as rows, Needs you.
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '~/lib/supabase'
-import type { InitiativeRow, Message, RosterEntry } from '~/types'
+import type { Message } from '~/types'
 import { chatReadAt } from '~/composables/useCampaignChat'
 import { threadsOf } from '~/utils/chat'
-import { heroStatus, needsYou, sortTables, tableCard, type TableEncounter } from '~/utils/dashboard'
+import { heroStatus, needsYou } from '~/utils/dashboard'
 import { plural, timeAgo } from '~/utils/format'
 import { authorLabel } from '~/utils/roster'
 import { lineageLine } from '~/utils/sheetDefaults'
@@ -33,82 +33,13 @@ const PER_CAMPAIGN = 50
 const FEED_SIZE = 4
 
 const messages = ref<Record<string, DashMessage[]>>({})
-const rosters = ref<Record<string, RosterEntry[]>>({})
-const encounters = ref<Record<string, TableEncounter | null>>({})
-const loading = ref(true)
 let channel: RealtimeChannel | null = null
 
+const { tables, party, rosters, loading, load, boardLink, journalLink } = useTables()
 const campaignIds = computed(() => campaigns.campaigns.map((c) => c.id))
 
-function boardLink(campaignId: string) {
-  const c = campaigns.byId(campaignId)
-  return `/campaigns/${campaignId}/${c?.myRole === 'gm' ? 'gm' : 'board'}/battle`
-}
-function journalLink(campaignId: string) {
-  const c = campaigns.byId(campaignId)
-  return `/campaigns/${campaignId}/${c?.myRole === 'gm' ? 'gm' : 'board'}/journal`
-}
-
-// --- Tables ---------------------------------------------------------------------------------
-const heroNames = computed(() =>
-  Object.fromEntries(characters.characters.map((c) => [c.id, c.name])),
-)
-const tables = computed(() =>
-  sortTables(
-    campaigns.campaigns.map((c) =>
-      tableCard(
-        {
-          id: c.id,
-          name: c.name,
-          system: c.system,
-          myRole: c.myRole,
-          myCharacterId: c.myCharacterId,
-          gmName: c.gmName,
-          playerCount: c.playerCount,
-          encounter: encounters.value[c.id] ?? null,
-        },
-        heroNames.value,
-      ),
-    ),
-  ),
-)
 /** The phone shows one table: the most pressing. */
 const shownTables = computed(() => (phone.value ? tables.value.slice(0, 1) : tables.value))
-
-function party(campaignId: string) {
-  return (rosters.value[campaignId] ?? []).filter((r) => r.role === 'player')
-}
-
-async function loadEncounter(campaignId: string) {
-  const [rows, enc] = await Promise.all([
-    supabase.rpc('campaign_initiative', { p_campaign: campaignId }),
-    supabase
-      .from('encounters')
-      .select('round, active_combatant')
-      .eq('campaign_id', campaignId)
-      .maybeSingle(),
-  ])
-  if (rows.error) throw rows.error
-  const list = (rows.data ?? []) as InitiativeRow[]
-  const e = enc.data as { round: number; active_combatant: string | null } | null
-  encounters.value = {
-    ...encounters.value,
-    [campaignId]: {
-      combatants: list.map((r) => ({ id: r.id, name: r.name, character_id: r.character_id })),
-      round: e?.round ?? 1,
-      activeId: e?.active_combatant ?? null,
-    },
-  }
-}
-
-async function loadRosters() {
-  const ids = campaignIds.value
-  const res = await Promise.allSettled(ids.map((id) => campaigns.roster(id)))
-  ids.forEach((id, i) => {
-    const row = res[i]
-    if (row?.status === 'fulfilled') rosters.value[id] = row.value
-  })
-}
 
 // --- Heroes ---------------------------------------------------------------------------------
 const heroes = computed(() =>
@@ -209,33 +140,23 @@ function subscribe() {
   if (channel) void supabase.removeChannel(channel)
   if (!campaignIds.value.length) return
   channel = supabase
-    .channel('dashboard-live')
+    .channel('dashboard-messages')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
       const row = payload.new as Message
       if (!campaignIds.value.includes(row.campaign_id)) return
       // The global notifications store announces it; here that campaign's lines refresh.
       loadMessages(row.campaign_id).catch(() => undefined)
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'encounters' }, (payload) => {
-      const id = ((payload.new ?? payload.old) as { campaign_id?: string }).campaign_id
-      if (id && campaignIds.value.includes(id)) loadEncounter(id).catch(() => undefined)
-    })
     .subscribe()
 }
 
 onMounted(async () => {
   try {
-    await Promise.all([campaigns.fetchMine(true), characters.fetchMine()])
-    await Promise.allSettled([
-      ...campaignIds.value.map(loadMessages),
-      ...campaignIds.value.map(loadEncounter),
-      loadRosters(),
-    ])
+    await load()
+    await Promise.allSettled(campaignIds.value.map(loadMessages))
     subscribe()
   } catch (err) {
     snackbar.error(err, 'Could not load your dashboard')
-  } finally {
-    loading.value = false
   }
 })
 
@@ -260,71 +181,32 @@ onBeforeUnmount(() => {
       <section class="dash__tables" aria-labelledby="tables-h">
         <h2 id="tables-h" class="cap">At the table</h2>
         <div v-if="loading && !tables.length" class="spinner" role="status" aria-label="Loading" />
-        <article v-else-if="!tables.length" class="panel table table--empty">
-          <div class="table__body">
+        <article v-else-if="!tables.length" class="panel dash__none">
+          <div>
             <h3>No table yet</h3>
-            <p class="table__line">
-              Run your own campaign, or join a friend’s with their invite link.
-            </p>
+            <p>Run your own campaign, or join a friend’s with their invite link.</p>
           </div>
           <NuxtLink to="/campaigns" class="btn btn--sm">Go to campaigns</NuxtLink>
         </article>
-        <article
+        <CampaignTableCard
           v-for="t in shownTables"
           :key="t.id"
-          class="panel table"
-          :class="{ 'table--hot': t.myTurn }"
+          :table="t"
+          :party="party(t.id)"
+          :compact="phone"
+          :touch="layout !== 'desktop'"
         >
-          <span class="table__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <path d="M12 3 5 6v5c0 4.4 3 8.2 7 10 4-1.8 7-5.6 7-10V6l-7-3Z" />
-            </svg>
-          </span>
-          <div class="table__body">
-            <div class="table__title">
-              <h3>{{ t.name }}</h3>
-              <span class="badge" :class="`badge--${t.system}`">{{ systemLabel(t.system) }}</span>
-              <span v-if="t.fighting" class="chip-live"><i />In an encounter</span>
-              <span v-else-if="t.gm" class="chip-quiet">You run it</span>
-            </div>
-            <p class="table__line">
-              <template v-if="t.fighting">
-                Round <b>{{ t.round }}</b>
-                <template v-if="t.acting">
-                  · <b class="table__acting">{{ t.myTurn ? 'You' : t.acting }}</b>
-                  {{ t.myTurn ? 'are' : 'is' }} acting</template
-                >
-              </template>
-              <template v-else>No encounter running</template>
-              <template v-if="t.heroName"> · you play {{ t.heroName }}</template>
-              <template v-else-if="!t.gm"> · no hero seated yet</template>
-            </p>
-            <div class="table__people">
-              <UiAvatar
-                v-for="p in party(t.id).slice(0, 6)"
-                :key="p.user_id"
-                :name="p.character_name ?? p.display_name"
-                :portrait-path="p.portrait_path"
-                :size="28"
-              />
-              <span>{{ t.people }}</span>
-            </div>
-          </div>
-          <div class="table__actions">
-            <NuxtLink
-              :to="boardLink(t.id)"
-              class="btn btn--sm"
-              :class="{ 'btn--ghost': !(t.fighting || t.myTurn) }"
-              >{{ t.gm ? 'GM console' : 'Open board' }}</NuxtLink
-            >
-            <NuxtLink v-if="t.heroId" :to="`/character/${t.heroId}`" class="btn btn--ghost btn--sm"
-              >Open {{ t.heroName ?? 'hero' }}</NuxtLink
-            >
-            <NuxtLink v-else :to="journalLink(t.id)" class="btn btn--ghost btn--sm"
-              >Journal</NuxtLink
-            >
-          </div>
-        </article>
+          <NuxtLink
+            :to="boardLink(t.id)"
+            class="btn btn--sm"
+            :class="{ 'btn--ghost': !(t.fighting || t.myTurn) }"
+            >{{ t.gm ? 'GM console' : 'Open board' }}</NuxtLink
+          >
+          <NuxtLink v-if="t.heroId" :to="`/character/${t.heroId}`" class="btn btn--ghost btn--sm"
+            >Open {{ t.heroName ?? 'hero' }}</NuxtLink
+          >
+          <NuxtLink v-else :to="journalLink(t.id)" class="btn btn--ghost btn--sm">Journal</NuxtLink>
+        </CampaignTableCard>
         <NuxtLink v-if="phone && tables.length > 1" to="/campaigns" class="dash__more"
           >All {{ tables.length }} tables ›</NuxtLink
         >
@@ -359,21 +241,12 @@ onBeforeUnmount(() => {
           </li>
         </ul>
         <div v-else class="hero-grid">
-          <NuxtLink
+          <CharacterCard
             v-for="h in heroes"
             :key="h.character.id"
-            :to="`/character/${h.character.id}`"
-            class="hero-card"
-          >
-            <span class="hero-card__art"
-              ><CharacterArt :character="h.character" :sigil="64"
-            /></span>
-            <span class="hero-card__body">
-              <b>{{ h.character.name }}</b>
-              <span>Level {{ h.character.level }} · {{ h.classLine }}</span>
-              <span :class="`tone--${h.status.tone}`">{{ h.status.text }}</span>
-            </span>
-          </NuxtLink>
+            :character="h.character"
+            :status="h.status"
+          />
         </div>
       </section>
 
@@ -419,7 +292,9 @@ onBeforeUnmount(() => {
           <p v-else class="rail-card__empty">Chat from your campaigns shows up here.</p>
         </section>
 
-        <CharacterNewHero v-if="layout === 'desktop'" class="rail-new" />
+        <div v-if="layout === 'desktop'" class="rail-new">
+          <CharacterNewHero />
+        </div>
       </aside>
     </div>
   </div>
@@ -457,8 +332,7 @@ onBeforeUnmount(() => {
 }
 
 // Accent as text on the panel surface (readable on Cursed parchment).
-.panel,
-.hero-card {
+.panel {
   --accent-text: var(--accent-ink);
 }
 
@@ -503,127 +377,24 @@ onBeforeUnmount(() => {
   color: var(--page-muted);
 }
 
-// --- At the table ---
-.table {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 14px 16px;
-}
-
-.table--hot {
-  border-color: var(--accent);
-}
-
-.table__icon {
-  flex: none;
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  border: 1px solid var(--panel-line);
-  background: var(--panel-inset);
-  display: grid;
-  place-items: center;
-
-  svg {
-    width: 26px;
-    height: 26px;
-    fill: none;
-    stroke: var(--panel-muted);
-    stroke-width: 1.8;
-    stroke-linejoin: round;
-  }
-
-  .table--hot & svg {
-    stroke: var(--accent-text);
-  }
-}
-
-.table__body {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.table__title {
+.dash__none {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 9px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
 
   h3 {
-    margin: 0;
+    margin: 0 0 4px;
     font-family: var(--font-heading);
     font-size: 18px;
-    font-weight: 600;
   }
-}
 
-.chip-live,
-.chip-quiet {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  border-radius: 999px;
-  padding: 3px 9px;
-}
-
-.chip-live {
-  color: var(--ok-text, var(--panel-text));
-  background: var(--ok-bg, var(--accent-tint));
-
-  i {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--secondary, var(--accent));
-  }
-}
-
-.chip-quiet {
-  color: var(--panel-muted);
-  border: 1px solid var(--panel-line);
-}
-
-.table__line {
-  margin: 0;
-  font-size: 13px;
-  color: var(--panel-soft);
-
-  b {
-    color: var(--panel-text);
-  }
-}
-
-.table__acting {
-  color: var(--accent-text) !important;
-}
-
-.table__people {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-
-  > span:last-child {
-    margin-left: 2px;
-    font-size: 11px;
-    color: var(--panel-muted);
-  }
-}
-
-.table__actions {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-
-  .btn {
-    justify-content: center;
+  p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--panel-soft);
   }
 }
 
@@ -663,51 +434,6 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 12px;
-}
-
-.hero-card {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border-radius: min(var(--radius-panel), 12px);
-  border: 1px solid var(--panel-line);
-  background: var(--panel-bg);
-  color: var(--panel-text);
-  text-decoration: none;
-
-  &:hover,
-  &:focus-visible {
-    border-color: var(--accent);
-  }
-}
-
-.hero-card__art {
-  height: 120px;
-  border-bottom: 1px solid var(--panel-line);
-  background: var(--panel-field);
-}
-
-.hero-card__body {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 9px 11px 11px;
-
-  > * {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  b {
-    font-family: var(--font-heading);
-    font-size: 16px;
-  }
-
-  span {
-    font-size: 11px;
-    color: var(--panel-muted);
-  }
 }
 
 .tone--acting {
@@ -946,17 +672,18 @@ onBeforeUnmount(() => {
 }
 
 .rail-new {
-  justify-content: center;
+  display: flex;
+  flex-direction: column;
+
+  :deep(.btn) {
+    justify-content: center;
+  }
 }
 
 // --- Tablet: tables across the top; heroes beside a 300px rail ---
 // Touch sizes on tablet and phone: 44px buttons and text links.
 .dash--tablet,
 .dash--phone {
-  .table__actions .btn {
-    min-height: 44px;
-  }
-
   .dash__all,
   .dash__more {
     display: inline-flex;
@@ -997,25 +724,6 @@ onBeforeUnmount(() => {
       'tables'
       'heroes'
       'rail';
-  }
-
-  .table {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-
-  .table__icon {
-    display: none;
-  }
-
-  .table__actions {
-    flex-direction: row;
-
-    .btn {
-      flex: 1 1 0;
-      min-height: 44px;
-    }
   }
 }
 </style>
