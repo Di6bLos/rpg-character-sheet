@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// The campaign board and GM console share this frame. It brings its own bar in place of
-// the app's (design/screens/redesign/README "One bar, not two"): the battle bar, with the
-// campaign name ▾ (switcher, Playing as, Table), the board's tabs and the account menu.
+// The campaign board and GM console share this frame. On desktop and tablets the app's bar
+// (logo, sections, account menu) stays on top and the board's own bar sits under it: the
+// battle bar, with the campaign name ▾ (switcher, Playing as, Table) and the board's tabs.
 // The Battle tab's frames draw it themselves (with the round and turn tools); the other
-// tabs (Journal, Maps & images, NPCs) get it here without them: BattleBar on desktop and
-// tablets, BattlePhoneBar on phones, where the app's bottom nav stays.
+// tabs (Journal, Maps & images, NPCs) get it here without them. Phones have room for one
+// bar: BattlePhoneBar takes the app's place (its campaign menu holds the sections and
+// account items), and the app's bottom nav stays off Battle.
 // It also shares the dice tray with the table (`useBattleDiceShare`).
 import { systemLabel } from '~/utils/systems'
 import type { PhoneRole } from '~/utils/boardLayout'
@@ -13,8 +14,8 @@ const { mode, campaign, isGm, gmControls } = useCampaignBoard()
 const { isCurrent, myOptions } = provideBoardNav()
 const { layout } = useBoardLayout()
 
-// The app's bar shows until the campaign has loaded and this frame can draw its own.
-useOwnChrome(() => ({ bar: !!campaign.value }))
+// Phones: the app's bar shows until the campaign has loaded and this frame can draw its own.
+useOwnChrome(() => ({ bar: !!campaign.value && layout.value === 'phone' }))
 
 const battle = computed(() => isCurrent('battle'))
 const role = computed<PhoneRole>(() =>
