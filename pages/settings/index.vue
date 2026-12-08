@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isHex, onAccent } from '~/utils/contrast'
+import { complementOf, isHex, onAccent } from '~/utils/contrast'
 import { parseDice, rollDice } from '~/utils/dice'
 import { DICE_SPEED, speedLabel } from '~/composables/useDiceAnimation'
 import { ACCENTS, THEMES, accentName, accentVars, themeMeta, type ThemeId } from '~/utils/themes'
@@ -29,6 +29,13 @@ const diceColor = ref<string | null>(auth.profile?.dice_color ?? null)
 const diceText = ref(
   diceColor.value && !ACCENTS.some((a) => a.hex === diceColor.value) ? diceColor.value : '#2E8B57',
 )
+// null = the Primary Die takes the colour across from the dice
+const primaryColor = ref<string | null>(auth.profile?.primary_dice_color ?? null)
+const primaryText = ref(
+  primaryColor.value && !ACCENTS.some((a) => a.hex === primaryColor.value)
+    ? primaryColor.value
+    : '#3FA7D6',
+)
 const notify = reactive({
   secret: auth.profile?.notify_secret ?? true,
   journal: auth.profile?.notify_journal ?? true,
@@ -49,18 +56,25 @@ const diceCustom = computed(
   () => diceColor.value !== null && !ACCENTS.some((a) => a.hex === diceColor.value),
 )
 const diceHex = computed(() => diceColor.value ?? activeAccent.value)
+const primaryAuto = computed(() => complementOf(diceHex.value))
+const primaryCustomHex = computed(() => (isHex(primaryText.value) ? primaryText.value : '#3FA7D6'))
+const primaryCustom = computed(
+  () => primaryColor.value !== null && !ACCENTS.some((a) => a.hex === primaryColor.value),
+)
+const primaryHex = computed(() => primaryColor.value ?? primaryAuto.value)
 
 const dirty = computed(
   () =>
     theme.value !== auth.profile?.theme ||
     accent.value !== (auth.profile?.accent ?? null) ||
     diceColor.value !== (auth.profile?.dice_color ?? null) ||
+    primaryColor.value !== (auth.profile?.primary_dice_color ?? null) ||
     notify.secret !== auth.profile?.notify_secret ||
     notify.journal !== auth.profile?.notify_journal ||
     notify.board !== auth.profile?.notify_board,
 )
 
-watch([theme, accent, diceColor, notify], () => (saved.value = false), { deep: true })
+watch([theme, accent, diceColor, primaryColor, notify], () => (saved.value = false), { deep: true })
 
 function pickTheme(id: ThemeId) {
   theme.value = id
@@ -92,6 +106,18 @@ function onDiceHex(event: Event) {
   if (isHex(value)) diceColor.value = value.toUpperCase()
 }
 
+function onPrimaryPicker(event: Event) {
+  primaryText.value = (event.target as HTMLInputElement).value.toUpperCase()
+  primaryColor.value = primaryText.value
+}
+
+function onPrimaryHex(event: Event) {
+  let value = (event.target as HTMLInputElement).value.trim()
+  if (value && value[0] !== '#') value = '#' + value
+  primaryText.value = value
+  if (isHex(value)) primaryColor.value = value.toUpperCase()
+}
+
 async function save() {
   saving.value = true
   try {
@@ -99,6 +125,7 @@ async function save() {
       theme: theme.value,
       accent: accent.value,
       dice_color: diceColor.value,
+      primary_dice_color: primaryColor.value,
       notify_secret: notify.secret,
       notify_journal: notify.journal,
       notify_board: notify.board,
@@ -358,6 +385,87 @@ const toggles = [
           </div>
         </section>
 
+        <section class="panel" aria-labelledby="primary-h">
+          <div class="panel-title">
+            <h2 id="primary-h">Primary Die colour</h2>
+            <span class="small muted">Nimble's Primary Die, thrown in its own colour.</span>
+          </div>
+          <div class="swatches" role="radiogroup" aria-labelledby="primary-h">
+            <button
+              type="button"
+              role="radio"
+              class="swatch"
+              :aria-checked="primaryColor === null"
+              @click="primaryColor = null"
+            >
+              <span class="swatch__dot" :style="{ background: primaryAuto }" />
+              <span class="swatch__text">
+                <strong>Opposite of my dice</strong>
+                <span class="small muted">{{ primaryAuto }}</span>
+              </span>
+            </button>
+            <button
+              v-for="sw in ACCENTS"
+              :key="sw.id"
+              type="button"
+              role="radio"
+              class="swatch"
+              :aria-checked="primaryColor === sw.hex"
+              @click="primaryColor = sw.hex"
+            >
+              <span class="swatch__dot" :style="{ background: sw.hex }" />
+              <span class="swatch__text">
+                <strong>{{ sw.name }}</strong>
+                <span class="small muted">{{ sw.hex }}</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="custom" :class="{ 'is-on': primaryCustom }">
+            <span class="primary-preview" aria-hidden="true">
+              <span
+                class="die-preview"
+                :style="{ background: primaryHex, color: onAccent(primaryHex) }"
+                >8</span
+              >
+              <span class="die-preview" :style="{ background: diceHex, color: onAccent(diceHex) }"
+                >5</span
+              >
+            </span>
+            <div class="grow">
+              <h3>Custom colour</h3>
+              <p class="small muted">Beside your dice, as it lands in the tray.</p>
+            </div>
+            <input
+              type="color"
+              class="custom__picker"
+              aria-label="Custom Primary Die colour"
+              :value="primaryCustomHex"
+              @input="onPrimaryPicker"
+            />
+            <div class="field custom__hex">
+              <label for="primary-hex">Hex</label>
+              <input
+                id="primary-hex"
+                class="input"
+                type="text"
+                maxlength="7"
+                spellcheck="false"
+                :value="primaryText"
+                @input="onPrimaryHex"
+              />
+            </div>
+            <button
+              type="button"
+              class="btn btn--ghost"
+              :aria-pressed="primaryCustom"
+              @click="primaryColor = primaryCustomHex.toUpperCase()"
+            >
+              {{ primaryCustom ? 'Using custom' : 'Use custom' }}
+            </button>
+          </div>
+        </section>
+
         <section class="panel" aria-labelledby="notif-h">
           <div class="panel-title">
             <h2 id="notif-h">Notifications</h2>
@@ -419,6 +527,12 @@ const toggles = [
   font-weight: 700;
   font-size: 16px;
   box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.2);
+}
+
+.primary-preview {
+  flex: none;
+  display: flex;
+  gap: 6px;
 }
 
 .settings {

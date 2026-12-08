@@ -57,6 +57,11 @@ against later work.
   the skill checks dialog too (stacking in Nimble, once in 5e), with a Clear button; Nimble's
   Primary Die shows in its own colour in the dice tray (`ea57d71`, `f53550e`, `a6fde2a`,
   `52cc6a2`).
+- Removed the Primary tag from Nimble's Primary Die in the dice tray (its colour marks it) and
+  added a Primary Die colour to Settings: the colour across from the dice by default, a preset,
+  or a custom hex, saved on the profile (`profiles.primary_dice_color`).
+- Made the 3D dice throw 1.5× faster by default: Settings' 1× is now that pace
+  (`DICE_BASE_SPEED` in `composables/useDiceAnimation.ts`), and the slider scales from it.
 - Added ally healing and buffs across the three systems (`f8aad22`).
 - Added shared summon tokens, multi-creature selection, GM keyboard shortcuts, and automatic
   skipping of slain monsters and dead heroes (`c189c50`, `b5fa4c9`, `42bce85`, `b65e617`,

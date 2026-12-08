@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Throws the app's own rolls as 3D dice that land on the rolled values: one more
 // die per step of advantage or disadvantage (the dropped ones fade), Nimble's Primary
-// Die tagged and in the colour across from the dice (`complementOf`), a crit's explosions thrown after, CRIT or MISS called out. Nothing
+// Die in its own colour (Settings, or the colour across from the dice, `complementOf`), a
+// crit's explosions thrown after, CRIT or MISS called out. Nothing
 // shows for players who roll their own dice (the app rolls nothing), with reduced
 // motion, or once turned off here or in Settings (`useDiceAnimation`, which also sets
 // how fast the dice tumble). It stays until clicked or Esc. A modal dialog
@@ -13,6 +14,7 @@
 // the latest waits, and closing the tray yourself drops it, so a GM rolling a string of
 // attacks can't keep the tray in a player's way.
 import type DiceBox from '@3d-dice/dice-box-threejs'
+import { DICE_BASE_SPEED } from '~/composables/useDiceAnimation'
 import { complementOf, isHex, onAccent } from '~/utils/contrast'
 import {
   onDiceShown,
@@ -33,7 +35,7 @@ interface Die {
 const SIDES = new Set([4, 6, 8, 10, 12, 20])
 /** How long another player's roll stays up after it lands. */
 const REMOTE_MS = 4000
-const TAGS: Partial<Record<Role, string>> = { primary: 'Primary', dropped: 'Dropped', crit: 'Crit' }
+const TAGS: Partial<Record<Role, string>> = { dropped: 'Dropped', crit: 'Crit' }
 
 const auth = useAuthStore()
 const tray = ref<HTMLDialogElement | null>(null)
@@ -135,6 +137,7 @@ watch(prefs.animate, (on) => {
  * replays the same physics steps on screen, as many per frame as the clock says.
  * Taking more (or fewer) of those steps per frame while it replays changes only how
  * fast the throw plays; the simulation, and so where the dice land, stays the same.
+ * The setting multiplies `DICE_BASE_SPEED`, so 1× is already quicker than the library.
  */
 function scaleSpeed(b: DiceBox) {
   const world = b.world
@@ -142,7 +145,7 @@ function scaleSpeed(b: DiceBox) {
   let owed = 0
   world.step = (dt: number) => {
     if (b.animstate !== 'throw') return step(dt)
-    owed += prefs.speed.value
+    owed += prefs.speed.value * DICE_BASE_SPEED
     while (owed >= 1) {
       step(dt)
       owed -= 1
@@ -221,8 +224,10 @@ const dieColor = computed(() => {
   return isHex(accent) ? accent : '#D6A64A'
 })
 
-/** Nimble's Primary Die (the only rule that has one) in the colour across from the dice. */
-const primaryColor = computed(() => complementOf(dieColor.value))
+/** Nimble's Primary Die (the only rule that has one): the player's pick, or across from the dice. */
+const primaryColor = computed(
+  () => auth.profile?.primary_dice_color || complementOf(dieColor.value),
+)
 
 function colorset(hex: string) {
   const ink = onAccent(hex)
@@ -291,7 +296,7 @@ async function ensureBox(): Promise<DiceBox> {
   return box
 }
 
-/** Tags the Primary, dropped and crit dice where they landed, and fades the dropped ones. */
+/** Tags the dropped and crit dice where they landed, and fades the dropped ones. */
 function mark(b: DiceBox, dice: Die[]) {
   const rect = stage.value?.getBoundingClientRect()
   if (!rect) return
@@ -501,11 +506,6 @@ function dismiss() {
   pointer-events: none;
   background: #f3ead6;
   color: #1b1408;
-
-  &--primary {
-    background: var(--primary-die);
-    color: var(--on-primary-die);
-  }
 
   &--dropped {
     background: color-mix(in srgb, #f3ead6 40%, transparent);
