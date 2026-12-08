@@ -97,6 +97,7 @@ const gmSelected = computed(() => {
 })
 const gmHeroId = computed(() => seatedHero(gmSelected.value))
 const gmRoll = useGmRoll()
+watch(campaignId, gmRoll.scope, { immediate: true })
 /**
  * Picks what the GM's left column shows, opening the column if it was closed. The phone
  * has no left column: the pick shows on the Creature tab, and from another tab a toast
