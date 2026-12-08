@@ -11,6 +11,8 @@ import {
   hpBand,
   letter,
   newRoundStart,
+  slainInOrder,
+  awayInOrder,
   renamedCombatant,
   sortOrder,
   syncSummonRows,
@@ -178,6 +180,16 @@ describe('syncSummonRows', () => {
     summon_key: key,
   })
 
+  it('leaves the summon rows of an away hero as they are, neither removed nor added', () => {
+    const away = { ...pc('a', 14), away: true }
+    const { add, remove } = syncSummonRows(
+      [hero('a', [{ id: 's2', name: 'Wolf', hpMax: 12 }])],
+      [away, summonRow('w1', 'a:s1')],
+    )
+    expect(add).toEqual([])
+    expect(remove).toEqual([])
+  })
+
   it('seats a summon after its seated summoner, sharing initiative', () => {
     const { add, remove } = syncSummonRows(
       [hero('a', [{ id: 's1', name: 'Wolf', hpMax: 12 }])],
@@ -327,12 +339,90 @@ describe('turnAfter', () => {
   it('treats an unknown active id like null', () =>
     expect(turnAfter(order, 'gone', 1)).toEqual({ active: 'a', round: 1, ended: null }))
   it('is null for an empty order', () => expect(turnAfter([], null, 1)).toBeNull())
+
+  describe('with skip', () => {
+    const rows = [
+      { id: 'a', out: false },
+      { id: 'b', out: true },
+      { id: 'c', out: false },
+      { id: 'd', out: true },
+    ]
+    const skip = (r: { out: boolean }) => r.out
+    it('passes over skipped creatures', () =>
+      expect(turnAfter(rows, 'a', 1, skip)).toEqual({ active: 'c', round: 1, ended: 'a' }))
+    it('wraps into the next round past skipped ones at the end', () =>
+      expect(turnAfter(rows, 'c', 1, skip)).toEqual({ active: 'a', round: 2, ended: 'c' }))
+    it('skips at the top of the order when starting', () => {
+      const top = [{ id: 'x', out: true }, ...rows]
+      expect(turnAfter(top, null, 1, skip)).toEqual({ active: 'a', round: 1, ended: null })
+    })
+    it('skips at the top of the next round', () => {
+      const top = [
+        { id: 'x', out: true },
+        { id: 'y', out: false },
+      ]
+      expect(turnAfter(top, 'y', 3, skip)).toEqual({ active: 'y', round: 4, ended: 'y' })
+    })
+    it('moves on from a skipped creature that is acting', () =>
+      expect(turnAfter(rows, 'b', 1, skip)).toEqual({ active: 'c', round: 1, ended: 'b' }))
+    it('ignores skip when everyone would be skipped', () => {
+      const all = rows.map((r) => ({ ...r, out: true }))
+      expect(turnAfter(all, 'a', 1, skip)).toEqual({ active: 'b', round: 1, ended: 'a' })
+    })
+  })
 })
 
 describe('newRoundStart', () => {
   it('jumps to the top of the next round, skipping the rest', () =>
     expect(newRoundStart([{ id: 'a' }, { id: 'b' }], 3)).toEqual({ active: 'a', round: 4 }))
   it('is null for an empty order', () => expect(newRoundStart([], 1)).toBeNull())
+  it('starts at the first creature not skipped', () =>
+    expect(
+      newRoundStart(
+        [
+          { id: 'a', out: true },
+          { id: 'b', out: false },
+        ],
+        1,
+        (r) => r.out,
+      ),
+    ).toEqual({ active: 'b', round: 2 }))
+  it('falls back to the top when everyone is skipped', () =>
+    expect(newRoundStart([{ id: 'a' }], 1, () => true)).toEqual({ active: 'a', round: 2 }))
+})
+
+describe('awayInOrder', () => {
+  const rows = [
+    { kind: 'pc' as const, away: true, character_id: 'sable' },
+    { kind: 'pc' as const, away: false, character_id: 'iriel' },
+  ]
+  it('is the hero who left, and their summons, but not anyone else', () => {
+    expect(awayInOrder({ kind: 'pc', away: true, summon_key: null }, rows)).toBe(true)
+    expect(awayInOrder({ kind: 'pc', away: false, summon_key: null }, rows)).toBe(false)
+    expect(awayInOrder({ kind: 'summon', away: false, summon_key: 'sable:minion:1' }, rows)).toBe(
+      true,
+    )
+    expect(awayInOrder({ kind: 'summon', away: false, summon_key: 'iriel:spirit:1' }, rows)).toBe(
+      false,
+    )
+    expect(awayInOrder({ kind: 'monster', away: false, summon_key: null }, rows)).toBe(false)
+  })
+})
+
+describe('slainInOrder', () => {
+  it('skips monsters and NPCs at 0 HP', () => {
+    expect(slainInOrder({ kind: 'monster', hp_band: 'Down' }, null)).toBe(true)
+    expect(slainInOrder({ kind: 'npc', hp_band: 'Down' }, null)).toBe(true)
+    expect(slainInOrder({ kind: 'monster', hp_band: 'Bloodied' }, null)).toBe(false)
+    expect(slainInOrder({ kind: 'monster', hp_band: null }, null)).toBe(false)
+  })
+  it('skips dead heroes but not dying ones', () => {
+    expect(slainInOrder({ kind: 'pc', hp_band: null }, { dead: true })).toBe(true)
+    expect(slainInOrder({ kind: 'pc', hp_band: null }, { dead: false })).toBe(false)
+    expect(slainInOrder({ kind: 'pc', hp_band: null }, null)).toBe(false)
+  })
+  it("never skips summons (they act on the summoner's turn)", () =>
+    expect(slainInOrder({ kind: 'summon', hp_band: 'Down' }, null)).toBe(false))
 })
 
 describe('clampHp', () => {

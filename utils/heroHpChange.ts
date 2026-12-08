@@ -126,3 +126,57 @@ export function applyHpChangeFor(
   if (system === 'pf2e') return applyPf2eHpChange(sheet as Pf2eSheet, change)
   return applyHpChange(sheet as NimbleSheet, level, change)
 }
+
+/** A hero's HP as the roster has it. */
+export interface HpShown {
+  hp: number
+  tempHp: number
+}
+
+/**
+ * The GM's quick guess at an HP change before the hero's sheet has applied it: damage takes
+ * temp HP first, then HP down to 0; healing goes up to the maximum. The sheet's own rules
+ * (resistances, Warded, Shield Block, death) may differ, and the roster's next load replaces
+ * the guess with what the sheet saved.
+ */
+export function estimateHp(shown: HpShown, hpMax: number, amount: number): HpShown {
+  const n = Math.abs(Math.floor(amount))
+  if (!n) return { ...shown }
+  if (amount > 0)
+    return { hp: Math.min(Math.max(hpMax, shown.hp), shown.hp + n), tempHp: shown.tempHp }
+  const fromTemp = Math.min(shown.tempHp, n)
+  return { hp: Math.max(0, shown.hp - (n - fromTemp)), tempHp: shown.tempHp - fromTemp }
+}
+
+/** A guess still waiting for the hero's sheet: what the roster said before it, and the guess. */
+export interface PendingHp {
+  base: HpShown
+  guess: HpShown
+  until: number
+}
+
+/** How long a guess holds while the roster still shows the old HP (a player who's away). */
+export const PENDING_HP_MS = 10_000
+
+/**
+ * The roster's HP with the guesses laid over it: a guess stays while the loaded HP is still
+ * what it was before (the sheet hasn't saved yet) and it hasn't expired. Returns the HP to
+ * show per hero and the guesses left; a hero whose HP moved is the sheet's word and drops
+ * its guess.
+ */
+export function overlayPendingHp(
+  loaded: Map<string, HpShown>,
+  pending: Map<string, PendingHp>,
+  now: number,
+): { shown: Map<string, HpShown>; left: Map<string, PendingHp> } {
+  const shown = new Map<string, HpShown>()
+  const left = new Map<string, PendingHp>()
+  for (const [id, p] of pending) {
+    const got = loaded.get(id)
+    if (!got || now > p.until) continue
+    if (got.hp !== p.base.hp || got.tempHp !== p.base.tempHp) continue
+    shown.set(id, p.guess)
+    left.set(id, p)
+  }
+  return { shown, left }
+}

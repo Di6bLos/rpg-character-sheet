@@ -207,7 +207,7 @@ function nimble(): NimbleSheet {
     spells: { schools: [], tier: 0, learned: [], lost: [], utility: [] },
     mana: { current: 0, max: 0, temp: 0 },
     inventory: [],
-    coins: { gp: 0, sp: 0 },
+    coins: { gp: 0, sp: 0, cp: 0 },
     languages: '',
     heightWeight: '',
     notes: '',
@@ -333,7 +333,7 @@ function migrateNimble(sheet: NimbleSheet, stored: unknown) {
   delete loose.gold
   if (typeof old !== 'string' || !old.trim() || isPlainObject(saved.coins)) return
   const { gp, sp, rest } = parseLegacyGold(old)
-  sheet.coins = { gp, sp }
+  sheet.coins = { gp, sp, cp: 0 }
   // Keep anything that couldn't be converted (copper, decimals, notes) where the player can see it.
   if (rest)
     sheet.notes = [sheet.notes.trimEnd(), `Old Gold field: ${old.trim()}`]

@@ -197,13 +197,19 @@ const endOpen = ref(false)
       <button
         type="button"
         class="btn btn--ghost btn--sm"
-        title="Previous turn"
+        title="Previous turn (←)"
         :disabled="!init.turnId.value"
         @click="init.prevTurn"
       >
         ◀ Prev
       </button>
-      <button type="button" class="btn btn--sm" :disabled="!hasOrder" @click="nextTurn">
+      <button
+        type="button"
+        class="btn btn--sm"
+        title="Next turn (→ or Space). Esc re-centres the turn order"
+        :disabled="!hasOrder"
+        @click="nextTurn"
+      >
         Next turn ▶
       </button>
       <button

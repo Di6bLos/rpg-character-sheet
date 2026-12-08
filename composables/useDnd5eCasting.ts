@@ -1,8 +1,10 @@
+import { type AllyEffect, dnd5eAllyEffect, dnd5eBuffTakesSeveral } from '~/utils/allyEffects'
 import type { InjectionKey } from 'vue'
 import type { Dnd5eSheetApi } from '~/composables/useDnd5eSheet'
 import type { Dnd5eSpellDef } from '~/data/dnd5e/types'
 import type { Dnd5eSheet, Dnd5eSpellRef } from '~/types/sheets'
 import { showOutcome } from '~/utils/dice'
+import { removeEffect } from '~/utils/dnd5eEffects'
 import { heal, payCost } from '~/utils/dnd5ePlay'
 import {
   type Dnd5eCastOption,
@@ -28,6 +30,21 @@ export interface Dnd5eCastingApi {
   /** Healing the last cast rolled, offered to the caster ("Heal yourself"). */
   healed: Ref<{ key: string; amount: number } | null>
   healSelf: () => void
+  /**
+   * The ally effect the last cast gives (Bless, Shield of Faith…), offered for a seated ally.
+   * `several`: the spell can take in the caster too, so sending it keeps the caster's.
+   */
+  allyFx: Ref<{
+    key: string
+    spell: string
+    effect: AllyEffect & { label: string }
+    several: boolean
+  } | null>
+  /**
+   * The healing or the buff went to an ally (SheetAllyOffer): say it, and take it off offer. A
+   * single-target buff comes off the caster, who keeps the Concentration.
+   */
+  allySent: (line: string, what: 'heal' | 'effect') => void
   typed: ReturnType<typeof useTypedRoll>
 }
 
@@ -93,6 +110,7 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
   }
 
   const healed = ref<{ key: string; amount: number } | null>(null)
+  const allyFx = ref<Dnd5eCastingApi['allyFx']['value']>(null)
 
   function cast(ref: Dnd5eSpellRef) {
     const def = defOf(ref.slug)
@@ -109,6 +127,10 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
         mode: attackMode.value,
       })
       healed.value = r.healing ? { key, amount: r.healing } : null
+      const fx = dnd5eAllyEffect(def.slug)
+      allyFx.value = fx
+        ? { key, spell: def.name, effect: fx, several: dnd5eBuffTakesSeveral(def, opt.level) }
+        : null
       const called = summonFromSpell(sheet.value, level.value, def, opt.level, {
         slot: opt.kind === 'slot' || opt.kind === 'pact',
       })
@@ -127,6 +149,18 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
     claim(h.key, () => say(heal(sheet.value, h.amount)))
   }
 
+  function allySent(line: string, what: 'heal' | 'effect') {
+    const key = what === 'heal' ? healed.value?.key : allyFx.value?.key
+    if (!key) return
+    const fx = allyFx.value
+    if (what === 'heal') healed.value = null
+    else allyFx.value = null
+    // castSpell put the buff on the caster; a single-target one went to the ally instead.
+    const off =
+      what === 'effect' && fx && !fx.several ? removeEffect(sheet.value, fx.effect.name) : ''
+    claim(key, () => say(off ? `${line} ${off} is off you.` : line))
+  }
+
   const api: Dnd5eCastingApi = {
     spells,
     defOf,
@@ -138,6 +172,8 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
     cast,
     healed,
     healSelf,
+    allyFx,
+    allySent,
     typed,
   }
   provide(DND5E_CASTING, api)

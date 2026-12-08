@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // "Find a creature" in the GM's Add to initiative dialog: search this campaign's index
-// or the shared library (Official / Homebrew, when the site allows it) by name, pick
-// one, and add a group of copies with its stat block, portrait and a party journal
-// entry, as the NPCs page does (a library entry is first copied into the campaign).
+// or the shared library (Official / Homebrew, when the site allows it) by name, pick one
+// or several (from either list; a pick stays while the search changes), each with how many,
+// and add them all at once: each a group of copies with its stat block, portrait and a party
+// journal entry, as the NPCs page does (a library entry is first copied into the campaign).
 import type { CampaignNpc, PoolNpc } from '~/types'
 import { plural } from '~/utils/format'
 import { statBlockSubtitle } from '~/utils/npcStatBlock'
@@ -77,9 +78,22 @@ const results = computed<Item[]>(() =>
     ? campaignList.value.slice(0, 30).map((npc) => ({ from: 'campaign' as const, npc }))
     : pool.value.map((npc) => ({ from: 'pool' as const, npc })),
 )
-const pickedId = ref<string | null>(null)
-const picked = computed(() => results.value.find((i) => i.npc.id === pickedId.value) ?? null)
-watch(where, () => (pickedId.value = null))
+/** The creatures picked, in the order they were picked, each with how many to add. */
+const picks = ref<{ item: Item; count: number }[]>([])
+const isPicked = (id: string) => picks.value.some((p) => p.item.npc.id === id)
+
+function toggle(item: Item) {
+  picks.value = isPicked(item.npc.id)
+    ? picks.value.filter((p) => p.item.npc.id !== item.npc.id)
+    : [...picks.value, { item, count: 1 }]
+}
+
+function unpick(id: string) {
+  picks.value = picks.value.filter((p) => p.item.npc.id !== id)
+}
+
+const clampCount = (n: number) => Math.min(20, Math.max(1, Math.floor(n || 1)))
+const total = computed(() => picks.value.reduce((sum, p) => sum + clampCount(p.count), 0))
 
 function sub(item: Item): string {
   return [statBlockSubtitle(item.npc.stat_block), item.npc.level ? `Level ${item.npc.level}` : '']
@@ -87,7 +101,6 @@ function sub(item: Item): string {
     .join(' · ')
 }
 
-const count = ref(1)
 const sharedRoll = ref(false)
 const busy = ref(false)
 
@@ -97,27 +110,44 @@ async function campaignCopy(item: Item): Promise<CampaignNpc> {
   return pulled ?? (await npcs.pull(campaignId.value, item.npc))
 }
 
+/** Adds every pick in turn (one group each); what failed stays picked to try again. */
 async function add() {
-  const item = picked.value
-  if (!item) return
+  if (!picks.value.length) return
   busy.value = true
-  try {
-    const npc = await campaignCopy(item)
-    const n = Math.min(20, Math.max(1, Math.floor(count.value || 1)))
-    const { added, journaled, journalError } = await npcs.addToInitiative(npc, n, sharedRoll.value)
-    const text = `${plural(added, npc.name)} added to initiative${journaled ? ' · new party journal entry' : ''}`
-    if (journalError)
-      snackbar.error(journalError, `${text} · the party journal entry could not be added`)
-    else snackbar.show(text)
-    count.value = 1
-    sharedRoll.value = false
-    pickedId.value = null
-    emit('added')
-  } catch (err) {
-    snackbar.error(err, 'Could not add to initiative')
-  } finally {
-    busy.value = false
+  const done: string[] = []
+  const notes: string[] = []
+  let failed: unknown = null
+  // unpick() replaces the array, so this loop keeps going over the picks as they were.
+  for (const p of picks.value) {
+    try {
+      const npc = await campaignCopy(p.item)
+      const { added, journaled, journalError } = await npcs.addToInitiative(
+        npc,
+        clampCount(p.count),
+        sharedRoll.value,
+      )
+      done.push(plural(added, npc.name))
+      if (journaled) notes.push('new party journal entry')
+      if (journalError) notes.push(`the journal entry for ${npc.name} could not be added`)
+      unpick(p.item.npc.id)
+    } catch (err) {
+      failed ??= err
+    }
   }
+  busy.value = false
+  if (done.length) {
+    const text = `${done.join(', ')} added to initiative${notes.length ? ` · ${[...new Set(notes)].join(' · ')}` : ''}`
+    snackbar.show(text)
+    sharedRoll.value = false
+    emit('added')
+  }
+  if (failed)
+    snackbar.error(
+      failed,
+      done.length
+        ? 'Some creatures could not be added; they are still picked'
+        : 'Could not add to initiative',
+    )
 }
 </script>
 
@@ -160,38 +190,63 @@ async function add() {
             : 'This campaign has no creatures yet. Search the library, or add a custom one below.'
       }}
     </p>
-    <ul v-else class="afi__list" role="listbox" :aria-label="`Results (${results.length})`">
+    <ul
+      v-else
+      class="afi__list"
+      role="listbox"
+      aria-multiselectable="true"
+      :aria-label="`Results (${results.length}); pick one or more`"
+    >
       <li v-for="item in results" :key="item.npc.id">
         <button
           type="button"
           role="option"
           class="afi__item"
-          :aria-selected="pickedId === item.npc.id"
-          @click="pickedId = pickedId === item.npc.id ? null : item.npc.id"
+          :aria-selected="isPicked(item.npc.id)"
+          @click="toggle(item)"
         >
+          <span class="afi__check" aria-hidden="true">{{ isPicked(item.npc.id) ? '✓' : '' }}</span>
           <b>{{ item.npc.name }}</b>
           <span>{{ sub(item) }}</span>
         </button>
       </li>
     </ul>
-    <div v-if="picked" class="afi__add">
-      <label :for="`${uid}-n`" class="afi__lbl">How many</label>
-      <input
-        :id="`${uid}-n`"
-        v-model.number="count"
-        class="input afi__n"
-        type="number"
-        min="1"
-        max="20"
-      />
-      <label class="afi__shared">
-        <input v-model="sharedRoll" type="checkbox" />
-        One initiative roll
-      </label>
-      <button type="button" class="btn btn--sm afi__go" :disabled="busy" @click="add">
-        Add {{ Math.min(20, Math.max(1, count || 1)) > 1 ? `${Math.min(20, count)} ` : ''
-        }}{{ picked.npc.name }}
-      </button>
+    <div v-if="picks.length" class="afi__picked" :aria-labelledby="`${uid}-p`" role="group">
+      <h4 :id="`${uid}-p`" class="afi__lbl">Picked</h4>
+      <ul class="afi__rows">
+        <li v-for="p in picks" :key="p.item.npc.id" class="afi__row">
+          <span class="afi__name">{{ p.item.npc.name }}</span>
+          <label class="sr-only" :for="`${uid}-n-${p.item.npc.id}`"
+            >How many {{ p.item.npc.name }}</label
+          >
+          <input
+            :id="`${uid}-n-${p.item.npc.id}`"
+            v-model.number="p.count"
+            class="input afi__n"
+            type="number"
+            min="1"
+            max="20"
+          />
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm btn--icon"
+            :aria-label="`Remove ${p.item.npc.name}`"
+            @click="unpick(p.item.npc.id)"
+          >
+            ×
+          </button>
+        </li>
+      </ul>
+      <div class="afi__add">
+        <label class="afi__shared">
+          <input v-model="sharedRoll" type="checkbox" />
+          One initiative roll per creature kind
+        </label>
+        <button type="button" class="btn btn--sm afi__go" :disabled="busy" @click="add">
+          Add
+          {{ picks.length === 1 && total === 1 ? picks[0]!.item.npc.name : `${total} creatures` }}
+        </button>
+      </div>
     </div>
   </section>
 </template>
@@ -281,6 +336,8 @@ async function add() {
   cursor: pointer;
 
   b {
+    flex: 1 1 auto;
+    min-width: 0;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -310,6 +367,50 @@ async function add() {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
+}
+
+.afi__picked {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+
+  h4 {
+    margin: 0;
+    font-weight: 600;
+  }
+}
+
+.afi__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.afi__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.afi__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.afi__check {
+  flex: none;
+  width: 14px;
+  color: var(--accent);
+  font-weight: 700;
 }
 
 .afi__add {

@@ -126,6 +126,10 @@ export function useNimbleVitals() {
     if (charges) say(charges)
   }
 
+  // No rests during an encounter (the GM's, away too, or the hero's own).
+  const { restBlocked } = useEncounterSeat()
+  const canSafeRest = computed(() => canEdit.value && !restBlocked.value)
+
   // Field Rest: the dice count follows the HP missing until the player sets it.
   const camp = ref(false)
   const diceChosen = ref<number | null>(null)
@@ -136,11 +140,17 @@ export function useNimbleVitals() {
     return Math.min(diceLeft.value, Math.max(fullHp.value ? 0 : 1, chosen))
   })
   const canFieldRest = computed(
-    () => canEdit.value && !fullHp.value && diceLeft.value > 0 && restDice.value > 0,
+    () =>
+      canEdit.value &&
+      !restBlocked.value &&
+      !fullHp.value &&
+      diceLeft.value > 0 &&
+      restDice.value > 0,
   )
   /** Catch Breath with Manual dice: the player rolls the Hit Dice and enters each one. */
   const ownRestRolls = computed(() => sheet.value.ownDice && !camp.value)
   const fieldRestTitle = computed(() => {
+    if (restBlocked.value) return restBlocked.value
     if (diceLeft.value === 0) return 'No Hit Dice left: they come back on a Safe Rest'
     if (fullHp.value) return 'Already at full HP'
     if (camp.value) return '8 hours with food and sleep: each Hit Die gives its maximum plus STR'
@@ -169,7 +179,7 @@ export function useNimbleVitals() {
   }
 
   function takeSafeRest() {
-    if (canEdit.value) say(safeRest(sheet.value, draft.value.level))
+    if (canSafeRest.value) say(safeRest(sheet.value, draft.value.level))
   }
 
   return {
@@ -195,6 +205,8 @@ export function useNimbleVitals() {
     camp,
     restDice,
     canFieldRest,
+    canSafeRest,
+    restBlocked,
     ownRestRolls,
     fieldRestTitle,
     adjustRestDice,

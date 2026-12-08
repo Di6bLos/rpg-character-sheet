@@ -7,6 +7,7 @@
 // Speed, Initiative, Proficiency and Passive Perception; conditions; typed damage folded;
 // Short and Long Rest. Damage and healing go through utils/dnd5ePlay.ts (SRD 5.2.1 pp. 16–18).
 // The logic is useDnd5eVitals, shared with the battle board's hero column.
+import { DND5E_DEATH_SAVES_HELP } from '~/utils/vitalsHelp'
 import { DND5E_DAMAGE_TYPES } from '~/utils/dnd5ePlay'
 
 const {
@@ -46,6 +47,7 @@ const {
   fromSave,
   revive,
   stable5e,
+  restBlocked,
   shortOpen,
   longOpen,
   diceLeft,
@@ -205,7 +207,9 @@ const {
     <div class="tile vit-pair">
       <div class="vit-col vit-col--wounds">
         <div class="vit-head">
-          <span class="caps">Death saves</span>
+          <span class="caps">
+            <UiHelp label="About death saves" :text="DND5E_DEATH_SAVES_HELP">Death saves</UiHelp>
+          </span>
           <span class="hint">{{ stable ? 'Stable' : dying ? 'Dying' : 'Not needed' }}</span>
         </div>
         <div class="death-row">
@@ -302,8 +306,11 @@ const {
           :key="p.die"
           type="button"
           class="btn btn--ghost btn--sm hd-btn"
-          :disabled="!canEdit || p.left < 1 || dead"
-          :title="`Roll a d${p.die} + CON and heal that much (at least 1), as on a Short Rest (SRD 5.2.1 p. 186)`"
+          :disabled="!canEdit || p.left < 1 || dead || !!restBlocked"
+          :title="
+            restBlocked ||
+            `Roll a d${p.die} + CON and heal that much (at least 1), as on a Short Rest (SRD 5.2.1 p. 186)`
+          "
           @click="hitDie(undefined, p.die)"
         >
           {{ pools.length > 1 ? `Spend a d${p.die}` : 'Spend a Hit Die' }}
@@ -443,10 +450,22 @@ const {
     </details>
 
     <div class="rest">
-      <button type="button" class="btn btn--ghost" :disabled="!canEdit" @click="shortOpen = true">
+      <button
+        type="button"
+        class="btn btn--ghost"
+        :disabled="!canEdit || !!restBlocked"
+        :title="restBlocked || undefined"
+        @click="shortOpen = true"
+      >
         Short Rest
       </button>
-      <button type="button" class="btn btn--ghost" :disabled="!canEdit" @click="longOpen = true">
+      <button
+        type="button"
+        class="btn btn--ghost"
+        :disabled="!canEdit || !!restBlocked"
+        :title="restBlocked || undefined"
+        @click="longOpen = true"
+      >
         Long Rest
       </button>
     </div>

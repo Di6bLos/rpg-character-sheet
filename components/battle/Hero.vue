@@ -64,11 +64,16 @@ function setMana(value: number) {
 // --- Actions (compact): the turn bar's +1, from the same turn steps ------------------
 const { leftText: actionsText, extraAction } = useTurnSteps({ onResult: useAnnounce() })
 
-// --- Stats --------------------------------------------------------------------------
+// --- Stats: a click rolls the save (result bar and party chat) -----------------------
+const checks = useBoardChecks()
+function rollSave(k: NimbleStat) {
+  const c = checks.saves.value.find((x) => x.name === k)
+  if (c) checks.roll(c)
+}
 const STATS: NimbleStat[] = ['STR', 'DEX', 'INT', 'WIL']
 const stats = computed(() =>
   STATS.map((k) => {
-    const mode = sheet.value.saveAdv === k ? 'adv' : sheet.value.saveDis === k ? 'dis' : ''
+    const mode = checks.saves.value.find((x) => x.name === k)?.mode ?? ''
     return {
       k,
       v: sign(sheet.value.stats[k]),
@@ -76,10 +81,10 @@ const stats = computed(() =>
       label: mode === 'adv' ? `${k} ▲` : mode === 'dis' ? `${k} ▼` : k,
       title:
         mode === 'adv'
-          ? `${k} saves with advantage`
+          ? `Roll a ${k} save (with advantage)`
           : mode === 'dis'
-            ? `${k} saves with disadvantage`
-            : `${k} saves`,
+            ? `Roll a ${k} save (with disadvantage)`
+            : `Roll a ${k} save`,
     }
   }),
 )
@@ -162,16 +167,20 @@ const stats = computed(() =>
     <div class="hero__block">
       <span class="sect">Stats &amp; saves</span>
       <div class="hero__stats">
-        <div
+        <button
           v-for="s in stats"
           :key="s.k"
+          type="button"
           class="hero__stat"
           :class="s.mode && `hero__stat--${s.mode}`"
           :title="s.title"
+          :aria-label="`${s.title}, ${s.v}`"
+          :disabled="!canEdit"
+          @click="rollSave(s.k)"
         >
           <b>{{ s.v }}</b>
           <span>{{ s.label }}</span>
-        </div>
+        </button>
       </div>
     </div>
 

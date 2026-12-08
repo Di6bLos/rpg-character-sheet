@@ -285,6 +285,34 @@ function heroLine(r: RosterEntry) {
   const who = [r.summary?.lineage, r.summary?.class].filter(Boolean).join(' ') || 'Adventurer'
   return `${who} ${r.character_level} · played by ${r.display_name}`
 }
+/**
+ * The GM's view of each hero's secret backstory (`sheet.secretBackstory`, written by the
+ * player for the GM alone), by character id. Read straight from `characters`, whose RLS lets
+ * only the owner, the campaign's GM and staff see a sheet; the roster never carries it.
+ */
+const secrets = ref<Record<string, string>>({})
+watch(
+  () => [isGm.value, roster.value.map((r) => r.character_id).join()] as const,
+  async ([gm]) => {
+    const ids = roster.value.map((r) => r.character_id).filter((id): id is string => !!id)
+    if (!gm || !ids.length) {
+      secrets.value = {}
+      return
+    }
+    const { data, error } = await supabase
+      .from('characters')
+      .select('id, secret:sheet->>secretBackstory')
+      .in('id', ids)
+    if (error) return
+    const out: Record<string, string> = {}
+    for (const row of (data ?? []) as { id: string; secret: string | null }[])
+      if (row.secret?.trim()) out[row.id] = row.secret
+    secrets.value = out
+  },
+  { immediate: true },
+)
+const secretOf = (r: RosterEntry | null) => (r?.character_id ? secrets.value[r.character_id] : '')
+
 const storyHero = ref<RosterEntry | null>(null)
 /** The whole backstory; the roster only carries a 4,000-character preview. */
 const storyFull = ref<string | null>(null)
@@ -542,7 +570,7 @@ async function confirmRemove() {
       <div v-else-if="section === 'characters'" class="chars">
         <article v-for="r in shownHeroes" :key="r.user_id" class="panel char">
           <button
-            v-if="r.summary?.backstory"
+            v-if="r.summary?.backstory || secretOf(r)"
             type="button"
             class="char__open"
             @click="storyHero = r"
@@ -559,7 +587,8 @@ async function confirmRemove() {
                 <span>{{ heroLine(r) }}</span>
               </span>
             </span>
-            <span class="char__bg">{{ r.summary.backstory }}</span>
+            <span v-if="r.summary?.backstory" class="char__bg">{{ r.summary.backstory }}</span>
+            <span v-else class="char__bg muted">Only a secret backstory, for you.</span>
             <span class="char__more">Read full story →</span>
           </button>
           <template v-else>
@@ -647,7 +676,15 @@ async function confirmRemove() {
           <span>{{ storyHero ? heroLine(storyHero) : '' }}</span>
         </span>
       </template>
-      <p class="story__text">{{ storyFull ?? storyHero?.summary?.backstory }}</p>
+      <p
+        v-if="storyFull ?? storyHero?.summary?.backstory"
+        class="story__text"
+        v-text="storyFull ?? storyHero?.summary?.backstory"
+      />
+      <section v-if="secretOf(storyHero)" class="story__secret" aria-labelledby="story-secret-h">
+        <h3 id="story-secret-h">Secret backstory <span>· only you can read this</span></h3>
+        <p class="story__text" v-text="secretOf(storyHero)" />
+      </section>
     </UiDialog>
 
     <UiDialog
@@ -1072,6 +1109,24 @@ async function confirmRemove() {
   margin-bottom: 8px;
   font-size: 14px;
   color: var(--page-muted);
+}
+
+.story__secret {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--inset);
+
+  h3 {
+    margin: 0 0 6px;
+    font-size: 14px;
+
+    span {
+      font-weight: 400;
+      color: var(--page-muted);
+    }
+  }
 }
 
 .story__text {

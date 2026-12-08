@@ -38,7 +38,8 @@ import {
   spellNumbers,
   spontaneousRank,
 } from '~/utils/pf2eSpells'
-import { attackCount, defaultActions, spellRules } from '~/utils/pf2eSpellRules'
+import { attackCount, defaultActions, effectValue, spellRules } from '~/utils/pf2eSpellRules'
+import { type AllyEffect, pf2eAllyEffect } from '~/utils/allyEffects'
 import { readCost } from '~/utils/pf2eAbilityRules'
 import { loreHtml } from '~/utils/loreText'
 import { tipText } from '~/utils/ruleTips'
@@ -187,6 +188,8 @@ const lastCast = ref<{
   healing?: number
   temp?: number
   offer?: string
+  /** The buff as a given effect an ally can take (Bless, Heroism +2), when it is one. */
+  ally?: AllyEffect & { label: string }
   /** A sorcerer's blood magic from a bloodline or sorcerous gift spell (Player Core 2 p. 144). */
   blood?: Pf2eBloodMagic
 } | null>(null)
@@ -240,7 +243,12 @@ function castIn(key: string, message: string, def: Pf2eSpellDef | undefined, ran
   say(`${message} ${r.text}${bloodLine}`.trim())
   const effect = spellRules(def).effect
   const offer = effect && !effect.self ? effect.def.name : undefined
-  if (r.healing || r.temp || offer || blood?.toggles.length)
+  const ally =
+    effect && effect.def.mode === 'given'
+      ? (pf2eAllyEffect(effect.def.name, effectValue(def, effect.def, rank)) ?? undefined)
+      : undefined
+  // A spell that's always on the caster (Bless) has no "on yourself" offer, but still one for an ally.
+  if (r.healing || r.temp || offer || ally || blood?.toggles.length)
     lastCast.value = {
       key,
       def,
@@ -248,6 +256,7 @@ function castIn(key: string, message: string, def: Pf2eSpellDef | undefined, ran
       healing: r.healing,
       temp: r.temp,
       offer,
+      ...(ally ? { ally } : {}),
       ...(blood?.toggles.length ? { blood } : {}),
     }
 }
@@ -406,6 +415,17 @@ function healTarget() {
   if (!canEdit.value || !last?.healing) return
   claim(last.key, () => say(`${last.def.name}: the target regains ${last.healing} Hit Points.`))
   lastCast.value = { ...last, healing: undefined }
+}
+
+/** The healing or the buff went to an ally (useAllySend): say so, and it's no longer on offer. */
+function allySent(line: string, what: 'heal' | 'effect') {
+  const last = lastCast.value
+  if (!last) return
+  claim(last.key, () => say(line))
+  lastCast.value =
+    what === 'heal'
+      ? { ...last, healing: undefined }
+      : { ...last, offer: undefined, ally: undefined }
 }
 
 /** Temporary Hit Points don't stack: the hero keeps the higher (p. 410). */
@@ -627,6 +647,7 @@ const nameOf = (id: string | null) => (id ? sc.value?.spells.find((s) => s.id ==
               @temp="tempSelf"
               @buff="buffSelf"
               @blood="bloodSelf"
+              @ally="allySent"
               @dismiss="lastCast = null"
             />
           </div>
@@ -773,6 +794,7 @@ const nameOf = (id: string | null) => (id ? sc.value?.spells.find((s) => s.id ==
               @temp="tempSelf"
               @buff="buffSelf"
               @blood="bloodSelf"
+              @ally="allySent"
               @dismiss="lastCast = null"
             />
           </div>
@@ -858,6 +880,7 @@ const nameOf = (id: string | null) => (id ? sc.value?.spells.find((s) => s.id ==
               @temp="tempSelf"
               @buff="buffSelf"
               @blood="bloodSelf"
+              @ally="allySent"
               @dismiss="lastCast = null"
             />
           </div>
@@ -954,6 +977,7 @@ const nameOf = (id: string | null) => (id ? sc.value?.spells.find((s) => s.id ==
             @temp="tempSelf"
             @buff="buffSelf"
             @blood="bloodSelf"
+            @ally="allySent"
             @dismiss="lastCast = null"
           />
         </div>
@@ -1059,6 +1083,7 @@ const nameOf = (id: string | null) => (id ? sc.value?.spells.find((s) => s.id ==
               @temp="tempSelf"
               @buff="buffSelf"
               @blood="bloodSelf"
+              @ally="allySent"
               @dismiss="lastCast = null"
             />
           </div>

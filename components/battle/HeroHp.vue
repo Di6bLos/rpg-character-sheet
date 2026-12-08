@@ -2,6 +2,7 @@
 // The hero column's HP: the draggable bar with temp HP, an amount with − (damage) and
 // + (healing), the Crit toggle for the next damage, temp HP and Wounds. Same rules as
 // the sheet's Vitals (useNimbleVitals).
+import { nimbleWoundsHelp } from '~/utils/vitalsHelp'
 import type { NimbleSheet } from '~/types/sheets'
 
 const { draft, canEdit } = useSheet<NimbleSheet>()
@@ -129,7 +130,9 @@ function apply(sign: 1 | -1) {
       </span>
     </div>
     <div class="hp__row">
-      <span class="sect">Wounds</span>
+      <span class="sect">
+        <UiHelp label="About Wounds" :text="nimbleWoundsHelp(woundsMax)">Wounds</UiHelp>
+      </span>
       <span class="hp__wounds">
         <button
           v-for="n in woundsMax"

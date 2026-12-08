@@ -3,7 +3,9 @@
 // a tile, filtered to Ready now (the default), All or a category, with a search box.
 // The tiles come from useBattleActions (Nimble) or useBattleDnd5eActions (5e) and the sections
 // from sectionsFor, so Ready now, All and the sheet agree; clicking does what the sheet does
-// and posts to party chat. A 5e hero also gets the sheet's Target row and the next attack's
+// and posts to party chat. A Nimble hero gets the sheet's Target row and the Taunted /
+// Frightened chips with the Disadvantage / Advantage steppers (the same state the tiles roll
+// with). A 5e hero also gets the sheet's Target row and the next attack's
 // Advantage / Disadvantage above the tiles, a dice entry while a Manual dice roll waits, and
 // "Heal yourself" after a healing spell.
 import type { BattleTile } from '~/composables/useBattleActions'
@@ -28,6 +30,7 @@ const FILTERS: ActionFilter[] = ['ready', 'all', 'attack', 'spell', 'react', 'ab
 
 const { canEdit, draft } = useSheet<AnySheet>()
 const undo = useActionUndo()
+const battleResult = useBattleResult()
 // On touch (touch desktops too) the filter chips and search are touch-sized too.
 const { touch } = useBoardLayout()
 const announce = useAnnounce()
@@ -51,6 +54,44 @@ function nimbleTiles() {
 }
 
 const five = dnd5e ? useBattleDnd5eActions({ onResult: announce }) : null
+
+// A buff or healing spell just cast: the healing or buff for a seated ally (SheetAllyOffer),
+// as the sheet's spell card offers it.
+const casting5e = dnd5e ? useDnd5eCasting() : null
+const nimbleAlly = dnd5e ? null : useNimbleAllyOffer()
+const allyNow = computed(() => {
+  if (casting5e) {
+    const h = casting5e.healed.value
+    const fx = casting5e.allyFx.value
+    if (!h && !fx) return null
+    const slug = (h?.key ?? fx?.key ?? '').replace(/^spell:/, '')
+    return {
+      spell: fx?.spell ?? casting5e.defOf(slug)?.name ?? 'Spell',
+      heal: h?.amount,
+      effect: fx?.effect ?? null,
+    }
+  }
+  const o = nimbleAlly?.value
+  return o && o.hero === draft.value.id
+    ? { spell: o.spell, heal: o.heal, effect: o.effect ?? null }
+    : null
+})
+function allySent(line: string, what: 'heal' | 'effect') {
+  if (casting5e) casting5e.allySent(line, what)
+  else if (nimbleAlly) allyOfferSent(nimbleAlly, what)
+  announce(line)
+}
+
+/** Nimble: the GM's Advantage / Disadvantage calls, on the folded summary so they show. */
+const nimbleOdds = dnd5e ? null : useAttackOdds()
+const oddsNote = computed(() => {
+  const o = nimbleOdds?.value
+  if (!o) return ''
+  const net = o.advantage - o.disadvantage
+  if (net > 0) return `+${net} advantage`
+  if (net < 0) return `+${-net} disadvantage`
+  return ''
+})
 const source: {
   actions: ComputedRef<BattleTile[]>
   onTurn: ComputedRef<boolean>
@@ -125,6 +166,13 @@ const empty = computed(() =>
         @toggle="five.toggleMode"
       />
     </details>
+    <details v-else class="actions__target">
+      <summary>
+        Target &amp; odds<span v-if="oddsNote" class="actions__odds"> · {{ oddsNote }}</span>
+      </summary>
+      <NimbleTargetArmor />
+      <NimbleAttackSituation />
+    </details>
     <BattleActionFilters v-model:filter="filter" v-model:query="query" :ready-count="readyCount" />
     <p v-if="filter === 'ready'" class="actions__note">{{ note }}</p>
     <div class="actions__list">
@@ -161,26 +209,34 @@ const empty = computed(() =>
     >
       Heal yourself {{ five.healed.value }}
     </button>
+    <SheetAllyOffer
+      v-if="allyNow"
+      class="actions__heal"
+      :spell="allyNow.spell"
+      :heal="allyNow.heal"
+      :effect="allyNow.effect"
+      :disabled="!canEdit"
+      @sent="allySent"
+    />
     <!-- The phone shows it in its own result bar under the tab. -->
-    <p v-if="lastResult && !sheet" class="actions__result" role="status">
-      <span class="actions__last" :title="lastDetail || undefined">{{ lastResult }}</span>
-      <span class="actions__posted">Posted to party chat</span>
-      <button
-        v-if="undo?.label.value"
-        type="button"
-        class="actions__undo"
-        data-track="Undo action"
-        :aria-label="`Undo ${undo.label.value}`"
-        :title="`Put your sheet back as it was before ${undo.label.value} (the dice stay rolled)`"
-        @click="undo.undo()"
-      >
-        Undo
-      </button>
-    </p>
+    <BattleResultBanner
+      v-if="!sheet"
+      :text="lastResult"
+      :detail="lastDetail"
+      note="Posted to party chat"
+      :seq="battleResult.seq.value"
+      :hold="!!(draft.sheet as { ownDice?: boolean }).ownDice"
+      :undo-label="undo?.label.value ?? ''"
+      @undo="undo?.undo()"
+    />
   </section>
 </template>
 
 <style scoped lang="scss">
+.actions__odds {
+  color: var(--accent);
+}
+
 .actions {
   flex: 1 1 0;
   min-height: 240px;
@@ -262,51 +318,6 @@ const empty = computed(() =>
   margin: 0;
   font-size: 13px;
   color: var(--page-muted);
-}
-
-.actions__result {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: min(var(--radius-control), 8px);
-  background: var(--ok-bg);
-  color: var(--ok-text);
-  font-size: 12px;
-}
-
-.actions__last {
-  min-width: 0;
-  font-weight: 600;
-}
-
-.actions__posted {
-  margin-left: auto;
-  font-size: 11px;
-  opacity: 0.85;
-}
-
-// A text button in the result's own colour, so it reads as part of the line.
-.actions__undo {
-  all: unset;
-  align-self: center;
-  padding: 2px 8px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--ok-text) 45%, transparent);
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-
-  &:hover {
-    background: color-mix(in srgb, var(--ok-text) 12%, transparent);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
 }
 
 // --- Compact (phone, tablet) -------------------------------------------------------------

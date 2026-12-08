@@ -28,6 +28,10 @@ export interface SheetEditor<T extends AnySheet = AnySheet> {
   campaignId: Ref<string | null>
   /** The hero is seated in the GM's encounter: the tracker runs it, not the player. */
   gmEncounter: Ref<boolean>
+  /** The hero has a row on the GM's tracker (any system), away or not. */
+  onTracker: Ref<boolean>
+  /** The player left the GM's encounter; the hero's row waits for them to rejoin. */
+  trackerAway: Ref<boolean>
   /** Whose turn the GM's tracker is on (a character id; null between turns or for a creature). */
   trackerTurnId: Ref<string | null>
   /** The tracker's round while a turn is running, else null. */
@@ -314,17 +318,25 @@ export function provideSheetEditor(
     },
     { immediate: true },
   )
+  /** The player left the GM's encounter (`set_my_away`): out of combat until they rejoin. */
+  const away = computed(
+    () => encounter.seated.value === true && encounter.hero.value?.away === true,
+  )
   // The seat (combatant id) is saved on the sheet as `gmCombatant`, so a later load can
   // tell the same fight from a new one, or from one the GM ended while the player was away.
+  // Away counts as not seated, so leaving ends the encounter on the sheet as being taken off
+  // the tracker does.
   const seat = computed<Seat>(() => {
     const seated = encounter.seated.value
     if (seated === null) return null
+    if (seated && away.value) return false
     return seated ? (encounter.hero.value?.combatantId ?? null) : false
   })
   watch(
     seat,
     (now, before) => {
       if (!tracked.value) return
+      if (awayChange(now)) return
       if (draft.value.system === 'pf2e') return pf2eSeat(now, before)
       if (draft.value.system === 'dnd5e') return dnd5eSeat(now, before)
       const sheet = draft.value.sheet as NimbleSheet
@@ -334,6 +346,63 @@ export function provideSheetEditor(
       if (now === null) return
       const joined = now || undefined
       if (sheet.gmCombatant !== joined) sheet.gmCombatant = joined
+    },
+    { immediate: true },
+  )
+  /**
+   * Leaving the GM's encounter keeps the whole sheet first (`encounterSnapshot`), then ends
+   * the encounter on it like any other unseating; rejoining puts that sheet back in place of
+   * the new encounter a seat would start. True when it put one back.
+   */
+  function awayChange(now: Seat): boolean {
+    const sheet = draft.value.sheet as AnySheet
+    if (now === false && away.value && !sheet.encounterSnapshot) {
+      const copy = JSON.parse(JSON.stringify(sheet)) as Record<string, unknown>
+      sheet.encounterSnapshot = { sheet: copy, level: draft.value.level }
+      return false
+    }
+    if (!now || !sheet.encounterSnapshot) return false
+    const snap = sheet.encounterSnapshot
+    // Another fight than the one left (the GM ended it while the sheet was closed and seated
+    // the hero in a new one): what they did out of combat stands, the kept sheet goes.
+    if (snap.sheet.gmCombatant !== now) {
+      delete sheet.encounterSnapshot
+      return false
+    }
+    draft.value.level = snap.level
+    const back = snap.sheet as unknown as AnySheet
+    // Left on their own turn, which the GM has since passed: that turn is over (nothing
+    // refilled), so actions wait for the next one.
+    if (encounter.turnCharacterId.value !== draft.value.id) endKeptTurn(back)
+    draft.value.sheet = back
+    lastRoll.value = 'Back in the encounter, as you left it.'
+    return true
+  }
+  /** Ends a restored sheet's turn without End turn's refills or effects. */
+  function endKeptTurn(sheet: AnySheet) {
+    const system = draft.value.system
+    if (system === 'nimble') {
+      const s = sheet as NimbleSheet
+      if (s.turnActive) Object.assign(s, { turnActive: false, turnDone: true })
+    } else if (system === 'dnd5e') {
+      const s = sheet as Dnd5eSheet
+      if (s.turn?.active) {
+        s.turn.active = false
+        s.turnDone = true
+      }
+    } else if (system === 'pf2e') {
+      const s = sheet as Pf2eSheet
+      if (s.turn?.active) s.turn.active = false
+    }
+  }
+  // The GM ended the encounter (or took the hero off) while they were away: what they did
+  // out of combat stands, the kept sheet goes.
+  watch(
+    () => encounter.seated.value,
+    (seated) => {
+      if (seated !== false) return
+      const sheet = draft.value.sheet as AnySheet
+      if (sheet.encounterSnapshot) delete sheet.encounterSnapshot
     },
     { immediate: true },
   )
@@ -373,13 +442,15 @@ export function provideSheetEditor(
     const joined = now || undefined
     if (sheet.gmCombatant !== joined) sheet.gmCombatant = joined
   }
-  const gmEncounter = computed(() => tracked.value && encounter.seated.value === true)
+  const gmEncounter = computed(
+    () => tracked.value && encounter.seated.value === true && !away.value,
+  )
   // The GM typed this hero's Initiative while the sheet waits for it: take that score
   // (starting actions and "when you roll Initiative" effects) instead of asking for a
   // roll that would overwrite it. Only on the change seen here, so an old score on the
   // tracker is never applied to a new encounter.
   watch(encounter.hero, (now, before) => {
-    if (!tracked.value || !now?.rolled) return
+    if (!tracked.value || !now?.rolled || now.away) return
     if (draft.value.system === 'pf2e') return pf2eTrackerInitiative(now.initiative)
     if (draft.value.system === 'dnd5e') {
       const sheet = draft.value.sheet as Dnd5eSheet
@@ -474,7 +545,10 @@ export function provideSheetEditor(
     campaignName,
     campaignId,
     gmEncounter,
-    trackerTurnId: encounter.turnCharacterId,
+    onTracker: computed(() => encounter.seated.value === true),
+    trackerAway: computed(() => encounter.hero.value?.away === true),
+    // Away from the encounter the tracker's turns don't reach the sheet (it's out of combat).
+    trackerTurnId: computed(() => (away.value ? null : encounter.turnCharacterId.value)),
     trackerRound: encounter.round,
     uploadingPortrait,
     portrait: computed(() => {

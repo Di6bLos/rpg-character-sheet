@@ -1665,11 +1665,18 @@ export function initiativeRoll(
         a.desc,
       ),
   )
+  // Poisoned: "Disadvantage on rolls" (Core p. 6), Initiative included; it cancels advantage.
+  const poisoned = sheet.conditions.includes('Poisoned')
+  const odds = (advantage ? -1 : 0) + (poisoned ? 1 : 0)
   const entered = initiative !== undefined && Number.isFinite(initiative)
   const d20s = entered
     ? []
-    : quietly(() => (advantage ? [rollDie(20, rng), rollDie(20, rng)] : [rollDie(20, rng)]))
-  const natural = entered ? Math.floor(initiative) - sheet.initMod : Math.max(...d20s)
+    : quietly(() => Array.from({ length: odds ? 2 : 1 }, () => rollDie(20, rng)))
+  const natural = entered
+    ? Math.floor(initiative) - sheet.initMod
+    : odds > 0
+      ? Math.min(...d20s)
+      : Math.max(...d20s)
   const rolled = natural + sheet.initMod
   const cheat =
     rolled < 10 &&
@@ -1680,7 +1687,7 @@ export function initiativeRoll(
     showDice({
       sides: 20,
       dice: d20s,
-      dropped: d20s.length > 1 ? [d20s[0]! >= d20s[1]! ? 1 : 0] : [],
+      dropped: d20s.length > 1 ? [d20s.indexOf(natural) === 0 ? 1 : 0] : [],
       primary: -1,
       explosions: [],
       extra: null,
@@ -1688,7 +1695,7 @@ export function initiativeRoll(
       total: roll,
       miss: false,
       crit: false,
-      odds: advantage ? -1 : 0,
+      odds,
     })
   const max = turnActions(sheet)
   // Classic initiative only orders the turns: every hero starts with full actions.
@@ -1696,6 +1703,13 @@ export function initiativeRoll(
   sheet.actionsSpent = max - start
   for (const c of initiativeCasts(sheet)) sheet.uses[`${c.spell}~ready`] = { used: 1 }
   const extra = [
+    poisoned
+      ? advantage
+        ? ' Poisoned cancels your advantage.'
+        : entered
+          ? ''
+          : ' Poisoned: rolled with disadvantage.'
+      : '',
     cheat ? ` Cheat: ${rolled} raised to 10.` : '',
     grantSoulDice(sheet, start),
     recharged.length ? ` ${recharged.join(', ')} recharged.` : '',
@@ -1706,7 +1720,7 @@ export function initiativeRoll(
   ].join('')
   const how = entered
     ? 'as you rolled it'
-    : `d20 ${natural}${advantage ? ' with advantage' : ''} ${sign(sheet.initMod)}`
+    : `d20 ${natural}${odds < 0 ? ' with advantage' : odds > 0 ? ' with disadvantage' : ''} ${sign(sheet.initMod)}`
   const surgeDice =
     sheet.ownDice &&
     /WIL\+\d+d4/.test(
@@ -2112,17 +2126,57 @@ export function skillCheck(
 ): { message: string; total: number | null; blocked?: true } {
   const skill = sheet.skills.find((s) => s.name === name)
   if (!skill) return { message: '', total: null, blocked: true }
-  if (isDead(sheet)) return { message: `${name} check: you are dead.`, total: null, blocked: true }
+  const bonus = Math.min(MAX_SKILL_BONUS, sheet.stats[skill.stat] + skill.points)
+  return d20Check(sheet, `${name} check`, bonus, opts.odds ?? 0, [], opts, rng, 'succeeds')
+}
+
+/**
+ * A save (Core p. 5): d20 plus the stat. A 1 always fails and a 20 always saves. Each hero
+ * has one advantaged save and one disadvantaged one (`saveAdv` / `saveDis`; a status like
+ * Electrocharge adds advantage, `statusStats`); `odds`, Poisoned ("disadvantage on rolls"),
+ * fear and Helped work as for a skill check.
+ */
+export function saveCheck(
+  sheet: NimbleSheet,
+  stat: NimbleStat,
+  opts: { odds?: number; frightened?: boolean } = {},
+  rng: Rng = Math.random,
+): { message: string; total: number | null; blocked?: true } {
+  const reasons: string[] = []
+  let odds = opts.odds ?? 0
+  const adv = sheet.saveAdv === stat || statusStats(sheet).saveAdvantage.includes(stat)
+  if (adv) {
+    odds -= 1
+    reasons.push(sheet.saveAdv === stat ? 'advantaged save' : 'status')
+  }
+  if (sheet.saveDis === stat) {
+    odds += 1
+    reasons.push('disadvantaged save')
+  }
+  return d20Check(sheet, `${stat} save`, sheet.stats[stat], odds, reasons, opts, rng, 'saves')
+}
+
+/** The d20 roll skill checks and saves share: conditions, Helped, own dice, the tray. */
+function d20Check(
+  sheet: NimbleSheet,
+  label: string,
+  bonus: number,
+  baseOdds: number,
+  baseReasons: string[],
+  opts: { frightened?: boolean },
+  rng: Rng,
+  win: 'succeeds' | 'saves',
+): { message: string; total: number | null; blocked?: true } {
+  if (isDead(sheet)) return { message: `${label}: you are dead.`, total: null, blocked: true }
   const out = INCAPACITATED.find((c) => sheet.conditions.includes(c))
   if (out)
     return {
-      message: `${name} check: you are ${out} and can’t act.`,
+      message: `${label}: you are ${out} and can’t act.`,
       total: null,
       blocked: true,
     }
-  const bonus = Math.min(MAX_SKILL_BONUS, sheet.stats[skill.stat] + skill.points)
-  const reasons: string[] = []
-  let odds = opts.odds ?? 0
+  const reasons = [...baseReasons]
+  let odds = baseOdds
   if (sheet.conditions.includes('Poisoned')) {
     odds += 1
     reasons.push('Poisoned')
@@ -2145,7 +2199,7 @@ export function skillCheck(
     : ''
   if (sheet.ownDice)
     return {
-      message: `${name} check: roll a d20 ${sign(bonus)}${how} yourself. A 1 always fails, a 20 always succeeds.${help}`,
+      message: `${label}: roll a d20 ${sign(bonus)}${how} yourself. A 1 always fails, a 20 always ${win === 'saves' ? 'saves' : 'succeeds'}.${help}`,
       total: null,
     }
   const d20s = quietly(() => Array.from({ length: 1 + steps }, () => rollDie(20, rng)))
@@ -2154,12 +2208,12 @@ export function skillCheck(
   const total = natural + bonus
   const always =
     natural === 20
-      ? ' A natural 20 always succeeds.'
+      ? ` A natural 20 always ${win === 'saves' ? 'saves' : 'succeeds'}.`
       : natural === 1
         ? ' A natural 1 always fails.'
         : ''
   const dice = steps ? `d20s ${d20s.join(', ')}, kept ${natural}` : `d20 ${natural}`
-  const message = `${name} check: ${total} (${dice} ${sign(bonus)})${how}.${always}${help}`
+  const message = `${label}: ${total} (${dice} ${sign(bonus)})${how}.${always}${help}`
   showDice({
     sides: 20,
     dice: d20s,
@@ -2173,6 +2227,6 @@ export function skillCheck(
     crit: false,
     odds,
   })
-  showOutcome({ label: `${name} check`, total, detail: message })
+  showOutcome({ label, total, detail: message })
   return { message, total }
 }

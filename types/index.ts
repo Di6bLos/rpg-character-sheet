@@ -263,6 +263,8 @@ export interface Combatant {
   actions_used: number
   /** False while a seated hero waits for their Initiative (they sit at the top). */
   initiative_rolled: boolean
+  /** The player left the encounter; the row keeps its place and state for their return. */
+  away: boolean
   created_at: string
 }
 
@@ -286,6 +288,8 @@ export interface InitiativeRow {
   actions_max: number | null
   actions_used: number | null
   initiative_rolled: boolean
+  /** The player left the encounter (`set_my_away`); turns go past it until they rejoin. */
+  away: boolean
 }
 
 /**
@@ -384,6 +388,8 @@ export interface HeroHpChange {
   damage_type?: string | null
   spell?: boolean | null
   shield_block?: boolean | null
+  /** Who sent an ally's healing (their seated hero); empty for the GM's changes. */
+  from_name?: string
   created_by: string | null
   created_at: string
 }

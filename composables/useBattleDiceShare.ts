@@ -17,8 +17,8 @@ const MAX_ROLLS = 24
  * (`onDiceShown`, with what they came to from `onRollOutcome`) go out on the campaign's
  * broadcast channel, one message per click, and rolls from the others come in through
  * `showRemoteDice` for the dice tray, headed with who rolled (the seated hero's name). The
- * GM's rolls stay private: their screen shows the players' dice but sends none (the party
- * sees only the totals the stat block posts to chat). Rolls typed in by players who roll their own dice never reach the app, so
+ * GM's rolls stay private: their screen shows the players' dice but sends none, and the stat
+ * block's rolls post nothing to chat. Rolls typed in by players who roll their own dice never reach the app, so
  * nothing is shared for them. Call once per board (the board shell).
  */
 export function useBattleDiceShare() {

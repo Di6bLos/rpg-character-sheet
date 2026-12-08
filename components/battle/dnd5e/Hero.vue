@@ -35,6 +35,7 @@ const {
   hitDie,
   hdDie,
   pools,
+  restBlocked,
   shortOpen,
   longOpen,
   confirmShort,
@@ -131,7 +132,12 @@ const chips = computed(() => [
   ...(sheet.value.effects ?? []).map((e) => ({ key: `e:${e.key}`, label: e.name, status: true })),
 ])
 
-// --- Abilities and saves -------------------------------------------------------------
+// --- Abilities and saves: a click rolls the save (result bar and party chat) ----------
+const checks = useBoardChecks()
+function rollSave(k: Dnd5eAbility) {
+  const c = checks.saves.value.find((x) => x.name === `${k} save`)
+  if (c) checks.roll(c)
+}
 const ABILITIES: Dnd5eAbility[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']
 const abilities = computed(() =>
   ABILITIES.map((k) => {
@@ -141,7 +147,7 @@ const abilities = computed(() =>
       mod: sign(abilityMod(sheet.value.abilities[k])),
       save: save.test.fail ? 'fails' : sign(save.test.bonus),
       prof: save.prof > 0,
-      title: `${DND5E_ABILITY_NAME[k]} ${sheet.value.abilities[k]} · save ${save.test.fail ? 'fails' : sign(save.test.bonus)}${save.prof > 0 ? ' (proficient)' : ''}`,
+      title: `${DND5E_ABILITY_NAME[k]} ${sheet.value.abilities[k]} · roll a save, ${save.test.fail ? 'fails' : sign(save.test.bonus)}${save.prof > 0 ? ' (proficient)' : ''}`,
     }
   }),
 )
@@ -283,16 +289,20 @@ const abilities = computed(() =>
     <div class="hero__block">
       <span class="sect">Abilities &amp; saves</span>
       <div class="hero__stats hero__stats--six">
-        <div
+        <button
           v-for="s in abilities"
           :key="s.k"
+          type="button"
           class="hero__stat"
           :class="{ 'hero__stat--adv': s.prof }"
           :title="s.title"
+          :aria-label="s.title"
+          :disabled="!canEdit"
+          @click="rollSave(s.k)"
         >
           <b>{{ s.mod }}</b>
           <span>{{ s.k }}{{ s.prof ? ' ✦' : '' }} {{ s.save }}</span>
-        </div>
+        </button>
       </div>
     </div>
 
@@ -307,8 +317,11 @@ const abilities = computed(() =>
           :key="p.die"
           type="button"
           class="btn btn--ghost btn--sm"
-          :disabled="!canEdit || p.left < 1 || dead"
-          :title="`Roll a d${p.die} + CON and heal that much (at least 1), as on a Short Rest (SRD 5.2.1 p. 186)`"
+          :disabled="!canEdit || p.left < 1 || dead || !!restBlocked"
+          :title="
+            restBlocked ||
+            `Roll a d${p.die} + CON and heal that much (at least 1), as on a Short Rest (SRD 5.2.1 p. 186)`
+          "
           @click="hitDie(undefined, p.die)"
         >
           {{ pools.length > 1 ? `Spend a d${p.die}` : 'Spend a Hit Die' }}
@@ -316,7 +329,8 @@ const abilities = computed(() =>
         <button
           type="button"
           class="btn btn--ghost btn--sm"
-          :disabled="!canEdit"
+          :disabled="!canEdit || !!restBlocked"
+          :title="restBlocked || undefined"
           @click="shortOpen = true"
         >
           Short Rest
@@ -324,7 +338,8 @@ const abilities = computed(() =>
         <button
           type="button"
           class="btn btn--ghost btn--sm"
-          :disabled="!canEdit"
+          :disabled="!canEdit || !!restBlocked"
+          :title="restBlocked || undefined"
           @click="longOpen = true"
         >
           Long Rest

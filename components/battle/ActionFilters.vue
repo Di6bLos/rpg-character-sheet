@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The action panel's filter chips (Ready now with its count, All, Attacks, Spells,
-// Reactions, Abilities) and the search box.
+// Reactions, Abilities) and the search box, which drops to its own full-width line
+// when the chips leave it no room.
 import type { ActionFilter } from '~/utils/battleActions'
 
 defineProps<{ readyCount: number }>()
@@ -59,15 +60,18 @@ function pick(id: ActionFilter, event: MouseEvent) {
 <style scoped lang="scss">
 .filters {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-// One row: the chips scroll sideways when they don't fit beside the search.
+// The chips keep their width, so a search that doesn't fit beside them wraps to a line of its
+// own; chips wider than the whole row scroll sideways.
 .filters__chips {
   display: flex;
   gap: 4px;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  max-width: 100%;
   min-width: 0;
   overflow-x: auto;
   // Room for the chips' focus ring inside the scroller.
@@ -117,10 +121,11 @@ function pick(id: ActionFilter, event: MouseEvent) {
 }
 
 .filters__search {
-  // Compact until used: it grows while focused or holding a search.
-  flex: 0 1 110px;
-  min-width: 80px;
-  max-width: 220px;
+  // Compact until used: it grows while focused or holding a search, and fills its own line
+  // once it has wrapped below the chips.
+  flex: 1 0 110px;
+  min-width: 110px;
+  max-width: 100%;
   transition: flex-basis 0.15s ease;
   padding: 4px 10px;
   border-radius: 999px;
@@ -132,7 +137,7 @@ function pick(id: ActionFilter, event: MouseEvent) {
 
   &:focus,
   &:not(:placeholder-shown) {
-    flex-basis: 200px;
+    flex-basis: 180px;
   }
 
   @media (prefers-reduced-motion: reduce) {

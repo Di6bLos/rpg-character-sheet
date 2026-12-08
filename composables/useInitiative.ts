@@ -38,6 +38,7 @@ function fromCombatant(c: Combatant): TurnRow {
     actions_max: c.actions_max,
     actions_used: c.actions_used,
     initiative_rolled: c.initiative_rolled ?? true,
+    away: c.away ?? false,
   }
 }
 
@@ -53,7 +54,11 @@ function fromCombatant(c: Combatant): TurnRow {
 export function useInitiative(
   campaignId: Ref<string>,
   isGm: Ref<boolean>,
-  options: { channel?: string } = {},
+  options: {
+    channel?: string
+    /** Combatants Next turn, the automatic pass and New round go past (`slainInOrder`). */
+    skip?: (row: TurnRow) => boolean
+  } = {},
 ) {
   const snackbar = useSnackbarStore()
   const rows = ref<TurnRow[]>([])
@@ -148,6 +153,7 @@ export function useInitiative(
         summon_key: r.summon_key ?? null,
         conditions: r.conditions ?? [],
         initiative_rolled: r.initiative_rolled ?? true,
+        away: r.away ?? false,
       }))
     }
   }
@@ -315,7 +321,7 @@ export function useInitiative(
 
   /** Next turn. Resolves to an undo (the toast's Undo), or null when the turn didn't move. */
   async function nextTurn(): Promise<(() => Promise<void>) | null> {
-    const next = turnAfter(order.value, turnId.value, round.value)
+    const next = turnAfter(order.value, turnId.value, round.value, options.skip)
     if (!next || !encounter.value) return null
     const prev = { active_combatant: encounter.value.active_combatant, round: round.value }
     const saved = await saveEncounter({ active_combatant: next.active, round: next.round })
@@ -328,12 +334,13 @@ export function useInitiative(
   /**
    * Next turn, but only if `expected` is still the acting combatant on the server: a
    * player out of actions asks every GM screen to pass their turn, and the update only
-   * lands once (the `active_combatant` check), so two GM tabs can't skip a turn. Resolves
-   * to an undo when this call moved the turn, else null.
+   * lands once (the `active_combatant` and `round` check: with everyone else skipped the
+   * turn comes back to the same combatant a round later), so two GM tabs can't skip a turn.
+   * Resolves to an undo when this call moved the turn, else null.
    */
   async function advanceFrom(expected: string): Promise<(() => Promise<void>) | null> {
     if (!isGm.value || !encounter.value || turnId.value !== expected) return null
-    const next = turnAfter(order.value, turnId.value, round.value)
+    const next = turnAfter(order.value, turnId.value, round.value, options.skip)
     if (!next) return null
     const stored = encounter.value.active_combatant
     if (!stored) return null
@@ -343,6 +350,7 @@ export function useInitiative(
       .update({ active_combatant: next.active, round: next.round })
       .eq('campaign_id', campaignId.value)
       .eq('active_combatant', stored)
+      .eq('round', prev.round)
       .select('campaign_id')
     if (error) {
       snackbar.error(error, 'Could not pass the turn')
@@ -359,7 +367,7 @@ export function useInitiative(
    * an undo that puts the turn and round back (null when nothing moved).
    */
   async function newRound(): Promise<(() => Promise<void>) | null> {
-    const next = newRoundStart(order.value, round.value)
+    const next = newRoundStart(order.value, round.value, options.skip)
     if (!next || !encounter.value) return null
     const prev = { active_combatant: encounter.value.active_combatant, round: round.value }
     if (!(await saveEncounter({ active_combatant: next.active, round: next.round }))) return null

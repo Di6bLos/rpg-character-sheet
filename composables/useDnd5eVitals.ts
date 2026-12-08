@@ -158,8 +158,12 @@ export function useDnd5eVitals() {
   /** The Hit Point Die size being spent (a multiclass hero picks one). */
   const hdDie = ref<number | null>(null)
 
+  // No rests, and so no Hit Point Dice spent, during an encounter (SRD 5.2.1 p. 186: a Short
+  // Rest is an hour of downtime): the GM's, away too, or the hero's own.
+  const { restBlocked } = useEncounterSeat()
+
   function hitDie(values?: number[], die = hdDie.value) {
-    if (!canEdit.value) return
+    if (!canEdit.value || restBlocked.value) return
     hdDie.value = die
     if (ownDice.value && !values) {
       typing.value = 'hd'
@@ -283,12 +287,14 @@ export function useDnd5eVitals() {
 
   function confirmShort() {
     shortOpen.value = false
-    if (canEdit.value) claim('vit:rest', () => say(shortRest(sheet.value, level.value)))
+    if (canEdit.value && !restBlocked.value)
+      claim('vit:rest', () => say(shortRest(sheet.value, level.value)))
   }
 
   function confirmLong() {
     longOpen.value = false
-    if (canEdit.value) claim('vit:rest', () => say(longRest(sheet.value, level.value)))
+    if (canEdit.value && !restBlocked.value)
+      claim('vit:rest', () => say(longRest(sheet.value, level.value)))
   }
 
   function toggleInspiration() {
@@ -329,6 +335,7 @@ export function useDnd5eVitals() {
     rollDeath,
     rollConcentration,
     hitDie,
+    restBlocked,
     hdDie,
     setSaves,
     speed,

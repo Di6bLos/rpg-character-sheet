@@ -668,12 +668,69 @@ select.input {
   }
 }
 
+// A button that waits on the player (Roll Initiative): two accent border rings, half a cycle
+// apart, grow out from its edge and fade away before they're 7px out. Reduced motion turns
+// them off (below), leaving one steady ring.
+.btn--pulse:not(:disabled) {
+  position: relative;
+  // Above the panels and tiles around it, so the rings draw over their borders.
+  z-index: 1;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border: 2px solid var(--accent);
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+    animation: btn-ring 1.8s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  }
+
+  &::after {
+    animation-delay: 0.9s;
+  }
+}
+
+@keyframes btn-ring {
+  0% {
+    inset: -1px;
+    border-width: 2px;
+    opacity: 1;
+  }
+  40% {
+    opacity: 0.6;
+  }
+  // Gone within 7px of the button: a turn bar or panel that clips its overflow can't cut it.
+  85%,
+  100% {
+    inset: -10px;
+    border-width: 1px;
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn--pulse:not(:disabled) {
+    &::before {
+      animation: none;
+      inset: -3px;
+      opacity: 0.6;
+    }
+
+    &::after {
+      display: none;
+    }
   }
 }
 

@@ -7,7 +7,7 @@ import type { NimbleSheet, NimbleStat } from '~/types/sheets'
 import { sign } from '~/utils/dice'
 import { knownSpells, knownUtilitySpells } from '~/utils/nimbleBuild'
 import { hasTransforms } from '~/utils/nimbleEffects'
-import { isDead, skillCheck } from '~/utils/nimblePlay'
+import { isDead, saveCheck, skillCheck } from '~/utils/nimblePlay'
 import { statusStats } from '~/utils/nimbleConditions'
 import { availableSummons } from '~/utils/nimbleSummons'
 
@@ -91,6 +91,19 @@ function rollSkill(name: string) {
   })
 }
 
+/** A save on a stat tile's click: the Skills panel's Next check applies to it too. */
+function rollSave(stat: NimbleStat) {
+  if (!canEdit.value) return
+  claim(`save:${stat}`, () => {
+    const { message, blocked } = saveCheck(sheet.value, stat, {
+      odds: Number(checkOdds.value),
+      frightened: situation.value.includes('Frightened'),
+    })
+    if (message) say(message)
+    if (!blocked) checkOdds.value = 0
+  })
+}
+
 const skills = computed(() =>
   sheet.value.skills.map((s) => ({
     ...s,
@@ -132,19 +145,25 @@ const skills = computed(() =>
         </div>
       </div>
       <div class="stats">
-        <div
+        <button
           v-for="s in stats"
           :key="s.k"
-          class="stat"
+          type="button"
+          class="stat stat--roll"
           :class="[s.mode && `stat--${s.mode}`, { 'stat--key': s.key }]"
+          :disabled="!canEdit"
+          :aria-label="`Roll a ${s.k} save, ${s.v}${s.mode === 'adv' ? ', with advantage' : s.mode === 'dis' ? ', with disadvantage' : ''}`"
+          :title="`Roll a ${s.k} save`"
+          @click="rollSave(s.k)"
         >
-          <div class="stat__k">
+          <span class="stat__k">
             {{ s.k }}<template v-if="s.key"> · <abbr title="Key Stat">KEY</abbr></template>
-          </div>
-          <div class="stat__v">{{ s.v }}</div>
-          <div class="stat__save">{{ s.save }}</div>
-        </div>
+          </span>
+          <span class="stat__v">{{ s.v }}</span>
+          <span class="stat__save">{{ s.save }}</span>
+        </button>
       </div>
+      <p v-if="resultIn('save:')" class="roll-status" role="status">{{ resultIn('save:') }}</p>
     </div>
   </section>
 

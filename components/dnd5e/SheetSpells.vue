@@ -310,6 +310,25 @@ const components = (r: Dnd5eSpellRef) => {
               >
                 Heal yourself {{ casting.healed.value.amount }}
               </button>
+              <SheetAllyOffer
+                v-if="
+                  casting.healed.value?.key === `spell:${r.slug}` ||
+                  casting.allyFx.value?.key === `spell:${r.slug}`
+                "
+                :spell="casting.defOf(r.slug)?.name ?? r.slug"
+                :heal="
+                  casting.healed.value?.key === `spell:${r.slug}`
+                    ? casting.healed.value.amount
+                    : undefined
+                "
+                :effect="
+                  casting.allyFx.value?.key === `spell:${r.slug}`
+                    ? casting.allyFx.value.effect
+                    : null
+                "
+                :disabled="!canEdit"
+                @sent="casting.allySent"
+              />
             </div>
           </details>
         </div>

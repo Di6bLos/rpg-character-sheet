@@ -48,6 +48,7 @@ import {
   beginEncounter,
   rollInitiative,
   usedUpLabel,
+  saveCheck,
   skillCheck,
   critTriggerNames,
   critTriggerSources,
@@ -160,6 +161,41 @@ describe('skill checks (Core p. 8)', () => {
     const scared = () => perception({ conditions: ['Frightened'] })
     expect(skillCheck(scared(), 'Perception', { frightened: true }, faces(20, 15, 4)).total).toBe(7)
     expect(skillCheck(scared(), 'Perception', {}, faces(20, 15, 4)).total).toBe(18)
+  })
+})
+
+describe('saves (Core p. 5)', () => {
+  const berserker = (patch: Partial<NimbleSheet> = {}) =>
+    hero({ stats: { STR: 3, DEX: 1, INT: -1, WIL: 0 }, saveAdv: 'STR', saveDis: 'INT', ...patch })
+
+  it('rolls a d20 plus the stat', () => {
+    expect(saveCheck(berserker(), 'DEX', {}, faces(20, 9))).toEqual({
+      message: 'DEX save: 10 (d20 9 +1).',
+      total: 10,
+    })
+    expect(saveCheck(berserker(), 'WIL', {}, faces(20, 20)).message).toMatch(
+      /A natural 20 always saves\./,
+    )
+  })
+
+  it('rolls the advantaged save with advantage and the disadvantaged one with disadvantage', () => {
+    expect(saveCheck(berserker(), 'STR', {}, faces(20, 4, 15)).message).toBe(
+      'STR save: 18 (d20s 4, 15, kept 15 +3) with advantage (advantaged save).',
+    )
+    expect(saveCheck(berserker(), 'INT', {}, faces(20, 4, 15)).total).toBe(3)
+  })
+
+  it('cancels the advantaged save against Poisoned, and adds a status’s advantage', () => {
+    const poisoned = berserker({ conditions: ['Poisoned'] })
+    expect(saveCheck(poisoned, 'STR', {}, faces(20, 4)).total).toBe(7)
+    expect(saveCheck(poisoned, 'DEX', {}, faces(20, 4, 15)).total).toBe(5)
+  })
+
+  it('tells own-dice players what to roll and stops the dead', () => {
+    expect(saveCheck(berserker({ ownDice: true }), 'INT').message).toBe(
+      'INT save: roll a d20 -1 with disadvantage (disadvantaged save) yourself. A 1 always fails, a 20 always saves.',
+    )
+    expect(saveCheck(berserker({ wounds: 6, woundsMax: 6 }), 'STR').blocked).toBe(true)
   })
 })
 
@@ -412,6 +448,16 @@ describe('nimble turn tracker', () => {
     expect(sheet.initiative).toBeNull()
   })
 
+  it('a 1/turn spell cast on your turn can be cast again once your turn ends (Core p. 8)', () => {
+    const sheet = hero()
+    beginEncounter(sheet)
+    rollInitiative(sheet, 1, () => 0.5, 15)
+    startTurn(sheet, 1)
+    sheet.uses['Shadow Blast@turn'] = { used: 1 }
+    endTurn(sheet, 1)
+    expect(sheet.uses['Shadow Blast@turn']?.used).toBe(0)
+  })
+
   it('Classic initiative starts every hero with full actions, whatever the roll', () => {
     const sheet = hero({ initMod: 0, classicInitiative: true })
     beginEncounter(sheet)
@@ -508,7 +554,7 @@ describe('nimble inventory', () => {
   it('counts slots: small items share one, potions pair up, weapons each take theirs', () => {
     const sheet = hero({
       stats: { STR: 2, DEX: 0, INT: 0, WIL: 0 },
-      coins: { gp: 1200, sp: 0 },
+      coins: { gp: 1200, sp: 0, cp: 0 },
       inventory: [
         { name: 'Staff', qty: '1' }, // two-handed: 2
         { name: 'Dagger', qty: '2' }, // 2
@@ -593,7 +639,7 @@ describe('nimble sheet upgrades', () => {
   it('fills the new fields on an older save and moves gold to coins', () => {
     const old = { hp: 7, hpMax: 9, gold: '12 gp', mana: { current: 2, max: 4 } }
     const sheet = normalizeSheet('nimble', old)
-    expect(sheet.coins).toEqual({ gp: 12, sp: 0 })
+    expect(sheet.coins).toEqual({ gp: 12, sp: 0, cp: 0 })
     expect('gold' in sheet).toBe(false)
     expect(sheet.mana).toEqual({ current: 2, max: 4, temp: 0 })
     expect(sheet).toMatchObject({ tempHp: 0, dying: false, hitDiceUsed: 0, conditions: [] })
@@ -699,7 +745,7 @@ describe('nimble sheet upgrades', () => {
 
   it('keeps coins that were already saved', () => {
     const sheet = normalizeSheet('nimble', { gold: '99 gp', coins: { gp: 3, sp: 4 } })
-    expect(sheet.coins).toEqual({ gp: 3, sp: 4 })
+    expect(sheet.coins).toEqual({ gp: 3, sp: 4, cp: 0 })
   })
 
   it('reads the old gold text without partial matches', () => {
@@ -713,7 +759,7 @@ describe('nimble sheet upgrades', () => {
 
   it('keeps old gold text it cannot convert in the notes', () => {
     const sheet = normalizeSheet('nimble', { gold: '30 gp, 4 cp', notes: 'Owes Bram' })
-    expect(sheet.coins).toEqual({ gp: 30, sp: 0 })
+    expect(sheet.coins).toEqual({ gp: 30, sp: 0, cp: 0 })
     expect(sheet.notes).toBe('Owes Bram\n\nOld Gold field: 30 gp, 4 cp')
     expect(normalizeSheet('nimble', { gold: '12 gp' }).notes).toBe('')
   })

@@ -6,6 +6,7 @@ import {
   sigilSlugs,
   conditionLabels,
   heroDead,
+  heroGone,
   pf2eDeathAt,
   heroStable,
   deathSavesLine,
@@ -87,6 +88,18 @@ describe('downStatus / deathSavesLine / dyingLine', () => {
   })
 })
 
+describe('heroGone', () => {
+  it('reads a Nimble hero dead at max Wounds, not at 0 HP', () => {
+    expect(heroGone({ wounds: 6, woundsMax: 6, hp: 0 }, true)).toBe(true)
+    expect(heroGone({ wounds: 2, woundsMax: 6, hp: 0 }, true)).toBe(false)
+  })
+  it('uses the death saves and Dying off Nimble', () => {
+    expect(heroGone({ deathSaves: { successes: 0, failures: 3 } }, false)).toBe(true)
+    expect(heroGone({ dying: 2 }, false)).toBe(false)
+  })
+  it('is false without a summary', () => expect(heroGone(undefined, true)).toBe(false))
+})
+
 describe('heroDead', () => {
   it('reads a 5e hero with three failed death saves as Dead', () => {
     const s = { deathSaves: { successes: 1, failures: 3 } }
@@ -94,6 +107,12 @@ describe('heroDead', () => {
     expect(downStatus(s)).toBe('Dead')
     expect(deathSavesLine(s)).toBe('')
     expect(dyingLine(s, true)).toBe('')
+  })
+
+  it('reads a 5e hero at Exhaustion 6 as Dead, as the sheet engine does', () => {
+    expect(heroDead({ exhaustion: 6 })).toBe(true)
+    expect(heroGone({ exhaustion: 6 }, false)).toBe(true)
+    expect(heroDead({ exhaustion: 5 })).toBe(false)
   })
 
   it('reads a PF2e hero at Dying 4 as Dead', () => {

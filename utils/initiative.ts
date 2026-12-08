@@ -170,9 +170,16 @@ export function summonOwner(key: string): string {
 
 export function syncSummonRows(
   roster: Pick<RosterEntry, 'character_id' | 'character_name' | 'display_name' | 'summary'>[],
-  rows: Pick<Combatant, 'id' | 'kind' | 'character_id' | 'initiative' | 'summon_key'>[],
+  rows: (Pick<Combatant, 'id' | 'kind' | 'character_id' | 'initiative' | 'summon_key'> & {
+    away?: boolean
+  })[],
 ): { add: NewSummonCombatant[]; remove: string[] } {
   const seated = new Set(rows.map((r) => r.summon_key).filter((k): k is string => !!k))
+  // A hero away from the encounter is out of combat on their sheet (its summons ended), but
+  // their summons' rows wait on the tracker as they were, for the rejoin.
+  const away = new Set(
+    rows.filter((r) => r.kind === 'pc' && r.away && r.character_id).map((r) => r.character_id),
+  )
   const add: NewSummonCombatant[] = []
   const live = new Map<string, Set<string>>()
   for (const r of roster) {
@@ -181,7 +188,7 @@ export function syncSummonRows(
     const summons = r.summary?.summons ?? []
     live.set(characterId, new Set(summons.map((s) => summonKey(characterId, s.id))))
     const summoner = rows.find((c) => c.kind === 'pc' && c.character_id === characterId)
-    if (!summoner) continue
+    if (!summoner || away.has(characterId)) continue
     for (const s of summons) {
       if (!(s.combatant ?? summonById(s.def)?.combatant)) continue
       const key = summonKey(characterId, s.id)
@@ -205,7 +212,7 @@ export function syncSummonRows(
   }
   const remove = rows
     .filter((c) => {
-      if (!c.summon_key) return false
+      if (!c.summon_key || away.has(summonOwner(c.summon_key))) return false
       const keys = live.get(summonOwner(c.summon_key))
       return !!keys && !keys.has(c.summon_key)
     })
@@ -236,19 +243,32 @@ export function downSummonKeys(
  * Whose turn comes after `activeId` in the initiative order. Starts at the top
  * when nothing is active (or the active id is not in the order). Passing the
  * last creature wraps into the next round. Null when the order is empty.
+ * `skip` passes over creatures that can't act (a slain monster, a dead hero), wrapping
+ * into the next round when it skips past the last one; when it would skip everyone it is
+ * ignored, so the turn still moves.
  */
-export function turnAfter(
-  order: { id: string }[],
+export function turnAfter<T extends { id: string }>(
+  order: T[],
   activeId: string | null,
   round: number,
+  skip?: (row: T) => boolean,
 ): { active: string; round: number; ended: string | null } | null {
   if (order.length === 0) return null
+  const pass = skip && order.some((c) => !skip(c)) ? skip : () => false
   const index = activeId === null ? -1 : order.findIndex((c) => c.id === activeId)
-  if (index < 0) return { active: order[0]!.id, round, ended: null }
-  const ended = activeId
-  const next = index + 1
-  if (next >= order.length) return { active: order[0]!.id, round: round + 1, ended }
-  return { active: order[next]!.id, round, ended }
+  const ended = index < 0 ? null : activeId
+  let at = index
+  let next = round
+  for (let step = 0; step < order.length; step++) {
+    at += 1
+    if (at >= order.length) {
+      at = 0
+      // Nothing was acting yet: the top of the order is this round's first turn.
+      if (index >= 0) next += 1
+    }
+    if (!pass(order[at]!)) break
+  }
+  return { active: order[at]!.id, round: next, ended }
 }
 
 /**
@@ -271,13 +291,48 @@ export function turnTo(
   return { active: targetId, round: next, ended: acting ? activeId : null }
 }
 
-/** Start of the next round: the top of the order, whoever was left unacted. Null when empty. */
-export function newRoundStart(
-  order: { id: string }[],
+/**
+ * Start of the next round: the top of the order, whoever was left unacted, passing over
+ * those `skip` names (unless that's everyone). Null when empty.
+ */
+export function newRoundStart<T extends { id: string }>(
+  order: T[],
   round: number,
+  skip?: (row: T) => boolean,
 ): { active: string; round: number } | null {
   if (order.length === 0) return null
-  return { active: order[0]!.id, round: round + 1 }
+  const first = (skip && order.find((c) => !skip(c))) || order[0]!
+  return { active: first.id, round: round + 1 }
+}
+
+/**
+ * A combatant whose turn the order passes over: a monster or NPC at 0 HP, or a dead hero
+ * (Nimble: Wounds at max; 5e and PF2e: `heroDead`, three failed death saves or Dying at the
+ * death value). A hero who is down but still dying keeps their turn for death saves and
+ * recovery checks; summons don't take turns.
+ */
+/**
+ * A combatant whose player left the encounter (`away`): the hero's own row, or a summon of
+ * theirs (`summon_key` starts with the hero's character id). Turns go past it, and the strip
+ * shows it dimmed, keeping its place for the hero's return.
+ */
+export function awayInOrder(
+  row: Pick<InitiativeRow, 'kind' | 'away' | 'summon_key'>,
+  rows: readonly Pick<InitiativeRow, 'kind' | 'away' | 'character_id'>[],
+): boolean {
+  if (row.away) return true
+  if (row.kind !== 'summon' || !row.summon_key) return false
+  const owner = summonOwner(row.summon_key)
+  return rows.some((r) => r.kind === 'pc' && r.character_id === owner && r.away)
+}
+
+export function slainInOrder(
+  row: Pick<InitiativeRow, 'kind' | 'hp_band'>,
+  hero: { dead: boolean } | null,
+): boolean {
+  if (row.kind === 'pc') return !!hero?.dead
+  if (row.kind === 'summon') return false
+  return row.hp_band === 'Down'
 }
 
 /**

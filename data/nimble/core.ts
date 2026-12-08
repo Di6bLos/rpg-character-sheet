@@ -397,7 +397,7 @@ export const CONDITIONS = [
   { name: 'Restrained', desc: 'Like Grappled, but from objects; ignores size.' },
   {
     name: 'Hampered',
-    desc: 'Actions or movement reduced (Dazed, Grappled, Prone, difficult terrain).',
+    desc: 'Any creature with its actions or movement reduced (Dazed, Grappled, Prone, difficult terrain). Some spells do more against a Hampered target.',
   },
   {
     name: 'Incapacitated',

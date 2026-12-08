@@ -7,6 +7,7 @@ import { oddsLabel } from './nimbleConditions'
 
 export type ActionGroup = 'attack' | 'support' | 'react'
 export type ActionKind = 'weapon' | 'spell' | 'ability' | 'reaction' | 'summon' | 'core'
+/** `skill` lists the hero's skill checks (useBoardChecks), not action tiles. */
 export type ActionFilter = 'ready' | 'all' | 'attack' | 'spell' | 'react' | 'ability'
 
 export interface BattleAction {
@@ -57,7 +58,7 @@ export function castReason(
   if (ctx.incapacitated) return ctx.incapacitated
   if (!ctx.turnActive) return 'Not your turn'
   if (s.needs) return s.needs
-  if (s.used) return 'Used this turn'
+  if (s.used) return 'Used this turn (1/turn)'
   if (s.busy) return 'Finish casting first'
   if (s.noActions) return 'No actions left'
   if (s.short) return s.usesMinions ? `Needs ${s.cost}` : 'Not enough mana'

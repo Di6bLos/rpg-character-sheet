@@ -1,0 +1,172 @@
+# Changelog
+
+Dates below are commit dates for the cited milestones, not release dates. Phases could span
+multiple commits; later changes to an earlier phase are listed under their own dates.
+
+## Unreleased
+
+The following items were still open in the former feature list; some may need re-evaluation
+against later work.
+
+- [ ] Complete the responsive and accessibility pass at phone width.
+- [ ] Review the older Phase 6.4 requests: a party-visible portrait initiative tracker, PDF page
+      selection and zoom, map drag-to-pan, and an AI monster creator. Phase 7 later recorded a
+      shared initiative strip, map drag-to-pan, and an AI NPC generator as completed.
+- [ ] Add 5e CR and PF2e creature-building targets to the AI NPC generator.
+- [ ] Transcribe official Nimble, 5e SRD, and PF2e ORC monsters with citations, a seed script, and
+      an attributions page.
+- [ ] Review the old quick-action panel's open questions: one versus multiple open dropdowns,
+      shadow tokens, a 390px phone check, and a browser check that the GM view hides the panel.
+      The classic Party page has since been retired.
+- [ ] Check Scribe answers with a real provider key, including player refusals and GM context.
+- [ ] Confirm hosted deployment of `lore-master` and redeployment of `generate-npc`.
+- [ ] Run a UI/UX review of Scribe and `/admin/analytics`.
+- [ ] Confirm application of `20261120140000_initiative_mode.sql` to the hosted project.
+- [ ] Make GM keyboard shortcuts discoverable. Verify the old open item about ignoring shortcuts
+      while typing or in a dialog; a later completed item already says this is implemented.
+- [ ] Add a party inventory option.
+- [ ] Upload the PF2e ORC library PDFs, decide whether legacy OGL content may be shared or
+      committed, and match the 44 heritages AoN lists without an ancestry.
+- [ ] Audit PF2e classes and record golden level tables.
+- [ ] Extend PF2e ability effects to Player Core 2 classes, other classes, archetypes, and ancestry
+      feats. Remaining archetype benefits include Fighter Resiliency-style HP, Arcane Breadth's
+      extra slots, signature spells, a Lore of choice, archetype class DC, and dedication subclass
+      choices.
+- [ ] Review remaining PF2e level-up choices: repertoire spell swaps, level 1 Reconfigure, and
+      choices that currently remain as notes, including Blessing of the Devoted, Gate's Threshold,
+      inventor modifications, Divine Access, implement adept/paragon, Canny Acumen, and Domain
+      Initiate.
+- [ ] Review the remaining PF2e equipment limitations noted in the old list: non-damage property
+      rune effects, conditional item bonuses, mutagen drawbacks, handwraps, and crafting. Some
+      other items in that note, including shield runes and specific weapons and armor, were later
+      marked complete.
+- [ ] Complete PF2e battle-board action tiles and turn bar. The old list also requested GM HP and
+      condition changes and target/odds rows; later entries record those as implemented.
+
+## 2026-12-07 — Battle board and table play
+
+- Added leaving and rejoining an encounter, and blocked rests during encounters (`da2211a`).
+  Leaving takes the hero out of combat (everything works as outside a fight, rests included)
+  while the tracker keeps their place; rejoining restores the sheet exactly as it was when they
+  left: HP, uses, spells, conditions and turn. While away, Rejoin is the only way back in (no New or Join
+  encounter).
+- Added a free dice roller on the sheet and board, with expressions, advantage/disadvantage,
+  optional party chat posting, and a Skills dialog (`509b020`, `9b8da70`).
+- Added stacking advantage and disadvantage for every kind of die in the dice roller (a lone die
+  rolls two, a d20 group keeps one, other dice roll one more per level and drop the worst), on
+  the skill checks dialog too (stacking in Nimble, once in 5e), with a Clear button; Nimble's
+  Primary Die shows in its own colour in the dice tray (`ea57d71`, `f53550e`, `a6fde2a`,
+  `52cc6a2`).
+- Added ally healing and buffs across the three systems (`f8aad22`).
+- Added shared summon tokens, multi-creature selection, GM keyboard shortcuts, and automatic
+  skipping of slain monsters and dead heroes (`c189c50`, `b5fa4c9`, `42bce85`, `b65e617`,
+  `fff040a`).
+- Added player-private backstory, save and skill rolls, and Nimble target and odds controls
+  (`cc8f4f3`, `1d58dd5`, `aecb9ed`).
+- Reviewed Nimble conditions and polished board result banners, dice placement and layout
+  (`06c9c08`, `0981822`).
+- Fixed review findings on the release: a failed ally send keeps the healing or buff on offer
+  and says so; PF2e Bless (always on the caster) offers itself for an ally too; a single-target
+  5e buff sent to an ally comes off the caster, who keeps the Concentration; the automatic turn
+  pass checks the round as well, so two GM tabs can't pass a lone survivor's turn twice; a 5e
+  hero at Exhaustion 6 counts as dead (turns skip them); the GM's last monster roll no longer
+  shows on another campaign's board; the death save help says a Stable hero stops rolling.
+
+## 2026-12-06 — Board and sheet fixes
+
+- Made GM HP changes visible immediately and kept monster rolls private to the GM's battle log.
+- Fixed dialog wrapping, initiative button feedback, wounds/death-save help, Nimble copper, and
+  equipped-weapon and armor behavior (`44c69cd`, `8637b9d`, `79f9a8d`, `fa9c357`).
+
+## 2026-11-30 — 5e companions
+
+- Added 5e companions, summons, and choices recorded during play, including conjuration spells
+  (`05ed2a9`, `d745184`).
+
+## 2026-11-26 — 5e builder, sheet, and battle board
+
+- Added the data-driven 5e hero builder, level-up, Custom background, multiclassing, and
+  Reconfigure (`1673351`, `48cb708`, `2a47b66`).
+- Added the 5e play engine and Nimble-style sheet, including action economy, attacks, spells,
+  features, conditions, death saves, rests, defenses, rerolls, and attack riders (`81eb762`,
+  `c8c6dbc`, `4415e2f`, `67b16e1`).
+- Added 5e heroes to the battle board, including the hero column, turn bar, and action tiles
+  (`9fb17ed`).
+- Expanded 5e Library content and organized spells and feats into folding sections (`f23d2d5`,
+  `b7e21a8`, `f0011c2`).
+
+## 2026-11-25 — Phase 8: PF2e level-up and sheet parity
+
+- Added data-driven PF2e level-ups, level history, Reconfigure, archetypes, and inventory
+  (`688c072`, `23bc614`, `447eedf`).
+- Brought the PF2e sheet closer to the Nimble layout with shared panels, reactions, resources,
+  attack cards, condition timing, and manual dice (`eca8f9d`, `9fe09a2`, `f1a5f42`).
+- Added Library Rules, Spells, Classes, Feats, Backgrounds, and Species content across systems,
+  including 5e SRD rules and player options (`1214480`, `bb943d7`, `2edea6f`, `59c55e1`,
+  `d6d4b7a`).
+- Added shared dice animations on the campaign board (`ebe7704`).
+
+## 2026-11-24 — Phase 8: PF2e data and play
+
+- Generated setting-neutral PF2e Remaster data from Archives of Nethys and built local rules
+  references and library PDFs (`1d3b25e`, `ccea441`).
+- Added the PF2e hero builder, play engine, spellcasting, and structured ability effects
+  (`3e0b83a`, `aae3760`, `c5e3319`, `db5ee20`).
+- Made the battle board available for 5e and PF2e and retired the classic Party page
+  (`305ef9d`, `a6a4ca9`).
+- Added armor and shield equipment handling (`f8711bc`).
+
+## 2026-11-23 — Mobile battle board and analytics
+
+- Added phone and tablet battle-board layouts for players, watchers, and GMs (`66bff02`,
+  `a2465fe`, `1809a86`, `b3950fb`).
+- Added opt-in site usage analytics and staff reports for the playtest (`e54de66`).
+
+## 2026-11-19–2026-11-20 — Desktop battle board
+
+- Added the desktop battle board's hero column, turn controls, action panel, encounter grid, and
+  stat block (`4161715`, `083568b`, `e301671`, `95d8c79`).
+- Added the GM token menu and Nimble/Classic initiative modes; seated players' sheets follow the
+  GM's encounter (`0ffd39b`, `dd9f999`).
+- Renamed the player-facing Lore Master to Scribe (`2fb3cf0`).
+
+## 2026-11-18 — Nimble Reconfigure
+
+- Added Reconfigure from an earlier level, including the hero's level 1 choices (`a5754cf`,
+  `a979e40`).
+
+## 2026-11-17 — Quick actions and Lore Master
+
+- Improved the party quick-action panel's availability messages, keyboard focus, touch targets,
+  accessibility, and result announcements; separated battle-log lines from chat (`902de57`).
+- Added the Lore Master AI chat, with role-specific context and an optional free agent
+  (`5c8315d`, `353b2f0`).
+- Added Nimble table-play rules for combat, resources, rests, and inventory (`fecbf97`).
+
+## 2026-11-12 — Phase 7: Campaign board revamp
+
+- Added routed campaign and GM boards, a shared initiative strip, journal sections, private chat,
+  map panning, and NPC/bestiary journal entries (`e03cad6`).
+- Added NPC management, the shared pool, site feature switches, and the AI-assisted NPC generator
+  (`652dc14`, `f001113`, `691dce9`).
+
+## 2026-11-11 — Phase 6.2: Nimble sheet redesign
+
+- Added Nimble vitals, action and reaction tracking, class resources, mana, concentration,
+  conditions, attacks, spell use, and inventory tracking (`4187b51`).
+- Added character backstories, journal and message notifications, character names in messages,
+  and navigation between character sheets and the campaign board (Phase 6.3, `3182e1e`).
+
+## 2026-11-10 — Phase 6: Nimble heroes
+
+- Added typed Nimble class, subclass, ancestry, and background data, a hero builder, level-by-level
+  progression, class sigils, and data-driven level-up (`6cf32c8`).
+- Added level-up and subclass feedback improvements, including editable HP gain and level history.
+
+## 2026-11-09 — Phases 1–5: Lantern overhaul
+
+- Rebuilt the app with themes, authentication, settings, character sheets, campaigns, a library,
+  administration, and Supabase row-level security (`aa27cc7`).
+- Configured the hosted database and Vercel deployment (`98f18f0`, `8415dd1`).
+- Completed the initial UI review and production deployment; later additions to characters and
+  the Library are recorded above rather than attributed to the initial overhaul.

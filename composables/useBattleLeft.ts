@@ -2,7 +2,9 @@
  * The battle board's left column (the hero, or the GM's stat block), sized by dragging
  * its right edge like the right column: its width, which snaps to closed (a thin rail)
  * when dragged narrow enough. Until dragged it keeps the default width for the viewer
- * (the GM's stat block is a little wider). Remembered per browser.
+ * (the GM's stat block is a little wider). Dice sits at its bottom at its own height:
+ * `dice` says whether it is open (closed to its header line at first). Remembered per
+ * browser.
  */
 
 interface LeftState {
@@ -10,12 +12,13 @@ interface LeftState {
   column: boolean
   /** The open column's width in px; null: the default. */
   width: number | null
+  dice: boolean
 }
 
 export const LEFT_WIDTH = { min: 240, max: 520, close: 140, player: 320, gm: 340 }
 
 const KEY = 'lantern:battle-left'
-const OPEN: LeftState = { column: true, width: null }
+const OPEN: LeftState = { column: true, width: null, dice: false }
 
 const clamp = (v: number) => Math.round(Math.min(LEFT_WIDTH.max, Math.max(LEFT_WIDTH.min, v)))
 
@@ -25,6 +28,7 @@ function load(): LeftState {
     return {
       column: saved?.column ?? OPEN.column,
       width: typeof saved?.width === 'number' ? clamp(saved.width) : OPEN.width,
+      dice: saved?.dice ?? OPEN.dice,
     }
   } catch {
     return { ...OPEN }
@@ -55,6 +59,8 @@ export function useBattleLeft() {
     /** Closes the column, remembering `width` for when it opens again. */
     closeAt: (width: number) => set({ column: false, width: clamp(width) }),
     setWidth: (px: number, save = true) => set({ column: true, width: clamp(px) }, save),
+    diceOpen: computed(() => state.value.dice),
+    toggleDice: () => set({ dice: !state.value.dice }),
     save: () => set({}),
   }
 }

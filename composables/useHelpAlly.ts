@@ -5,6 +5,7 @@ import type { Dnd5eSheet, NimbleSheet } from '~/types/sheets'
 import { addEffect } from '~/utils/dnd5eEffects'
 import { costWhy, dnd5eHero, payCost } from '~/utils/dnd5ePlay'
 import { addCondition } from '~/utils/nimbleConditions'
+import { applyAllyEffect, parseAllyEffect } from '~/utils/allyEffects'
 
 interface HeroEffect {
   id: string
@@ -147,9 +148,10 @@ export function useDnd5eHelp() {
 }
 
 /**
- * Picks up statuses other heroes gave this one (Helped, a 5e Bardic Inspiration die) while its
- * sheet is open or the next time it loads, adds them to the sheet (Nimble: the Helped
- * condition; 5e: the Helped or Bardic Inspiration effect) and clears them.
+ * Picks up statuses other heroes gave this one (Helped, a 5e Bardic Inspiration die, a spell an
+ * ally cast on them: `utils/allyEffects.ts`) while its sheet is open or the next time it loads,
+ * adds them to the sheet (Nimble: the Helped condition or the spell's status; 5e: the Helped,
+ * Bardic Inspiration or ally effect; PF2e: the given effect) and clears them.
  */
 export function useHeroEffects() {
   const { draft, canEdit, held, say } = useSheet<NimbleSheet>()
@@ -163,6 +165,14 @@ export function useHeroEffects() {
     for (const r of fresh) taken.add(r.id)
     for (const row of fresh) {
       const from = row.from_name || 'An ally'
+      // A spell an ally cast on this hero (Bless, Heroism +2, Warded…).
+      const ally = parseAllyEffect(row.effect)
+      if (ally) {
+        const line = applyAllyEffect(draft.value.system, draft.value.sheet, ally, from)
+        if (line) say(line)
+        continue
+      }
+      if (draft.value.system === 'pf2e') continue
       const bardic = /^Bardic Inspiration d(\d+)( Valor)?$/.exec(row.effect)
       if (draft.value.system === 'dnd5e' && bardic) {
         const e = addEffect(draft.value.sheet as unknown as Dnd5eSheet, 'bardic-inspiration', {
@@ -195,7 +205,7 @@ export function useHeroEffects() {
   // Listen first, then read what is waiting, so nothing slips between the two;
   // start whenever editing turns on (the board panel's canEdit can arrive later).
   async function start() {
-    if (channel || (draft.value.system !== 'nimble' && draft.value.system !== 'dnd5e')) return
+    if (channel) return
     const id = draft.value.id
     channel = supabase
       .channel(`hero-effects-${id}`)

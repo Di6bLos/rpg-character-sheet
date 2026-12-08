@@ -5,16 +5,17 @@ import { applyHpChangeFor, freshChanges } from '~/utils/heroHpChange'
 
 type Row = Pick<
   HeroHpChange,
-  'id' | 'amount' | 'crit' | 'damage_type' | 'spell' | 'shield_block' | 'created_at'
+  'id' | 'amount' | 'crit' | 'damage_type' | 'spell' | 'shield_block' | 'created_at' | 'from_name'
 >
 
 /**
  * Picks up HP changes the GM sent this hero (`hero_hp_changes`, from the battle
- * board's stats modal) while its sheet is open or the next time it loads, applies
- * them with the sheet's own system's rules and clears them. Same pattern as useHeroEffects.
+ * board's stats modal) or an ally's healing spell (useAllySend) while its sheet is open or the next time it loads, applies
+ * them with the sheet's own system's rules, saves at once and clears them. Same pattern as
+ * useHeroEffects.
  */
 export function useHeroHpChanges() {
-  const { draft, canEdit, held, say } = useSheet()
+  const { draft, canEdit, held, say, saveNow } = useSheet()
   let channel: RealtimeChannel | null = null
   const taken = new Set<string>()
 
@@ -49,11 +50,16 @@ export function useHeroHpChanges() {
       parked.push(...rows)
       return
     }
-    for (const row of [...parked.splice(0), ...rows]) {
+    const all = [...parked.splice(0), ...rows]
+    for (const row of all) {
       const { system, sheet, level } = draft.value
       const message = applyHpChangeFor(system, sheet, level, row)
-      if (message) say(message)
+      // An ally's healing spell (from_name set by the server) reads as theirs, not the GM's.
+      if (message) say(row.from_name ? message.replace(/^GM:/, `${row.from_name}:`) : message)
     }
+    // Saved straight away rather than after the autosave's pause, so the GM's roster shows
+    // the result sooner.
+    if (all.length) void saveNow().catch(() => undefined)
   }
 
   // One pickup at a time, in arrival order: claim-and-apply runs serially, so a heal
@@ -67,7 +73,7 @@ export function useHeroHpChanges() {
   async function catchUp(id: string) {
     const { data } = await supabase
       .from('hero_hp_changes')
-      .select('id, amount, crit, damage_type, spell, shield_block, created_at')
+      .select('id, amount, crit, damage_type, spell, shield_block, created_at, from_name')
       .eq('character_id', id)
       .order('created_at')
     await take((data ?? []) as Row[])

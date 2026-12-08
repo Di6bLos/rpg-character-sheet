@@ -241,6 +241,11 @@ export function conditionMods(
     speedNote = [speedNote, `Fly ${stats.fly === 'speed' ? 'at your speed' : stats.fly}`]
       .filter(Boolean)
       .join(' · ')
+  // Frightened (Core p. 6): speed halved when moving closer to the source of fear.
+  if (has('Frightened') && !has('Grappled') && !has('Restrained'))
+    speedNote = [speedNote, 'Frightened: halved toward the source of fear']
+      .filter(Boolean)
+      .join(' · ')
   if (has('Prone'))
     speedNote = [speedNote, 'Prone: moving costs double; standing costs 3']
       .filter(Boolean)
