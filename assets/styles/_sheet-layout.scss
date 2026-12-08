@@ -173,3 +173,25 @@
     min-width: 0;
   }
 }
+
+// Phones: a thumbnail beside the name, so the sheet's content starts on the first screen.
+@media (max-width: 767px) {
+  .identity {
+    gap: 14px;
+  }
+
+  .id-portrait {
+    flex-basis: 104px;
+    --portrait-w: 104px;
+    --portrait-h: 128px;
+  }
+
+  .identity__body {
+    flex: 1 1 180px;
+  }
+
+  .stats {
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    gap: 8px;
+  }
+}

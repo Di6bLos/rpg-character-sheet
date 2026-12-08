@@ -29,17 +29,12 @@ const { draft, dirty, saving, save } = editor
 // The editor's live flag (it drops while a dialog takes over), not the `canEdit` prop.
 const editable = editor.canEdit
 
-// Seated in the GM's encounter, the full sheet follows the tracker as the board does:
-// End turn, Start turn and New round (Nimble, 5e) as initiative moves.
-const tracker = {
-  characterId: props.character.id,
-  turnCharacterId: computed(() => (editor.gmEncounter.value ? editor.trackerTurnId.value : null)),
-  round: computed(() => (editor.gmEncounter.value ? editor.trackerRound.value : null)),
-}
-if (props.character.system === 'nimble') useTrackerTurnSteps(editor, tracker)
-else if (props.character.system === 'pf2e') usePf2eTrackerTurnSteps(editor, tracker)
-else if (props.character.system === 'dnd5e') useDnd5eTrackerTurnSteps(editor, tracker)
+// Play (turns, attacks, actions) is on the battle board, whose editor follows the tracker; the
+// sheet is for reference and doesn't run turn steps of its own.
 
+const { layout } = useBoardLayout()
+/** Phones put the sheet's actions in a ⋯ menu beside Battle board and Level up. */
+const phone = computed(() => layout.value === 'phone')
 const editing = ref(false)
 const levelUpOpen = ref(false)
 const deleteOpen = ref(false)
@@ -122,7 +117,48 @@ useHead({ title: () => `${draft.value.name} · Lantern` })
           <span class="back__label">{{ campaignName }} board</span>
         </NuxtLink>
       </nav>
-      <div v-if="editable" class="row" style="gap: 10px">
+      <div v-if="editable && phone" class="row sheet__phone-actions" style="gap: 8px">
+        <NuxtLink
+          :to="
+            campaignId
+              ? `/campaigns/${campaignId}/board/battle`
+              : `/character/${character.id}/battle`
+          "
+          class="btn btn--ghost btn--sm"
+        >
+          {{ campaignId ? 'Battle board' : 'Play solo' }}
+        </NuxtLink>
+        <button type="button" class="btn btn--sm" @click="levelUpOpen = true">Level up</button>
+        <UiMenu v-slot="{ close }" label="More for this sheet">
+          <button
+            type="button"
+            role="menuitem"
+            class="umenu__item"
+            @click="(close(), (editing = !editing))"
+          >
+            {{ editing ? 'Done editing' : 'Edit sheet' }}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            class="umenu__item"
+            :disabled="!canReconfigure"
+            @click="(close(), (reconfigureOpen = true))"
+          >
+            Reconfigure
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            class="umenu__item"
+            :disabled="saving || !dirty"
+            @click="(close(), save())"
+          >
+            {{ saveLabel }}
+          </button>
+        </UiMenu>
+      </div>
+      <div v-else-if="editable" class="row" style="gap: 10px">
         <DiceButton />
         <!-- Play happens on the battle board: the campaign's, or the solo one for a hero at no table. -->
         <NuxtLink
@@ -226,11 +262,19 @@ useHead({ title: () => `${draft.value.name} · Lantern` })
 </template>
 
 <style scoped lang="scss">
+// 44px touch targets for the phone's action row.
+.sheet__phone-actions :deep(.btn),
+.sheet__phone-actions :deep(.umenu__btn) {
+  min-height: 44px;
+  min-width: 44px;
+}
+
 .sheet {
   width: 100%;
-  max-width: 1240px;
+  // Three columns from 1280px (SheetLayout): 400 | fluid | 400.
+  max-width: 1600px;
   margin: 0 auto;
-  padding: 32px clamp(16px, 4vw, 48px) 64px;
+  padding: 24px clamp(16px, 3vw, 40px) calc(64px + var(--bottom-ui, 0px));
   display: flex;
   flex-direction: column;
   gap: 24px;

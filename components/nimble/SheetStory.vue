@@ -2,9 +2,9 @@
 // The hero's background story, written by the player (the rules background is in Identity),
 // and the secret part only the player and their GM read (`secretBackstory`): the owner edits
 // it here, the GM's read-only view shows it, and nobody else can open the sheet.
-import type { Dnd5eSheet, NimbleSheet } from '~/types/sheets'
+import type { AnySheet } from '~/types/sheets'
 
-const { draft, canEdit } = useSheet<NimbleSheet | Dnd5eSheet>()
+const { draft, canEdit } = useSheet<AnySheet>()
 const sheet = computed(() => draft.value.sheet)
 </script>
 

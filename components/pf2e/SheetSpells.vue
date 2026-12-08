@@ -46,6 +46,8 @@ import { tipText } from '~/utils/ruleTips'
 
 const props = defineProps<{ archetype?: string }>()
 const { draft, canEdit, say } = useSheet<Pf2eSheet>()
+/** On the character sheet the list is for reference and preparing: casting is on the battle board. */
+const reference = useSheetReference()
 const owner = useResultOwner()
 /** Result keys of an archetype's panel are its own, so a spell both panels list doesn't clash. */
 const prefix = props.archetype ? `arch:${props.archetype}:` : ''
@@ -613,6 +615,7 @@ const nameOf = (id: string | null) => (id ? sc.value?.spells.find((s) => s.id ==
             </div>
             <div class="spell__act">
               <button
+                v-if="!reference"
                 type="button"
                 class="btn btn--ghost btn--sm"
                 :disabled="!canEdit || !!stopped || !!whyFor(s.id)"
@@ -760,6 +763,7 @@ const nameOf = (id: string | null) => (id ? sc.value?.spells.find((s) => s.id ==
             </div>
             <div class="spell__act">
               <button
+                v-if="!reference"
                 type="button"
                 class="btn btn--ghost btn--sm"
                 :disabled="!canEdit || !castRanks(s).length || !!stopped || !!whyFor(s.id)"
@@ -855,6 +859,7 @@ const nameOf = (id: string | null) => (id ? sc.value?.spells.find((s) => s.id ==
             </div>
             <div class="spell__act">
               <button
+                v-if="!reference"
                 type="button"
                 class="btn btn--ghost btn--sm"
                 :disabled="!canEdit || !p.id || p.cast || !!stopped || !!whyFor(p.id)"
@@ -864,6 +869,7 @@ const nameOf = (id: string | null) => (id ? sc.value?.spells.find((s) => s.id ==
               >
                 {{ p.cast ? 'Spent' : (p.id && whyFor(p.id)) || 'Cast' }}
               </button>
+              <span v-else-if="p.cast" class="badge badge--outline">Spent</span>
             </div>
             <NimbleDiceEntry
               v-if="typedRoll.prompt(`slot:${r.rank}:${i}`)"
@@ -940,6 +946,7 @@ const nameOf = (id: string | null) => (id ? sc.value?.spells.find((s) => s.id ==
           </div>
           <div class="spell__act">
             <button
+              v-if="!reference"
               type="button"
               class="btn btn--ghost btn--sm"
               :disabled="
@@ -1044,6 +1051,7 @@ const nameOf = (id: string | null) => (id ? sc.value?.spells.find((s) => s.id ==
             </div>
             <div class="spell__act">
               <button
+                v-if="!reference"
                 type="button"
                 class="btn btn--ghost btn--sm"
                 :disabled="

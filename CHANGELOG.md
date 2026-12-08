@@ -46,6 +46,19 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Redesign: the sheet is for reference
+
+- [x] The character sheet of every system is for reference, and play happens on the battle
+      board (the campaign's, or the solo screen). Turn, Attacks, Reactions and Actions leave the
+      sheet, along with its tracker turn steps. It keeps HP, temp HP and conditions, rests,
+      resources and limited-use counters (Nimble's in a "Limited uses" panel), skill and save
+      rolls, and spells to read and prepare (no Cast).
+- [x] One layout for all three systems (`SheetLayout`). Desktop has three columns: Vitals and
+      Inventory | Abilities and Skills | Background and Spells. Tablet has two. Phones have Hero
+      (the identity band with a thumbnail portrait, Vitals, Skills) / Items / Abilities / Spells /
+      Story tabs in the bottom bar, with the sheet's actions in a ⋯ menu beside Battle board and Level up.
+- [x] PF2e sheets show the background story and secret backstory (Story), as Nimble and 5e do.
+
 ## 2026-12-08 — Solo battle screen
 
 - [x] `/character/:id/battle` plays one hero from the battle board without a campaign, for every

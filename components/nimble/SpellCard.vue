@@ -14,6 +14,8 @@ const { spell } = defineProps<{ spell: CastableSpell; blocked?: string }>()
 const emit = defineEmits<{ upcast: [tier: number] }>()
 
 const { draft, canEdit } = useSheet<NimbleSheet>()
+/** On the character sheet the list is for reference and preparing: casting is on the battle board. */
+const reference = useSheetReference()
 const sheet = computed(() => draft.value.sheet)
 const keyValue = computed(() => keyStatValue(sheet.value))
 const { maxTier, cast, allyOffer, allySent } = useNimbleSpells()
@@ -65,6 +67,7 @@ const offer = computed(() =>
           </button>
         </div>
         <button
+          v-if="!reference"
           type="button"
           class="btn btn--sm cast"
           :class="{ 'btn--ghost': spell.tier === 0 }"
@@ -96,7 +99,7 @@ const offer = computed(() =>
           {{ blocked || spell.notNow || spell.needs || spell.label }}
         </button>
         <button
-          v-if="spell.bloodLabel"
+          v-if="!reference && spell.bloodLabel"
           type="button"
           class="btn btn--sm btn--ghost cast"
           :disabled="!canEdit || !!(blocked || spell.notNow) || spell.busy || spell.noActions"
@@ -105,7 +108,7 @@ const offer = computed(() =>
           {{ spell.bloodLabel }}
         </button>
         <button
-          v-for="a in spell.alts"
+          v-for="a in reference ? [] : spell.alts"
           :key="a.key"
           type="button"
           class="btn btn--ghost btn--sm btn--wrap"
