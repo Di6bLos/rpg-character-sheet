@@ -46,6 +46,22 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Stats and saves up the hero column
+
+- [x] The battle board's Nimble hero column shows Stats & saves straight under the Armor / Speed /
+      Init / Hit dice tiles, above mana or the class resource; the 5e column's Abilities & saves
+      sit under its AC / Speed / Init tiles the same way (PF2e already had its saves there).
+
+## 2026-12-08 — 20 heroes per player
+
+- [x] Players may keep up to 20 characters (was 5): the `characters` insert trigger and
+      `MAX_CHARACTERS`.
+- [x] The local seed gives `player@test.local` a level 7 hero of every Nimble class, each named
+      for its class ("Mage", "Berserker"…) so they're easy to switch between; a Nimble hero they
+      already have of a class is renamed and levelled up to 7 with its picks kept (`levelTo`'s
+      `from`) instead of made again. The seated Mage (formerly "Iriel") is level 7; the rest of
+      the Test Table party stays at 5.
+
 ## 2026-12-08 — App bar on the campaign board
 
 - [x] On desktop and tablets the campaign board (Battle, Journal, Maps & images, NPCs) keeps the
