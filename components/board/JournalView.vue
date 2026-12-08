@@ -174,6 +174,10 @@ async function loadNpcs() {
 }
 onMounted(loadNpcs)
 watch(campaignId, loadNpcs)
+// A Nimble creature's Armor on its bestiary entry, for everyone (stat blocks stay GM-only).
+const { armorOf } = useCreatureArmor(campaignId, () =>
+  entries.value.filter((e) => e.section === 'bestiary').map((e) => e.campaign_npc_id),
+)
 
 // --- Compose --------------------------------------------------------------------
 const composeOpen = ref(false)
@@ -652,6 +656,7 @@ async function confirmRemove() {
           :journal="journal"
           :npc="e.campaign_npc_id ? (npcs[e.campaign_npc_id] ?? null) : null"
           :gm="gmControls"
+          :armor="armorOf(e.campaign_npc_id)"
         />
       </div>
     </div>

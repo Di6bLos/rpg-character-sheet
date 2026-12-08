@@ -46,6 +46,30 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Board columns stay under the bar
+
+- [x] On desktop boards in windows 820px tall or less, the left and right columns' backdrop
+      no longer paints 6px over the board's top bar (it reached up 12px while the gap above
+      the columns shrinks to 6px there).
+
+## 2026-12-08 — Players see Nimble creature armor
+
+- [x] In Nimble campaigns players see each creature's Armor (None / Medium / Heavy): in the
+      initiative token's hover box (and its screen-reader label) and as a fixed first line on
+      its Bestiary entry, outside the facts the GM reveals. The stat blocks stay GM-only: the
+      members-only `campaign_creature_armor` RPC returns only the Armor line, and nothing in
+      5e or PF2e campaigns, where AC stays with the GM.
+- [ ] Apply `20261209130000_creature_armor.sql` to the hosted project.
+
+## 2026-12-08 — End turn passes the turn
+
+- [x] A player pressing End turn on their own turn on the battle board (Nimble, 5e, PF2e) now
+      passes the GM's initiative to the next combatant at once, as running out of actions
+      already did. Before, the sheet ended its turn ("waiting for your next turn") while the
+      tracker stayed on the hero until the GM pressed Next turn.
+- [x] The result banner under the actions has a Dismiss button beside Undo, so it can go
+      without waiting out the Undo countdown.
+
 ## 2026-12-08 — App bar on the campaign board
 
 - [x] On desktop and tablets the campaign board (Battle, Journal, Maps & images, NPCs) keeps the
