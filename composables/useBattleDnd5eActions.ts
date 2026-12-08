@@ -139,6 +139,19 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
         title: o.title,
         why: o.why,
         on,
+        ...(o.types.length > 1
+          ? {
+              types: {
+                options: o.types,
+                at: picks.find((p) => p.key === o.def.key)?.type ?? o.types[0]!,
+                set: (type: string) =>
+                  attacks.setPicks(
+                    c,
+                    picks.map((p) => (p.key === o.def.key ? { ...p, type } : p)),
+                  ),
+              },
+            }
+          : {}),
         toggle: () =>
           attacks.setPicks(
             c,

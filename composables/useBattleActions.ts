@@ -47,6 +47,8 @@ export interface BattleGrip {
   toggle: () => void
   /** Why it can't be turned on now; '' or absent when it can. */
   why?: string
+  /** 5e: a rider's damage type to choose while it's on (RiderPicks' select). */
+  types?: { options: string[]; at: string; set: (type: string) => void }
 }
 
 export type BattleTile = BattleAction & {
