@@ -170,9 +170,16 @@ export function summonOwner(key: string): string {
 
 export function syncSummonRows(
   roster: Pick<RosterEntry, 'character_id' | 'character_name' | 'display_name' | 'summary'>[],
-  rows: Pick<Combatant, 'id' | 'kind' | 'character_id' | 'initiative' | 'summon_key'>[],
+  rows: (Pick<Combatant, 'id' | 'kind' | 'character_id' | 'initiative' | 'summon_key'> & {
+    away?: boolean
+  })[],
 ): { add: NewSummonCombatant[]; remove: string[] } {
   const seated = new Set(rows.map((r) => r.summon_key).filter((k): k is string => !!k))
+  // A hero away from the encounter is out of combat on their sheet (its summons ended), but
+  // their summons' rows wait on the tracker as they were, for the rejoin.
+  const away = new Set(
+    rows.filter((r) => r.kind === 'pc' && r.away && r.character_id).map((r) => r.character_id),
+  )
   const add: NewSummonCombatant[] = []
   const live = new Map<string, Set<string>>()
   for (const r of roster) {
@@ -181,7 +188,7 @@ export function syncSummonRows(
     const summons = r.summary?.summons ?? []
     live.set(characterId, new Set(summons.map((s) => summonKey(characterId, s.id))))
     const summoner = rows.find((c) => c.kind === 'pc' && c.character_id === characterId)
-    if (!summoner) continue
+    if (!summoner || away.has(characterId)) continue
     for (const s of summons) {
       if (!(s.combatant ?? summonById(s.def)?.combatant)) continue
       const key = summonKey(characterId, s.id)
@@ -205,7 +212,7 @@ export function syncSummonRows(
   }
   const remove = rows
     .filter((c) => {
-      if (!c.summon_key) return false
+      if (!c.summon_key || away.has(summonOwner(c.summon_key))) return false
       const keys = live.get(summonOwner(c.summon_key))
       return !!keys && !keys.has(c.summon_key)
     })

@@ -196,7 +196,7 @@ const subLine = computed(() => [headTail.value, subRest.value].filter(Boolean).j
         {{ joining ? 'Join encounter' : 'New encounter' }}
       </button>
       <button
-        v-if="steps.includes('initiative')"
+        v-if="steps.includes('initiative') && !trackerAway"
         type="button"
         class="btn btn--sm btn--pulse"
         :disabled="!canEdit"
@@ -205,7 +205,7 @@ const subLine = computed(() => [headTail.value, subRest.value].filter(Boolean).j
         Roll Initiative
       </button>
       <NimbleDiceEntry
-        v-if="typed"
+        v-if="typed && !trackerAway"
         class="turn__entry"
         label="Your Initiative total"
         action="Set"

@@ -27,7 +27,9 @@ const editor = provideBoardSheetEditor(props.character, {
 })
 const tracker = {
   characterId: props.character.id,
-  turnCharacterId: toRef(props, 'turnCharacterId'),
+  // Away from the encounter the tracker's turns don't reach the sheet (it's out of combat;
+  // an Undo putting the turn back on them doesn't start it).
+  turnCharacterId: computed(() => (editor.trackerAway.value ? null : props.turnCharacterId)),
   round: toRef(props, 'round'),
 }
 const system = props.character.system

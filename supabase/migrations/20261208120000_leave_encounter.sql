@@ -79,6 +79,7 @@ begin
     case
       when c.kind = 'pc' or c.hp_max <= 0 then null
       when c.hp <= 0 then 'Down'
+      when not gm then null
       when c.hp * 2 <= c.hp_max then 'Bloodied'
       when c.hp < c.hp_max then 'Hurt'
       else 'Unhurt'

@@ -363,10 +363,37 @@ export function provideSheetEditor(
     }
     if (!now || !sheet.encounterSnapshot) return false
     const snap = sheet.encounterSnapshot
+    // Another fight than the one left (the GM ended it while the sheet was closed and seated
+    // the hero in a new one): what they did out of combat stands, the kept sheet goes.
+    if (snap.sheet.gmCombatant !== now) {
+      delete sheet.encounterSnapshot
+      return false
+    }
     draft.value.level = snap.level
-    draft.value.sheet = snap.sheet as unknown as AnySheet
+    const back = snap.sheet as unknown as AnySheet
+    // Left on their own turn, which the GM has since passed: that turn is over (nothing
+    // refilled), so actions wait for the next one.
+    if (encounter.turnCharacterId.value !== draft.value.id) endKeptTurn(back)
+    draft.value.sheet = back
     lastRoll.value = 'Back in the encounter, as you left it.'
     return true
+  }
+  /** Ends a restored sheet's turn without End turn's refills or effects. */
+  function endKeptTurn(sheet: AnySheet) {
+    const system = draft.value.system
+    if (system === 'nimble') {
+      const s = sheet as NimbleSheet
+      if (s.turnActive) Object.assign(s, { turnActive: false, turnDone: true })
+    } else if (system === 'dnd5e') {
+      const s = sheet as Dnd5eSheet
+      if (s.turn?.active) {
+        s.turn.active = false
+        s.turnDone = true
+      }
+    } else if (system === 'pf2e') {
+      const s = sheet as Pf2eSheet
+      if (s.turn?.active) s.turn.active = false
+    }
   }
   // The GM ended the encounter (or took the hero off) while they were away: what they did
   // out of combat stands, the kept sheet goes.
@@ -520,7 +547,8 @@ export function provideSheetEditor(
     gmEncounter,
     onTracker: computed(() => encounter.seated.value === true),
     trackerAway: computed(() => encounter.hero.value?.away === true),
-    trackerTurnId: encounter.turnCharacterId,
+    // Away from the encounter the tracker's turns don't reach the sheet (it's out of combat).
+    trackerTurnId: computed(() => (away.value ? null : encounter.turnCharacterId.value)),
     trackerRound: encounter.round,
     uploadingPortrait,
     portrait: computed(() => {

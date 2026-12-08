@@ -180,6 +180,16 @@ describe('syncSummonRows', () => {
     summon_key: key,
   })
 
+  it('leaves the summon rows of an away hero as they are, neither removed nor added', () => {
+    const away = { ...pc('a', 14), away: true }
+    const { add, remove } = syncSummonRows(
+      [hero('a', [{ id: 's2', name: 'Wolf', hpMax: 12 }])],
+      [away, summonRow('w1', 'a:s1')],
+    )
+    expect(add).toEqual([])
+    expect(remove).toEqual([])
+  })
+
   it('seats a summon after its seated summoner, sharing initiative', () => {
     const { add, remove } = syncSummonRows(
       [hero('a', [{ id: 's1', name: 'Wolf', hpMax: 12 }])],

@@ -159,7 +159,7 @@ const captioned = computed(() => !!props.turn.reaction)
           New encounter
         </button>
         <button
-          v-if="turn.steps.includes('initiative')"
+          v-if="turn.steps.includes('initiative') && !trackerAway"
           type="button"
           class="btn btn--sm btn--pulse"
           :disabled="!canEdit"
@@ -219,7 +219,7 @@ const captioned = computed(() => !!props.turn.reaction)
       </div>
     </div>
     <NimbleDiceEntry
-      v-if="turn.typed"
+      v-if="turn.typed && !trackerAway"
       label="Your Initiative total"
       action="Set Initiative"
       signed

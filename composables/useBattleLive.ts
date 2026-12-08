@@ -7,7 +7,7 @@ import type { SheetEditor } from '~/composables/useSheetEditor'
 import type { NimbleSheet } from '~/types/sheets'
 import { actionsLeft } from '~/utils/nimblePlay'
 import { plural } from '~/utils/format'
-import { syncSummonRows } from '~/utils/initiative'
+import { awayInOrder, syncSummonRows } from '~/utils/initiative'
 
 /** How long the player has to keep their turn once they're out of actions. */
 export const AUTO_END_MS = 4000
@@ -78,6 +78,9 @@ export function provideBattleLive(
     },
     async (row) => {
       if (!row) return
+      // Everyone left: nobody to pass to (turnAfter would land on another away hero, and
+      // passing again and again would keep writing the encounter).
+      if (init.rows.value.every((r) => awayInOrder(r, init.rows.value))) return
       const turn = `${row.id}@${init.round.value}`
       if (passed === turn) return
       passed = turn
