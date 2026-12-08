@@ -40,6 +40,25 @@ export function dnd5eAllyEffect(slug: string): (AllyEffect & { label: string }) 
   return def?.ally ? { system: 'dnd5e', name: key!, label: def.name } : null
 }
 
+/**
+ * Whether a 5e buff spell cast at `slotLevel` can take in the caster as well as an ally: "up to
+ * three creatures" (Bless, Aid), or a slot above the spell's level that targets "one additional
+ * creature" (Heroism, Fly). A single-target one (Shield of Faith, Haste) sent to an ally leaves
+ * the caster without it.
+ */
+export function dnd5eBuffTakesSeveral(
+  def: { level: number; text?: string; summary?: string; higherLevel?: string },
+  slotLevel: number,
+): boolean {
+  if (
+    /\bup to (?:two|three|four|five|six|\d+) (?:willing )?creatures\b/i.test(
+      def.text ?? def.summary ?? '',
+    )
+  )
+    return true
+  return slotLevel > def.level && /\badditional creature\b/i.test(def.higherLevel ?? '')
+}
+
 /** The Nimble status a spell can give an ally (Warded from Warding Bond, Flying from Fly). */
 export function nimbleAllyEffect(spell: string): (AllyEffect & { label: string }) | null {
   const status = NIMBLE_ALLY_STATUSES[spell]

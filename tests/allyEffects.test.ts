@@ -4,11 +4,16 @@ import {
   allyEffectCode,
   applyAllyEffect,
   dnd5eAllyEffect,
+  dnd5eBuffTakesSeveral,
   nimbleAllyEffect,
   parseAllyEffect,
   pf2eAllyEffect,
 } from '../utils/allyEffects'
+import spells from '../data/dnd5e/generated/spells.json'
+import type { Dnd5eSpellDef } from '../data/dnd5e/types'
 import { defaultSheet } from '../utils/sheetDefaults'
+
+const spell = (slug: string) => (spells as Dnd5eSpellDef[]).find((x) => x.slug === slug)!
 
 describe('ally effect codes', () => {
   it('round-trips a name and a value, and refuses other strings', () => {
@@ -32,6 +37,15 @@ describe('ally effect codes', () => {
     expect(nimbleAllyEffect('Zap')).toBeNull()
     expect(pf2eAllyEffect('Heroism', 1)).toMatchObject({ label: 'Heroism +1' })
     expect(pf2eAllyEffect('Rage')).toBeNull()
+  })
+
+  it('says which 5e buffs can take in the caster as well as an ally', () => {
+    expect(dnd5eBuffTakesSeveral(spell('bless'), 1)).toBe(true)
+    expect(dnd5eBuffTakesSeveral(spell('aid'), 2)).toBe(true)
+    expect(dnd5eBuffTakesSeveral(spell('shield-of-faith'), 1)).toBe(false)
+    expect(dnd5eBuffTakesSeveral(spell('haste'), 4)).toBe(false)
+    expect(dnd5eBuffTakesSeveral(spell('heroism'), 1)).toBe(false)
+    expect(dnd5eBuffTakesSeveral(spell('heroism'), 2)).toBe(true)
   })
 })
 
