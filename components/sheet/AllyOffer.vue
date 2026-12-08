@@ -2,7 +2,8 @@
 // After a buff or healing spell, in a campaign: pick a seated ally and send them the healing
 // or the buff (useAllySend); their own sheet applies it. Shown beside the spell's "Heal
 // yourself" / "on yourself" offers on every system's sheet; renders nothing outside a
-// campaign or with no one else seated. `sent` carries the caster's line and what went.
+// campaign or with no one else seated. `sent` carries the caster's line and what went, only once
+// the row went in; a failed send says so here and keeps the offer, so it can be tried again.
 import type { AllyEffect } from '~/utils/allyEffects'
 
 const props = defineProps<{
@@ -18,6 +19,7 @@ const uid = useId()
 const { allies, heal: sendHeal, give } = useAllySend()
 const to = ref('')
 const busy = ref(false)
+const failed = ref('')
 
 watch(
   allies,
@@ -32,14 +34,16 @@ const name = computed(() => allies.value.find((a) => a.id === to.value)?.name ??
 async function send(what: 'heal' | 'effect') {
   if (!to.value || busy.value) return
   busy.value = true
+  failed.value = ''
   try {
-    const line =
+    const r =
       what === 'heal'
         ? await sendHeal(to.value, props.heal ?? 0, props.spell)
         : props.effect
           ? await give(to.value, props.effect, props.effect.label)
-          : ''
-    if (line) emit('sent', line, what)
+          : null
+    if (r?.ok) emit('sent', r.line, what)
+    else if (r?.line) failed.value = r.line
   } finally {
     busy.value = false
   }
@@ -75,6 +79,7 @@ async function send(what: 'heal' | 'effect') {
     >
       {{ effect.label }} on {{ name }}
     </button>
+    <p v-if="failed" class="ally-offer__failed" role="alert">{{ failed }}</p>
   </div>
 </template>
 
@@ -84,6 +89,13 @@ async function send(what: 'heal' | 'effect') {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.ally-offer__failed {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--danger-ink);
 }
 
 .ally-offer__to {

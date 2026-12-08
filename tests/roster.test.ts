@@ -109,6 +109,12 @@ describe('heroDead', () => {
     expect(dyingLine(s, true)).toBe('')
   })
 
+  it('reads a 5e hero at Exhaustion 6 as Dead, as the sheet engine does', () => {
+    expect(heroDead({ exhaustion: 6 })).toBe(true)
+    expect(heroGone({ exhaustion: 6 }, false)).toBe(true)
+    expect(heroDead({ exhaustion: 5 })).toBe(false)
+  })
+
   it('reads a PF2e hero at Dying 4 as Dead', () => {
     const s = { dying: 4 }
     expect(heroDead(s)).toBe(true)

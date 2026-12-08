@@ -13,6 +13,6 @@ export function nimbleWoundsHelp(max: number) {
 /** 5e (2024) death saving throws (SRD 5.2.1 pp. 17–18). */
 export const DND5E_DEATH_SAVES_HELP =
   'At 0 HP you make a death save at the start of each of your turns: a d20, 10 or higher succeeds. ' +
-  'Three successes make you Stable; three failures and you die. A 20 brings you back with 1 HP; a 1 ' +
+  'Three successes make you Stable, and a Stable hero rolls no more death saves; three failures and you die. A 20 brings you back with 1 HP; a 1 ' +
   'counts as two failures. Taking damage at 0 HP is a failure (two from a Critical Hit). Any healing ' +
   'resets them (SRD 5.2.1 pp. 17–18).'

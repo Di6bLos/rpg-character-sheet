@@ -247,7 +247,8 @@ function castIn(key: string, message: string, def: Pf2eSpellDef | undefined, ran
     effect && effect.def.mode === 'given'
       ? (pf2eAllyEffect(effect.def.name, effectValue(def, effect.def, rank)) ?? undefined)
       : undefined
-  if (r.healing || r.temp || offer || blood?.toggles.length)
+  // A spell that's always on the caster (Bless) has no "on yourself" offer, but still one for an ally.
+  if (r.healing || r.temp || offer || ally || blood?.toggles.length)
     lastCast.value = {
       key,
       def,

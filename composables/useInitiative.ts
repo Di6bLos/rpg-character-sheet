@@ -334,8 +334,9 @@ export function useInitiative(
   /**
    * Next turn, but only if `expected` is still the acting combatant on the server: a
    * player out of actions asks every GM screen to pass their turn, and the update only
-   * lands once (the `active_combatant` check), so two GM tabs can't skip a turn. Resolves
-   * to an undo when this call moved the turn, else null.
+   * lands once (the `active_combatant` and `round` check: with everyone else skipped the
+   * turn comes back to the same combatant a round later), so two GM tabs can't skip a turn.
+   * Resolves to an undo when this call moved the turn, else null.
    */
   async function advanceFrom(expected: string): Promise<(() => Promise<void>) | null> {
     if (!isGm.value || !encounter.value || turnId.value !== expected) return null
@@ -349,6 +350,7 @@ export function useInitiative(
       .update({ active_combatant: next.active, round: next.round })
       .eq('campaign_id', campaignId.value)
       .eq('active_combatant', stored)
+      .eq('round', prev.round)
       .select('campaign_id')
     if (error) {
       snackbar.error(error, 'Could not pass the turn')
