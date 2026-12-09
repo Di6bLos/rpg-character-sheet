@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // An action's details on touch, opened by a tap on its tile (a tap never uses it): the
-// name, kind and tier line, costs, the rules text, why it is unavailable, its picks
-// (Opportunity Attack, Help) or upcast stepper (a 5e spell: how to cast it), a 5e weapon's
-// grips and Sneak Attack (BattleGrips), and one big
+// name, kind and tier line, costs, the rules text (a weapon's properties with their rules on a
+// tap, SheetRuleList; KEY as the hero's number, NimbleRulesText), a Nimble tile's "Upgraded by"
+// (NimbleModifiers), why it is unavailable, its upcast stepper (a 5e spell: how to cast it),
+// its toggles (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4, Zealot, a target
+// status), then its picks (Opportunity Attack, Help, a Nimble spell's other costs) or one big
 // button that uses it. A 5e tile shows its cost ("Bonus Action") and its odds line. On a
 // phone it is a bottom sheet (UiDialog, closed by Escape, the backdrop or a swipe down);
 // elsewhere a popover under the tile. Using the action closes it. The tile is read live,
@@ -93,9 +95,37 @@ const swipe = computed(() =>
           <dd>{{ f.value }}</dd>
         </div>
       </dl>
-      <p v-if="a.desc" class="det__desc">{{ a.desc }}</p>
+      <p v-if="a.ruleParts?.length" class="det__desc"><SheetRuleList :parts="a.ruleParts" /></p>
+      <p v-else-if="a.desc" class="det__desc">
+        <NimbleRulesText :text="a.desc" :key-value="a.keyValue" />
+      </p>
+      <NimbleModifiers
+        v-if="a.upgrades"
+        :target="a.upgrades.target"
+        :summon="a.upgrades.summon"
+        :weapon="a.upgrades.weapon"
+      />
       <p v-if="button.reason" class="det__why" role="status">{{ button.reason }}</p>
 
+      <BattleCastWith
+        v-if="a.castWith && a.castWith.options.length > 1"
+        class="det__upcast"
+        :name="a.name"
+        :cast-with="a.castWith"
+        :disabled="readonly"
+      />
+      <NimbleUpcast
+        v-else-if="a.upcast"
+        class="det__upcast"
+        :name="a.name"
+        :tier="a.tier ?? 0"
+        :at="a.upcast.at"
+        :max="a.upcast.max"
+        :price="a.mana ? `${a.mana} mana` : undefined"
+        :disabled="readonly"
+        @set="a.upcast.set"
+      />
+      <BattleGrips v-if="a.grips?.length" :name="a.name" :grips="a.grips" :disabled="readonly" />
       <div v-if="a.choices" class="det__picks" role="group" :aria-label="`Choose for ${a.name}`">
         <button
           v-for="c in a.choices"
@@ -110,25 +140,6 @@ const swipe = computed(() =>
         </button>
       </div>
       <template v-else>
-        <BattleCastWith
-          v-if="a.castWith && a.castWith.options.length > 1"
-          class="det__upcast"
-          :name="a.name"
-          :cast-with="a.castWith"
-          :disabled="readonly"
-        />
-        <NimbleUpcast
-          v-else-if="a.upcast"
-          class="det__upcast"
-          :name="a.name"
-          :tier="a.tier ?? 0"
-          :at="a.upcast.at"
-          :max="a.upcast.max"
-          :price="a.mana ? `${a.mana} mana` : undefined"
-          :disabled="readonly"
-          @set="a.upcast.set"
-        />
-        <BattleGrips v-if="a.grips?.length" :name="a.name" :grips="a.grips" :disabled="readonly" />
         <button
           type="button"
           class="btn btn--block det__use"

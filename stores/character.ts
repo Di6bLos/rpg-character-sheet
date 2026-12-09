@@ -5,7 +5,7 @@ import type { Character, GameSystem } from '~/types'
 import type { AnySheet } from '~/types/sheets'
 import { defaultSheet, normalizeSheet } from '~/utils/sheetDefaults'
 
-export const MAX_CHARACTERS = 5
+export const MAX_CHARACTERS = 20
 
 function hydrate(row: Character): Character<AnySheet> {
   return { ...row, sheet: normalizeSheet(row.system, row.sheet) }

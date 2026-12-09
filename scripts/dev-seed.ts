@@ -1,7 +1,9 @@
 // Seeds the LOCAL Supabase stack with fixed test data, safely re-runnable:
 //   - admin@test.local (site admin), gm@test.local, player@test.local; password in utils/devAccounts
-//   - Nimble campaign "Test Table" run by the GM, with the player's level 5 Mage "Iriel" seated
+//   - Nimble campaign "Test Table" run by the GM, with the player's level 7 Mage seated
 //   - five more players (DEV_PARTY in utils/devAccounts) seated there with level 5 heroes
+//   - a level 7 hero of every Nimble class for the player, named for its class: one they already
+//     have of that class is renamed and levelled up to 7 rather than made again
 //   - "Test Table 5e" (level 3 Fighter "Corin") and "Test Table PF2e" (level 3 Rogue "Mira"), each
 //     run by the GM with the player's hero seated and a Goblin campaign NPC
 // Existing rows are kept (passwords and roles are reset); `--reset` also rebuilds the heroes' sheets.
@@ -15,11 +17,12 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { classBySlug } from '../data/nimble/classes'
+import { classBySlug, NIMBLE_CLASSES } from '../data/nimble/classes'
 import { DEV_ACCOUNTS, DEV_PARTY, DEV_PASSWORD, isLocalSupabase } from '../utils/devAccounts'
 import { build, levelTo } from '../utils/nimbleAutoBuild'
 import { defaultSheet } from '../utils/sheetDefaults'
 import type { GameSystem } from '../types'
+import type { NimbleSheet } from '../types/sheets'
 
 export interface LocalStack {
   url: string
@@ -77,7 +80,11 @@ export async function localStack(): Promise<LocalStack | null> {
 }
 
 const CAMPAIGN = 'Test Table'
-export const HERO = { name: 'Iriel', classSlug: 'mage', level: 5 }
+export const HERO = { name: 'Mage', classSlug: 'mage', level: 7 }
+/** The level of the rest of the party at the Nimble table. */
+export const PARTY_LEVEL = 5
+/** The level of the player's hero of each Nimble class. */
+export const ROSTER_LEVEL = 7
 
 /** Extra campaigns for the battle board on the other systems; the player's hero is seated in each. */
 const OTHER_TABLES = [
@@ -235,6 +242,55 @@ async function seatHero(
   return heroId
 }
 
+/**
+ * Gives the player a level ROSTER_LEVEL hero of every Nimble class, named for its class so
+ * they're easy to tell apart. A Nimble hero they already have of a class (the oldest, when
+ * several) is renamed and levelled up to it with its picks kept; one already at or past that
+ * level keeps its level.
+ */
+async function seedRoster(db: SupabaseClient, userId: string) {
+  const { data: rows, error } = await db
+    .from('characters')
+    .select('id, name, level, sheet')
+    .eq('user_id', userId)
+    .eq('system', 'nimble')
+    .order('created_at')
+  if (error) throw error
+  for (const cls of NIMBLE_CLASSES) {
+    const found = (rows ?? []).find((r) => (r.sheet as NimbleSheet | null)?.classSlug === cls.slug)
+    if (!found) {
+      const name = cls.name
+      const hero = { name, classSlug: cls.slug, level: ROSTER_LEVEL }
+      const { error: insertError } = await db.from('characters').insert({
+        user_id: userId,
+        name,
+        system: 'nimble',
+        level: ROSTER_LEVEL,
+        sheet: buildHero(hero),
+      })
+      if (insertError) throw insertError
+      continue
+    }
+    const level = found.level as number
+    const sheet = found.sheet as NimbleSheet
+    const levelUp = level < ROSTER_LEVEL
+    if (!levelUp && found.name === cls.name) continue
+    if (levelUp)
+      levelTo(
+        sheet,
+        ROSTER_LEVEL,
+        sheet.subclassSlug ?? cls.subclasses[0]?.slug ?? '',
+        undefined,
+        level,
+      )
+    const { error: updateError } = await db
+      .from('characters')
+      .update({ name: cls.name, ...(levelUp ? { level: ROSTER_LEVEL, sheet } : {}) })
+      .eq('id', found.id)
+    if (updateError) throw updateError
+  }
+}
+
 export async function seedLocal(stack: LocalStack, opts: { reset?: boolean } = {}) {
   if (!isLocalSupabase(stack.url)) {
     throw new Error(`Refusing to seed ${stack.url}: only the local Supabase stack can be seeded.`)
@@ -267,12 +323,13 @@ export async function seedLocal(stack: LocalStack, opts: { reset?: boolean } = {
 
   // The player's hero, then the rest of the party.
   const reset = !!opts.reset
+  await seedRoster(db, player)
   const heroId = await seatHero(db, campaign.id, player, HERO, reset, () => buildHero(HERO))
   for (const member of DEV_PARTY) {
     const userId = await retrying(`Account ${member.email}`, () =>
       upsertUser(db, { ...member, key: member.handle, role: 'member' }),
     )
-    const hero = { ...member.hero, level: HERO.level }
+    const hero = { ...member.hero, level: PARTY_LEVEL }
     await seatHero(db, campaign.id, userId, hero, reset, () => buildHero(hero))
   }
 

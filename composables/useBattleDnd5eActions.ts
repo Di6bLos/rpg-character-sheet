@@ -5,7 +5,7 @@
 // useDnd5eActions, useDnd5eCasting, useEntry, takeCoreAction).
 import type { Dnd5eSheet, Dnd5eSpellRef } from '~/types/sheets'
 import type { Dnd5eAttackCard } from '~/composables/useDnd5eAttacks'
-import type { Dnd5eGrip } from '~/utils/dnd5eAttacks'
+import { MASTERY_TEXT, type Dnd5eGrip } from '~/utils/dnd5eAttacks'
 import type { BattleChoice, BattleGrip, BattleTile } from '~/composables/useBattleActions'
 import { sign } from '~/utils/dice'
 import { DND5E_CORE_ACTIONS, type Dnd5eEntry, entryWhy, useEntry } from '~/utils/dnd5eFeatures'
@@ -84,7 +84,7 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
   const base = { tier: null, actions: 0, mana: 0, dice: '', detail: '', desc: '', school: null }
   const costOf = (c: Dnd5eCost | null | undefined) => (c ? COST_LABEL[c] : 'Free')
 
-  /** The toggles the sheet's weapon card shows above Roll, with its labels. */
+  /** The toggles the sheet's weapon card shows above Roll, with its labels, and its rider chips. */
   function gripsOf(c: Dnd5eAttackCard): BattleGrip[] {
     const now = attacks.grips.value[c.key] ?? {}
     const grip = (part: keyof Dnd5eGrip, label: string, short: string, title: string) => ({
@@ -125,6 +125,42 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
         },
       })
     }
+    const picks = attacks.picksOf(c)
+    for (const o of attacks.ridersOf(c).filter((r) => r.fits)) {
+      const on = picks.some((p) => p.key === o.def.key)
+      out.push({
+        key: `rider:${o.def.key}`,
+        label: o.def.name,
+        short: o.def.name
+          .split(/\s+/)
+          .map((w) => w[0])
+          .join('')
+          .slice(0, 3),
+        title: o.title,
+        why: o.why,
+        on,
+        ...(o.types.length > 1
+          ? {
+              types: {
+                options: o.types,
+                at: picks.find((p) => p.key === o.def.key)?.type ?? o.types[0]!,
+                set: (type: string) =>
+                  attacks.setPicks(
+                    c,
+                    picks.map((p) => (p.key === o.def.key ? { ...p, type } : p)),
+                  ),
+              },
+            }
+          : {}),
+        toggle: () =>
+          attacks.setPicks(
+            c,
+            on
+              ? picks.filter((p) => p.key !== o.def.key)
+              : [...picks, { key: o.def.key, ...(o.types.length > 1 ? { type: o.types[0] } : {}) }],
+          ),
+      })
+    }
     return out
   }
 
@@ -138,10 +174,29 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
       cost: c.plan.cost === 'attack' ? 'Attack action' : costOf(c.plan.cost),
       dice: attacks.damageOf(c),
       detail: `${sign(c.plan.test.bonus)} to hit`,
-      desc: c.props.map((p) => p.label).join(' · '),
+      desc: [
+        ...c.props.map((p) => p.label),
+        c.plan.mastery && c.masteryName
+          ? `Mastery ${c.masteryName}: ${MASTERY_TEXT[c.masteryName as keyof typeof MASTERY_TEXT]}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
       offTurn: false,
       unavailable: costWhy(sheet.value, c.plan.cost),
       oddsText: [attacks.oddsText(c.plan), attacks.modeLabel(c.plan)].filter(Boolean).join(' · '),
+      ruleParts: [
+        ...c.props,
+        ...(c.masteryName
+          ? [
+              {
+                label: `${c.masteryName}${c.plan.mastery ? '' : ' (no mastery)'}`,
+                title: c.masteryName,
+                text: MASTERY_TEXT[c.masteryName as keyof typeof MASTERY_TEXT],
+              },
+            ]
+          : []),
+      ],
       grips: gripsOf(c),
       use: () => run(c.plan.name, { ...attacks.typed, key: c.key }, () => attacks.attack(c)),
     })),
