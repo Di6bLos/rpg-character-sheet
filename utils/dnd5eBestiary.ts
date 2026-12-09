@@ -53,7 +53,8 @@ export interface SrdMonster {
   damage_vulnerabilities: string[]
   damage_resistances: string[]
   damage_immunities: string[]
-  condition_immunities: Ref[]
+  /** `note` qualifies an immunity the creature doesn't always have ("with Mind Blank"). */
+  condition_immunities: (Ref & { note?: string })[]
   senses: Record<string, string | number>
   languages: string
   challenge_rating: number
@@ -220,7 +221,7 @@ export function dnd5eStatBlock(m: SrdMonster, levelOf?: SpellLevelOf): StatBlock
   )
   const immunities = [
     m.damage_immunities.map(cap).join(', '),
-    m.condition_immunities.map((c) => c.name).join(', '),
+    m.condition_immunities.map((c) => (c.note ? `${c.name} (${c.note})` : c.name)).join(', '),
   ]
     .filter(Boolean)
     .join('; ')

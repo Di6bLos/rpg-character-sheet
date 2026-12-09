@@ -57,6 +57,16 @@ describe('dnd5e bestiary rows', () => {
     expect({ hp: b.hp, ac: b.ac, initMod: b.initMod }).toEqual({ hp: 10, ac: 15, initMod: 2 })
   })
 
+  it('keeps a condition immunity’s qualifier (the Archmage’s Charmed only with Mind Blank)', () => {
+    const archmage = {
+      ...monster('adult-red-dragon'),
+      damage_immunities: [],
+      condition_immunities: [{ index: 'charmed', name: 'Charmed', note: 'with Mind Blank' }],
+    }
+    const b = dnd5eBestiaryRow(archmage, levelOf).stat_block
+    expect(b.lines).toContainEqual(['Immunities', 'Charmed (with Mind Blank)'])
+  })
+
   it('keeps recharges, lair uses, legendary actions and immunities', () => {
     const row = dnd5eBestiaryRow(monster('adult-red-dragon'), levelOf)
     const b = row.stat_block
