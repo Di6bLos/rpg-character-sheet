@@ -13,8 +13,18 @@ against later work.
       selection and zoom, map drag-to-pan, and an AI monster creator. Phase 7 later recorded a
       shared initiative strip, map drag-to-pan, and an AI NPC generator as completed.
 - [ ] Add 5e CR and PF2e creature-building targets to the AI NPC generator.
-- [ ] Transcribe official Nimble, 5e SRD, and PF2e ORC monsters with citations, a seed script, and
-      an attributions page.
+- [x] Seed the official PF2e ORC monsters (1,377 from the open rulebooks, cited by book and
+      page; `npm run seed:bestiary:pf2e`), give 5e and PF2e pool monsters the closest existing
+      portrait (`data/bestiaryPortraits.ts`), and sort the pool by level or CR.
+- [ ] Apply `20261211130001`–`20261211130003` (level sort, PF2e bestiary ~3.3 MB, portraits) to
+      the hosted project, after #133's and #134's migrations; the PF2e seed is large, so apply it
+      through the Management API with a history row if `db push` fails.
+- [ ] Run `npm run dnd5e:data` in a checkout with the SRD PDF and wikidot cache and check it
+      writes `spells.json` as committed: the 17 fixed SRD spells were patched with the
+      generator's new stat-line code (`splitDuration`, `mendSpill`, the "Component:" label),
+      since this checkout has neither source.
+- [ ] Apply `20261210140000_dnd5e_srd_bestiary.sql` (~500 KB) to the hosted project; `db push`
+      may fail on large migrations, so apply it through the Management API with a history row.
 - [ ] Review the old quick-action panel's open questions: one versus multiple open dropdowns,
       shadow tokens, a 390px phone check, and a browser check that the GM view hides the panel.
       The classic Party page has since been retired.
@@ -45,6 +55,38 @@ against later work.
 - [ ] Site redesign (`design/screens/redesign/`), one PR per page after the shell: dashboard,
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
+
+## 2026-12-09 — 5e SRD bestiary
+
+- [x] 341 official 5e (2024 rules) monsters in the shared NPC pool, from the SRD 5.2.1 as the
+      5e-bits SRD database structures it (github.com/5e-bits/5e-srd-api, MIT). They're read at
+      build time, never from dnd5eapi.co at run time: `npm run dnd5e:srd:fetch` saves
+      `5e-SRD-Monsters.json` from a pinned commit into `.local/`, and `npm run
+seed:bestiary:dnd5e` writes the upsert migration (`dnd5e-srd-<index>` slugs, no images).
+- [x] `utils/dnd5eBestiary.ts` turns each record into the manual builder's 5e stat block:
+      Armor Class with armor, Hit Points with dice, Speed (hover), Challenge with XP (in lair)
+      and PB, scores with modifiers, saves, skills, defences, gear, senses, languages, then
+      Traits, Actions, Bonus Actions, Reactions and Legendary Actions with recharges and uses
+      per day. A Spellcasting entry lists its spells as the SRD prints them, marking upcast ones
+      "(level 4 version)" from Lantern's own spell data. HP, AC and DEX initiative feed the
+      tracker, so GMs find them in Add creatures → Library (`tests/dnd5eBestiary.test.ts`).
+- [x] 5e creatures show "CR 1/4" where other systems say "Level 3" (`creatureLevel`): the stat
+      block, Add creatures, token tooltips and journal NPC cards.
+- [x] Bestiary seeds share their SQL (`scripts/lib/npcSeed.ts`) and stamp a new migration a
+      second after the newest one when some are dated ahead, so `supabase migration up` applies
+      it.
+- [x] Lantern's 339 SRD spells are cross-checked against the 5e-bits database's 2024 spells
+      (`tests/dnd5eSrdCrossCheck.test.ts`: the same spells, level, school, Concentration, Ritual,
+      casting time, range, duration and V/S/M), a second reading of the SRD that catches PDF
+      parsing slips; it runs once `npm run dnd5e:srd:fetch` (renamed from the monsters-only
+      fetch) has saved the file. A check that every SRD spell has its stat lines always runs.
+- [x] The slips it found are fixed in `scripts/dnd5e-data.ts` and the data. Instant Summons'
+      unbolded stat line is now read (it is a Ritual, Touch, V, S, M, Until dispelled). Twelve
+      spells printed "Component:" (Barkskin, Guidance, Resistance, Jump, Contagion, Find Steed,
+      the smites, the power words, Sorcerous Burst) and had no components, so Silence didn't
+      stop them. Divine Word, Prismatic Wall and Teleport had a table row's end glued onto
+      their Duration; it goes back in its row (`DURATION_SPILLS` in `scripts/lib/dnd5eRules.ts`,
+      each matching once). "Concentration up to" gets its comma.
 
 ## 2026-12-10 — Release review fixes
 

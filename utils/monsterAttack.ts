@@ -19,6 +19,8 @@ const PASSIVE_SECTIONS = /^(traits?|notes?)$/i
 /** Text that rolls without a miss or crit: saves, areas, healing, never-miss attacks. */
 const PLAIN_TEXT =
   /\b(doesn[’']?t|does not|can[’']?t|cannot|never) miss\b|\bsave\b|\bheals?\b|\bregains?\b|\btemp(orary)? hp\b|\barea\b|\bcone\b/i
+/** A rider that fires only after the attack roll ("On crit: …", "On hit: …"). */
+const RIDER = /\bon (a )?(hit|crit)\b.*$/is
 const MINION = /\bminion\b/i
 const FLUNKY = /\bflunk(y|ies)\b/i
 
@@ -40,6 +42,6 @@ export function monsterRollKind(
   block?: StatBlock | null,
 ): MonsterRollKind {
   if (PASSIVE_SECTIONS.test(sectionTitle.trim())) return 'plain'
-  if (PLAIN_TEXT.test(entry.t)) return 'plain'
+  if (PLAIN_TEXT.test(entry.t.replace(RIDER, ''))) return 'plain'
   return isNoCrit(block, entry) ? 'nocrit' : 'attack'
 }

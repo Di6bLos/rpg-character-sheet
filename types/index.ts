@@ -70,6 +70,8 @@ export interface Campaign {
   next_session_at: string | null
   created_by: string
   created_at: string
+  /** Players' rolls show on every board in the campaign (the GM's switch). */
+  share_dice: boolean
 }
 
 export interface CampaignMember {
@@ -416,6 +418,9 @@ export type NpcKind = 'monster' | 'humanoid'
 export type NpcSource = 'official' | 'homebrew'
 /** Source filter in the NPC lists: a stored source, or AI drafts (any source). */
 export type NpcSourceFilter = NpcSource | 'ai'
+
+/** The NPC pool's order: by name, or by level / Challenge Rating, lowest or highest first. */
+export type PoolSort = 'name' | 'level' | 'level-desc'
 /** Broad creature type every NPC list can filter by (list in `utils/creatureTypes.ts`). */
 export type CreatureType =
   | 'Aberration'

@@ -1,9 +1,11 @@
 // The 3D dice preferences, kept per browser: whether the dice tray animates the app's
 // rolls and how fast the dice tumble. Shared by the tray's "Don't animate dice" box
-// and Settings, so both always show the same choice.
+// and Settings, so both always show the same choice. Also whether this screen shows the
+// dice other players share at a campaign board ("Show others' dice" in the account menu).
 
 const SKIP_KEY = 'lantern-dice-skip'
 const SPEED_KEY = 'lantern-dice-speed'
+const OTHERS_KEY = 'lantern-dice-others'
 
 export const DICE_SPEED = { min: 0.5, max: 3, step: 0.25, initial: 1 } as const
 /**
@@ -14,6 +16,7 @@ export const DICE_BASE_SPEED = 1.5
 
 const animate = ref(true)
 const speed = ref<number>(DICE_SPEED.initial)
+const showOthers = ref(true)
 let loaded = false
 
 function clampSpeed(n: number): number {
@@ -26,6 +29,7 @@ function load() {
   loaded = true
   try {
     animate.value = localStorage.getItem(SKIP_KEY) !== '1'
+    showOthers.value = localStorage.getItem(OTHERS_KEY) !== '0'
     const saved = localStorage.getItem(SPEED_KEY)
     if (saved !== null) speed.value = clampSpeed(Number(saved))
   } catch {
@@ -46,9 +50,14 @@ export function useDiceAnimation() {
   return {
     animate: readonly(animate),
     speed: readonly(speed),
+    showOthers: readonly(showOthers),
     setAnimate(on: boolean) {
       animate.value = on
       store(SKIP_KEY, on ? '0' : '1')
+    },
+    setShowOthers(on: boolean) {
+      showOthers.value = on
+      store(OTHERS_KEY, on ? '1' : '0')
     },
     setSpeed(n: number) {
       speed.value = clampSpeed(n)

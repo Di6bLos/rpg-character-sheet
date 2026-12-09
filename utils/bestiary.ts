@@ -1,21 +1,24 @@
 import type { BestiaryFamily, BestiaryMonster } from '~/data/nimble/bestiary'
-import type { NpcKind, StatBlock, StatEntry } from '~/types'
+import type { NpcKind, NpcSource, StatBlock, StatEntry } from '~/types'
 
-/** An official `npcs` row built from the GM's Guide data (see `scripts/bestiary-seed.ts`). */
+/**
+ * A pool `npcs` row built from the bestiary data (see `scripts/bestiary-seed.ts`): official for
+ * the GM's Guide, homebrew for converted families (`sourceRef`).
+ */
 export interface BestiaryRow {
   system: 'nimble'
   kind: NpcKind
   name: string
   level: string
   slug: string
-  source: 'official'
+  source: NpcSource
   source_ref: string
   stat_block: StatBlock
   /** `/monsters/<slug>.webp` when that portrait exists (`npm run monsters:portraits`). */
   image_path: string | null
 }
 
-/** Where a GM's Guide monster's painted portrait is served: `public/monsters/<slug>.webp`. */
+/** Where a bestiary monster's portrait is served: `public/monsters/<slug>.webp`. */
 export function bestiaryPortraitPath(slug: string): string {
   return `/monsters/${slug.replace(/^nimble-gmg-/, '')}.webp`
 }
@@ -29,6 +32,8 @@ export function bestiaryStatBlock(family: BestiaryFamily, m: BestiaryMonster): S
   if (m.speed) top.push(['Speed', m.speed])
   const lines: [string, string][] = []
   if (m.saves) lines.push(['Saves', m.saves])
+  if (m.lore) lines.push(['Lore', m.lore])
+  if (family.sourceRef) lines.push(['Source', family.sourceRef.split(' · ')[0]!])
   if (family.section === 'bestiary') lines.push(['Family', family.name])
   const sections: { title: string; items: StatEntry[] }[] = [
     { title: 'Traits', items: [...family.traits, ...(m.traits ?? [])] },
@@ -60,8 +65,8 @@ export function bestiaryRow(
     name: m.name,
     level: m.level,
     slug: m.slug,
-    source: 'official',
-    source_ref: `Nimble GM's Guide p. ${m.page}`,
+    source: family.sourceRef ? 'homebrew' : 'official',
+    source_ref: family.sourceRef ?? `Nimble GM's Guide p. ${m.page}`,
     stat_block: bestiaryStatBlock(family, m),
     image_path: hasPortrait(m.slug) ? bestiaryPortraitPath(m.slug) : null,
   }

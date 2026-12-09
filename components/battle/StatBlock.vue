@@ -7,7 +7,7 @@
 // false) there is no Actions tile.
 import type { TurnRow, useInitiative } from '~/composables/useInitiative'
 import { statArmor, statTop } from '~/composables/useCombatantNpcs'
-import { statBlockSubtitle } from '~/utils/npcStatBlock'
+import { creatureLevel, statBlockSubtitle } from '~/utils/npcStatBlock'
 
 const props = defineProps<{
   init: ReturnType<typeof useInitiative>
@@ -44,9 +44,7 @@ const KIND = { pc: 'Hero', npc: 'NPC', monster: 'Monster', summon: 'Summon' } as
 const sub = computed(() => {
   const n = npc.value
   if (!n) return c.value ? `${KIND[c.value.kind]} · custom` : ''
-  return [statBlockSubtitle(n.stat_block), n.level ? `Level ${n.level}` : '']
-    .filter(Boolean)
-    .join(' · ')
+  return [statBlockSubtitle(n.stat_block), creatureLevel(n)].filter(Boolean).join(' · ')
 })
 
 // --- Name ------------------------------------------------------------------------------
@@ -111,7 +109,7 @@ function onMax(event: Event) {
     <template v-else>
       <span class="sbk__eyebrow">Selected · click a creature to switch</span>
       <div class="sbk__head">
-        <img v-if="image" :src="image" alt="" class="sbk__img" />
+        <NpcPortrait v-if="image" :src="image" :name="name" img-class="sbk__img" />
         <div class="sbk__title">
           <label class="sr-only" :for="`${uid}-name`">Name</label>
           <input
@@ -127,6 +125,7 @@ function onMax(event: Event) {
           <span v-if="sub" class="sbk__sub">{{ sub }}</span>
         </div>
       </div>
+      <NpcArtCredit :src="image" />
 
       <BattleStatBlockHp :init="init" :c="c" />
 
@@ -204,7 +203,7 @@ function onMax(event: Event) {
   gap: 12px;
 }
 
-.sbk__img {
+:deep(.sbk__img) {
   flex: none;
   width: 64px;
   height: 64px;

@@ -2,6 +2,7 @@
 // The account menu's items, in one place for every menu that carries them: the bar's
 // account popover, the phone's Me sheet and the phone battle board's campaign menu. With
 // `nav` the app's sections come first, for screens whose own bar replaces the app's.
+// "Show others' dice" sits by Manual dice, kept per browser (`useDiceAnimation`).
 // `role`: 'menu' inside a popup menu (items are menuitems), 'group' inside a dialog or list.
 import { APP_LINKS, navCurrent } from '~/utils/appNav'
 
@@ -14,6 +15,7 @@ const emit = defineEmits<{ done: [] }>()
 const auth = useAuthStore()
 const route = useRoute()
 const { ownDice, savingDice, toggleOwnDice, signOut } = useAccountMenu()
+const dicePrefs = useDiceAnimation()
 const item = computed(() => (props.role === 'menu' ? 'menuitem' : undefined))
 
 async function onSignOut() {
@@ -53,6 +55,17 @@ async function onSignOut() {
       @click="toggleOwnDice"
     >
       Manual dice
+      <span class="acct__switch" aria-hidden="true"><span /></span>
+    </button>
+    <button
+      type="button"
+      :role="props.role === 'menu' ? 'menuitemcheckbox' : 'switch'"
+      class="acct__toggle"
+      :aria-checked="dicePrefs.showOthers.value"
+      title="Other players' rolls at a campaign board, on this screen. Yours still go to the table."
+      @click="dicePrefs.setShowOthers(!dicePrefs.showOthers.value)"
+    >
+      Show others' dice
       <span class="acct__switch" aria-hidden="true"><span /></span>
     </button>
     <NuxtLink to="/settings" :role="item" @click="emit('done')">Settings</NuxtLink>
