@@ -22,6 +22,7 @@ against later work.
 - [ ] Confirm hosted deployment of `lore-master` and redeployment of `generate-npc`.
 - [ ] Run a UI/UX review of Scribe and `/admin/analytics`.
 - [ ] Confirm application of `20261120140000_initiative_mode.sql` to the hosted project.
+- [ ] Apply `20261210130000_creature_armor_visible.sql` to the hosted project.
 - [ ] Make GM keyboard shortcuts discoverable. Verify the old open item about ignoring shortcuts
       while typing or in a dialog; a later completed item already says this is implemented.
 - [ ] Add a party inventory option.
@@ -45,6 +46,30 @@ against later work.
 - [ ] Site redesign (`design/screens/redesign/`), one PR per page after the shell: dashboard,
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
+
+## 2026-12-10 — Release review fixes
+
+- [x] `npcImageUrl` passes through only the bundled `/monsters/<slug>.webp` shape; any other
+      path (`//host/x.gif`) stays a path in the `npc-images` bucket, so a journal entry can't
+      point the party's browsers at another site.
+- [x] The `monster-portraits` scripts find the repo with `fileURLToPath`, so a checkout path
+      with spaces or non-ASCII characters works.
+- [x] The account menu works from the keyboard like `UiMenu`: opening it focuses the first item,
+      Up / Down / Home / End move through the items, and tabbing out closes it.
+- [x] The Nimble sheet's Limited uses panel only changes the counts (`countOnly`): Use and Undo
+      no longer pay actions or mana, run the ability or wait for your turn.
+- [x] The HP bar leaves room for max HP plus temp HP, so a heal to full keeps the temp HP
+      segment inside the bar.
+- [x] The sheet and solo battle pages show the retry screen when the seat lookup fails, instead
+      of treating the hero as unseated.
+- [x] `npm run seed:bestiary` keeps a pool image staff chose; the bundled portrait only fills an
+      empty one.
+- [x] `campaign_creature_armor` gives players only creatures in the initiative or with a
+      party-visible journal entry; the GM still gets every one (migration
+      `20261210130000_creature_armor_visible`).
+- [x] A spell tile's alternate costs (Invoke Chaos, a free cast after Initiative…) and My
+      Blood, My Power stay unavailable while the hero is incapacitated or has already cast that
+      1/turn spell, as the cast itself refuses (`castStopped` in `utils/battleActions.ts`).
 
 ## 2026-12-08 — Monster portrait generator
 
