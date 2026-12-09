@@ -7,7 +7,7 @@
 // false) there is no Actions tile.
 import type { TurnRow, useInitiative } from '~/composables/useInitiative'
 import { statArmor, statTop } from '~/composables/useCombatantNpcs'
-import { statBlockSubtitle } from '~/utils/npcStatBlock'
+import { creatureLevel, statBlockSubtitle } from '~/utils/npcStatBlock'
 
 const props = defineProps<{
   init: ReturnType<typeof useInitiative>
@@ -44,9 +44,7 @@ const KIND = { pc: 'Hero', npc: 'NPC', monster: 'Monster', summon: 'Summon' } as
 const sub = computed(() => {
   const n = npc.value
   if (!n) return c.value ? `${KIND[c.value.kind]} · custom` : ''
-  return [statBlockSubtitle(n.stat_block), n.level ? `Level ${n.level}` : '']
-    .filter(Boolean)
-    .join(' · ')
+  return [statBlockSubtitle(n.stat_block), creatureLevel(n)].filter(Boolean).join(' · ')
 })
 
 // --- Name ------------------------------------------------------------------------------

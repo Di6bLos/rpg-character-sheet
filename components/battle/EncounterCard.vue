@@ -12,6 +12,7 @@ import type { CampaignNpc, RosterEntry } from '~/types'
 import type { TurnRow, useInitiative } from '~/composables/useInitiative'
 import { statArmor, statTop } from '~/composables/useCombatantNpcs'
 import { heroTurnActions } from '~/utils/nimblePlay'
+import { creatureLevel } from '~/utils/npcStatBlock'
 import { conditionLabels, heroDead, heroDown, rosterAc } from '~/utils/roster'
 
 const props = defineProps<{
@@ -126,7 +127,7 @@ function onInit(event: Event) {
 const armorWord = computed(() => (features.value.nimbleHero ? 'Armor' : 'AC'))
 const tipSub = computed(() =>
   [
-    props.npc?.level ? `Level ${props.npc.level}` : '',
+    creatureLevel(props.npc),
     `${armorWord.value} ${armor.value}`,
     statTop(props.npc, 'Speed') ? `Speed ${statTop(props.npc, 'Speed')}` : '',
   ]

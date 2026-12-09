@@ -6,7 +6,7 @@
 // journal entry, as the NPCs page does (a library entry is first copied into the campaign).
 import type { CampaignNpc, PoolNpc } from '~/types'
 import { plural } from '~/utils/format'
-import { statBlockSubtitle } from '~/utils/npcStatBlock'
+import { creatureLevel, statBlockSubtitle } from '~/utils/npcStatBlock'
 
 const emit = defineEmits<{ added: [] }>()
 
@@ -96,7 +96,7 @@ const clampCount = (n: number) => Math.min(20, Math.max(1, Math.floor(n || 1)))
 const total = computed(() => picks.value.reduce((sum, p) => sum + clampCount(p.count), 0))
 
 function sub(item: Item): string {
-  return [statBlockSubtitle(item.npc.stat_block), item.npc.level ? `Level ${item.npc.level}` : '']
+  return [statBlockSubtitle(item.npc.stat_block), creatureLevel(item.npc)]
     .filter(Boolean)
     .join(' · ')
 }

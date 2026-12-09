@@ -199,3 +199,11 @@ export function fromStatBlock(
 export function statBlockSubtitle(block: StatBlock): string {
   return [block.size, block.type, block.alignment].filter(Boolean).join(' · ')
 }
+
+/** "CR 1/4" for a 5e creature (its level is its Challenge Rating), "Level 3" otherwise; '' with none. */
+export function creatureLevel(
+  npc: { system: GameSystem; level: string } | null | undefined,
+): string {
+  if (!npc?.level) return ''
+  return npc.system === 'dnd5e' ? `CR ${npc.level}` : `Level ${npc.level}`
+}

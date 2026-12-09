@@ -5,12 +5,13 @@
 import type { CampaignNpc, JournalEntry, JournalFact } from '~/types'
 import type { useJournal } from '~/composables/useJournal'
 import { revealableFacts, toggleFact } from '~/utils/npcJournal'
+import { creatureLevel } from '~/utils/npcStatBlock'
 
 const props = defineProps<{
   entry: JournalEntry
   journal: ReturnType<typeof useJournal>
   /** The campaign NPC behind the entry (GM only; players never load it). */
-  npc: Pick<CampaignNpc, 'id' | 'stat_block' | 'level' | 'gm_notes'> | null
+  npc: Pick<CampaignNpc, 'id' | 'system' | 'stat_block' | 'level' | 'gm_notes'> | null
   gm: boolean
   /** A Nimble creature's Armor line, shown to everyone; '' when unknown or off Nimble. */
   armor?: string
@@ -113,7 +114,7 @@ async function confirmRemove() {
       <div class="npc__title">
         <h3>{{ entry.title }}</h3>
         <span v-if="entry.fields?.role" class="npc__role">{{ entry.fields.role }}</span>
-        <span v-if="gm && npc?.level" class="npc__lvl">Level {{ npc.level }}</span>
+        <span v-if="gm && npc?.level" class="npc__lvl">{{ creatureLevel(npc) }}</span>
       </div>
 
       <dl v-if="armorLine || shownFacts.length || (gm && revealOpen)" class="facts">
