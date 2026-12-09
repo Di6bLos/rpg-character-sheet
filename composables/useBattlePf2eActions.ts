@@ -6,7 +6,7 @@
 // after the degree (Player Core p. 401), so a Strike, or an ability that made Strikes, leaves a
 // damage roll waiting (`damage`), as the sheet's Damage and Critical buttons under it.
 import type { Pf2eSheet } from '~/types/sheets'
-import type { BattleChoice, BattleTile } from '~/composables/useBattleActions'
+import type { BattleChoice, BattleGrip, BattleTile } from '~/composables/useBattleActions'
 import type { Pf2eSpellAttack } from '~/composables/usePf2eSpellAttacks'
 import type { Pf2eCost } from '~/utils/pf2eAbilityRules'
 import { sign } from '~/utils/dice'
@@ -146,9 +146,46 @@ export function useBattlePf2eActions(options: { onResult?: (message: string) => 
         : { name: w.name, crit: degree === 'critical success', roll: strikeDamage(index, w.name) }
   }
 
+  const { traitText, runeText } = usePf2eRuleTexts()
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+  type Strike = (typeof strikesApi.strikes.value)[number]
+
+  /** A Strike's damage type, traits and runes, each with its rules (the sheet card's lines). */
+  const strikeParts = (w: Strike) => [
+    ...(w.type ? [{ label: cap(w.type) }] : []),
+    ...w.traits.map((t) => ({ label: cap(t), title: t, text: traitText(t) })),
+    ...w.runes.map((r) => ({ label: r, title: r, text: runeText(r) })),
+    ...(w.dmgNote ? [{ label: w.dmgNote }] : []),
+  ]
+
+  /** The sheet card's Two hands and Versatile toggles. */
+  function strikeGrips(w: Strike): BattleGrip[] {
+    const out: BattleGrip[] = []
+    if (w.twoHandDie)
+      out.push({
+        key: 'twoHands',
+        label: 'Two hands',
+        short: '2H',
+        title: `Two-hand: d${w.twoHandDie} damage dice while held in two hands`,
+        on: w.twoHands,
+        toggle: () => strikesApi.toggleTwoHands(w.index),
+      })
+    if (w.versatile)
+      out.push({
+        key: 'versatile',
+        label: w.versatile,
+        short: w.versatile.slice(0, 3),
+        title: `Versatile: deal ${w.versatile.toLowerCase()} damage instead`,
+        on: w.versatileOn,
+        toggle: () => strikesApi.toggleVersatile(w.index),
+      })
+    return out
+  }
+
   const strikeTiles = computed<BattleTile[]>(() =>
     strikesApi.strikes.value.map((w) => {
-      const step = sheet.value.turn?.active ? strikesApi.nextAttack.value : 0
+      // The attack the tile rolls (strike() uses nextAttack), so its numbers match the roll.
+      const step = strikesApi.nextAttack.value
       const atk = w.atks[step]
       const c = atk?.chances
       const ac = strikesApi.targetAc.value
@@ -165,6 +202,8 @@ export function useBattlePf2eActions(options: { onResult?: (message: string) => 
         offTurn: false,
         unavailable: strikeWhy.value,
         oddsText: c && ac ? `vs AC ${ac}: ${c.hit + c.crit}% hit · ${c.crit}% crit` : '',
+        grips: strikeGrips(w),
+        ruleParts: strikeParts(w),
         use: () => strike(w.index),
       }
     }),
@@ -367,10 +406,51 @@ export function useBattlePf2eActions(options: { onResult?: (message: string) => 
     strikesApi.situation.value = { ...now, fortune: now.fortune === k ? 'normal' : k }
   }
 
+  /**
+   * The sheet's steppers, Nimble's Advantage / Disadvantage in PF2e terms: which attack of the
+   * turn the next Strike is (MAP, p. 402) and the GM's circumstance bonus or penalty (p. 400).
+   */
+  const circumstance = computed(
+    () => strikesApi.situation.value.bonus - strikesApi.situation.value.penalty,
+  )
+  const steppers = computed(() => [
+    {
+      key: 'map',
+      label: 'Attack',
+      hint: 'of the turn',
+      value: strikesApi.nextAttack.value,
+      min: 0,
+      max: 2,
+      text: ORD[strikesApi.nextAttack.value],
+      title: 'Which attack of your turn the next Strike is: 2nd −5, 3rd −10 (agile −4, −8)',
+    },
+    {
+      key: 'circumstance',
+      label: 'Circumstance',
+      hint: 'to the attack',
+      value: circumstance.value,
+      min: -4,
+      max: 4,
+      text: circumstance.value ? sign(circumstance.value) : '0',
+      title: 'A circumstance bonus (Aid) or penalty the GM calls, until your turn starts or ends',
+    },
+  ])
+  function step(key: string, by: number) {
+    if (key === 'map') return strikesApi.setNextAttack(strikesApi.nextAttack.value + by)
+    const v = Math.max(-4, Math.min(4, circumstance.value + by))
+    strikesApi.situation.value = {
+      ...strikesApi.situation.value,
+      bonus: Math.max(0, v),
+      penalty: Math.max(0, -v),
+    }
+  }
+
   return {
     actions,
     onTurn,
     note,
+    steppers,
+    step,
     prompt,
     submitDice,
     damage,

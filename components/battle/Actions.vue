@@ -10,8 +10,9 @@
 // Frightened chips with the Disadvantage / Advantage steppers (the same state the tiles roll
 // with). A 5e hero also gets the sheet's Target row and the next attack's
 // Advantage / Disadvantage above the tiles with the sheet's pre-roll buys (Luck Point, Tides of
-// Chaos), a dice entry while a Manual dice roll waits, and
-// "Heal yourself" after a healing spell.
+// Chaos), a dice entry while a Manual dice roll waits, and "Heal yourself" after a healing
+// spell. A PF2e hero gets the sheet's Target row, Fortune / Misfortune and its Attack (MAP) and
+// Circumstance steppers.
 import type { BattleTile } from '~/composables/useBattleActions'
 import type { AnySheet, Pf2eSheet } from '~/types/sheets'
 import { readyNote, sectionsFor, type ActionFilter } from '~/utils/battleActions'
@@ -184,8 +185,9 @@ const empty = computed(() =>
       <SheetSituation
         chips-label="Next attack"
         :chips="pf.chips.value"
-        :steppers="[]"
+        :steppers="pf.steppers.value"
         @toggle="pf.toggleMode"
+        @step="pf.step"
       />
     </details>
     <details v-else class="actions__target">
