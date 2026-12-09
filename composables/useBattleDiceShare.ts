@@ -17,6 +17,8 @@ const MAX_ROLLS = 24
 /** The GM's "Share dice with the table" switch, for the menus under the board shell. */
 export interface DiceShareSetting {
   on: Readonly<Ref<boolean>>
+  /** A change is being saved; the switches wait for it. */
+  saving: Readonly<Ref<boolean>>
   set: (on: boolean) => Promise<void>
 }
 
@@ -48,6 +50,7 @@ export function useBattleDiceShare() {
   const prefs = useDiceAnimation()
   let channel: RealtimeChannel | null = null
   const shareOn = ref(campaign.value?.share_dice ?? true)
+  const saving = ref(false)
 
   async function readSetting() {
     const id = campaignId.value
@@ -61,6 +64,9 @@ export function useBattleDiceShare() {
   }
 
   async function set(on: boolean) {
+    // One save at a time, so the saved setting and the other boards end where the switch does.
+    if (saving.value) return
+    saving.value = true
     const before = shareOn.value
     shareOn.value = on
     try {
@@ -69,10 +75,12 @@ export function useBattleDiceShare() {
     } catch (err) {
       shareOn.value = before
       snackbar.error(err, 'Could not change the table dice setting')
+    } finally {
+      saving.value = false
     }
   }
 
-  provide(KEY, { on: readonly(shareOn), set })
+  provide(KEY, { on: readonly(shareOn), saving: readonly(saving), set })
 
   const from = computed(() => {
     const mine = campaign.value?.myCharacterId
@@ -116,8 +124,10 @@ export function useBattleDiceShare() {
         const on = readDiceSetting(payload)
         if (on !== null) shareOn.value = on
       })
-      .subscribe()
-    void readSetting()
+      // Read on every (re)connect: a board that dropped off missed any change broadcast meanwhile.
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') void readSetting()
+      })
   }
 
   let stopDice: (() => void) | undefined

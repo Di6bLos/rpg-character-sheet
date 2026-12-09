@@ -13,7 +13,12 @@ const on = computed({
 
 <template>
   <div v-if="setting" class="dice-share" :class="{ 'dice-share--compact': compact }">
-    <UiSwitch v-model="on" label="Share dice with the table" small />
+    <UiSwitch
+      v-model="on"
+      label="Share dice with the table"
+      small
+      :disabled="setting.saving.value"
+    />
     <small>Players see each other's rolls; yours stay hidden</small>
   </div>
 </template>
