@@ -3,7 +3,7 @@
 // more, or the arrow keys, previews the change (temp HP and the system's `takes` rule
 // included, utils/hpPreview.ts); release or Enter applies it, Esc cancels, a tap does nothing.
 // Temp HP shows as its own segment after the HP, in the temp HP colour; while there is any,
-// the bar's scale grows to fit HP plus temp HP.
+// the bar's scale grows to fit max HP plus temp HP.
 import { type HpTakes, hpPreview } from '~/utils/hpPreview'
 
 const props = defineProps<{
@@ -33,8 +33,12 @@ const delta = computed(() => view.value.delta)
 const result = computed(() => view.value.result)
 const label = computed(() => view.value.label)
 const temp = computed(() => Math.max(0, props.temp ?? 0))
-/** The bar's full width in HP: max HP, or HP plus temp HP when that is more. */
-const scale = computed(() => Math.max(props.max, props.hp + temp.value))
+/**
+ * The bar's full width in HP: max HP, plus room for temp HP when there is any, so a heal to
+ * full still leaves the temp HP segment inside the bar. It doesn't change while dragging, so
+ * the same spot always means the same HP.
+ */
+const scale = computed(() => Math.max(props.max, props.hp) + temp.value)
 const pct = (n: number) => (scale.value > 0 ? Math.round((n / scale.value) * 100) : 0)
 /** Temp HP left after the previewed hit, and where its segment starts. */
 const tempLeft = computed(() => temp.value - view.value.absorbed)
