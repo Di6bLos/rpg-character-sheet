@@ -2,9 +2,9 @@
 // The GM's ⋯ menu at the right end of the phone bar: the encounter tools the desktop
 // keeps on its top bar and turn bar's ⋯ that the phone's one-row turn bar has no room
 // for. Previous turn, Add the party, Sync summons, Reroll NPC initiative, the initiative
-// rules (GmModes) and End encounter (its confirm, GmEndEncounter). The same handlers as
-// the desktop's (useGmEncounterTools, useInitiative). Sync summons and GmModes show only
-// where `useBattleFeatures` offers them (Nimble).
+// rules (GmModes), the table dice switch (DiceShareSwitch) and End encounter (its confirm,
+// GmEndEncounter). The same handlers as the desktop's (useGmEncounterTools, useInitiative).
+// Sync summons and GmModes show only where `useBattleFeatures` offers them (Nimble).
 import type { useInitiative } from '~/composables/useInitiative'
 import { plural } from '~/utils/format'
 
@@ -98,6 +98,7 @@ function askEnd() {
         :disabled="busy"
         @pick="setMode"
       />
+      <BattleDiceShareSwitch compact />
       <button
         type="button"
         class="gpm__item gpm__item--danger"
