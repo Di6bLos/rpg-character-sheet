@@ -16,3 +16,9 @@ export function portraitCredit(src: string | null | undefined): ArtCredit | null
   const illustration = src ? PORTRAITS[src] : undefined
   return illustration ? { illustration, ...credits.credit } : null
 }
+
+/** The bigger copy an open-licensed portrait has for viewing enlarged (`public/monsters/large/`). */
+export function largePortrait(src: string | null | undefined): string | null {
+  if (!src) return null
+  return PORTRAITS[src] ? src.replace('/monsters/', '/monsters/large/') : src
+}
