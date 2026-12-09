@@ -2,7 +2,7 @@
 // Library → NPCs & monsters: the shared pool (official entries from the rulebooks
 // and approved player suggestions). GMs can pull any of them into a campaign.
 import type { PoolNpc } from '~/types'
-import { CREATURE_TYPES, SOURCE_FILTERS } from '~/utils/creatureTypes'
+import { CREATURE_TYPES, SOURCE_FILTERS, npcSourceLabel } from '~/utils/creatureTypes'
 import { SYSTEMS, systemLabel } from '~/utils/systems'
 
 const auth = useAuthStore()
@@ -140,7 +140,7 @@ async function remove() {
             <span class="pool__tags">
               <span class="badge" :class="`badge--${n.system}`">{{ systemLabel(n.system) }}</span>
               <span class="tag" :class="{ 'tag--official': n.source === 'official' }">{{
-                n.source === 'official' ? 'Official' : 'Homebrew'
+                npcSourceLabel(n)
               }}</span>
               <span v-if="n.ai_generated" class="tag">AI</span>
             </span>

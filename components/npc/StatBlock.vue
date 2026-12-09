@@ -38,6 +38,7 @@ const levelText = computed(() => (props.level ? `${LEVEL_LABEL[props.system]} ${
       }}</span>
       <span v-if="aiGenerated" class="sb__tag">AI draft</span>
     </div>
+    <NpcArtCredit :src="image" />
     <div class="sb__rule" aria-hidden="true" />
     <dl v-if="block.top?.length" class="sb__lines">
       <div v-for="[k, v] in block.top" :key="k">

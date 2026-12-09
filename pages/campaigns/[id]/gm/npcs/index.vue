@@ -3,7 +3,7 @@
 // shared pool (Official / Homebrew). Add several to initiative at once, or
 // record a meeting in the party journal.
 import type { CampaignNpc, CreatureType, NpcKind, NpcSourceFilter, PoolNpc } from '~/types'
-import { CREATURE_TYPES, SOURCE_FILTERS } from '~/utils/creatureTypes'
+import { CREATURE_TYPES, SOURCE_FILTERS, npcSourceLabel } from '~/utils/creatureTypes'
 import { plural } from '~/utils/format'
 
 const route = useRoute()
@@ -344,6 +344,9 @@ watch(selectedId, () => {
                 }}</small>
               </span>
               <span v-if="it.npc.source === 'official'" class="tag tag--official">Official</span>
+              <span v-else-if="npcSourceLabel(it.npc) !== 'Homebrew'" class="tag">{{
+                npcSourceLabel(it.npc)
+              }}</span>
               <span v-else-if="it.npc.ai_generated" class="tag">AI</span>
             </button>
           </li>
