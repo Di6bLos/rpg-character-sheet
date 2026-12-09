@@ -1,4 +1,4 @@
-import type { CreatureType, GameSystem, NpcSourceFilter, PoolNpc } from '~/types'
+import type { CreatureType, GameSystem, NpcSourceFilter, PoolNpc, PoolSort } from '~/types'
 
 /**
  * Filtered, paged search of the shared NPC pool for the Library and Admin → NPCs.
@@ -13,6 +13,7 @@ export function useNpcPoolSearch(pageSize = 60) {
   const creatureType = ref<CreatureType | null>(null)
   const source = ref<NpcSourceFilter | null>(null)
   const q = ref('')
+  const sort = ref<PoolSort>('name')
 
   const list = ref<PoolNpc[]>([])
   const loading = ref(true)
@@ -26,6 +27,7 @@ export function useNpcPoolSearch(pageSize = 60) {
     creatureType: creatureType.value,
     source: source.value,
     q: q.value,
+    sort: sort.value,
   })
 
   async function fetchPage(offset: number) {
@@ -73,7 +75,7 @@ export function useNpcPoolSearch(pageSize = 60) {
     list.value = list.value.filter((n) => n.id !== id)
   }
 
-  watch([system, creatureType, source], () => void load())
+  watch([system, creatureType, source, sort], () => void load())
   watch(q, () => {
     clearTimeout(timer)
     timer = setTimeout(() => void load(), 250)
@@ -89,6 +91,7 @@ export function useNpcPoolSearch(pageSize = 60) {
     creatureType,
     source,
     q,
+    sort,
     list,
     loading,
     loadingMore,

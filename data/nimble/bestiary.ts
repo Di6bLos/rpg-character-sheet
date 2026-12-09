@@ -7,7 +7,7 @@
 import type { CreatureType, NpcKind, StatEntry } from '~/types'
 
 export type BestiaryArmor = 'None' | 'Medium' | 'Heavy'
-export type BestiarySection = 'bestiary' | 'legendary' | 'adventure'
+export type BestiarySection = 'bestiary' | 'legendary' | 'adventure' | 'cairn'
 
 export interface BestiaryMonster {
   /** Stable key for the seed's upsert: `nimble-gmg-<name>`. */
@@ -32,8 +32,10 @@ export interface BestiaryMonster {
   actions: StatEntry[]
   bloodied?: StatEntry[]
   lastStand?: StatEntry[]
-  /** Printed page. */
-  page: number
+  /** One-line description, for converted monsters (`bestiaryCairn.ts`). */
+  lore?: string
+  /** Printed page (GM's Guide entries only). */
+  page?: number
 }
 
 export interface BestiaryFamily {
@@ -43,6 +45,8 @@ export interface BestiaryFamily {
   /** Traits every member of the family has (Kobold "Nooooo!", Bandit "Parry"). */
   traits: StatEntry[]
   monsters: BestiaryMonster[]
+  /** Pool `source_ref` for every member when the family isn't from the GM's Guide. */
+  sourceRef?: string
 }
 
 const e = (n: string, t: string): StatEntry => ({ n, t })

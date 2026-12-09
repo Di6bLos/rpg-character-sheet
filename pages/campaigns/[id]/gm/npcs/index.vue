@@ -2,9 +2,17 @@
 // GM console → NPCs → Index: this campaign's creatures and people, plus the
 // shared pool (Official / Homebrew). Add several to initiative at once, or
 // record a meeting in the party journal.
-import type { CampaignNpc, CreatureType, NpcKind, NpcSourceFilter, PoolNpc } from '~/types'
-import { CREATURE_TYPES, SOURCE_FILTERS } from '~/utils/creatureTypes'
+import type {
+  CampaignNpc,
+  CreatureType,
+  NpcKind,
+  NpcSourceFilter,
+  PoolNpc,
+  PoolSort,
+} from '~/types'
+import { CREATURE_TYPES, POOL_SORTS, SOURCE_FILTERS, npcSourceLabel } from '~/utils/creatureTypes'
 import { plural } from '~/utils/format'
+import { creatureLevel, levelRank } from '~/utils/npcStatBlock'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +33,7 @@ const sourceOptions = computed(() =>
     : SOURCE_FILTERS,
 )
 const q = ref('')
+const sort = ref<PoolSort>('name')
 const selectedId = ref<string | null>(typeof route.query.id === 'string' ? route.query.id : null)
 
 watch([kind, where, selectedId], () => {
@@ -52,8 +61,19 @@ onMounted(async () => {
 })
 
 const needle = computed(() => q.value.trim().toLowerCase())
-const campaignList = computed(() =>
-  npcs.campaignNpcs.filter(
+/** By level or CR as the pool sorts: entries with no number last, then by name. */
+function byLevel(a: CampaignNpc, b: CampaignNpc) {
+  const ra = levelRank(a.level)
+  const rb = levelRank(b.level)
+  if (ra !== rb) {
+    if (ra === undefined) return 1
+    if (rb === undefined) return -1
+    return sort.value === 'level-desc' ? rb - ra : ra - rb
+  }
+  return a.name.localeCompare(b.name)
+}
+const campaignList = computed(() => {
+  const found = npcs.campaignNpcs.filter(
     (n) =>
       n.kind === kind.value &&
       (!creatureType.value || n.stat_block.creatureType === creatureType.value) &&
@@ -61,8 +81,9 @@ const campaignList = computed(() =>
       (!needle.value ||
         n.name.toLowerCase().includes(needle.value) ||
         (n.stat_block.type ?? '').toLowerCase().includes(needle.value)),
-  ),
-)
+  )
+  return sort.value === 'name' ? found : [...found].sort(byLevel)
+})
 const kindCounts = computed(() => ({
   monster: npcs.campaignNpcs.filter((n) => n.kind === 'monster').length,
   humanoid: npcs.campaignNpcs.filter((n) => n.kind === 'humanoid').length,
@@ -84,6 +105,7 @@ async function loadPool() {
       source: source.value === 'mine' ? null : source.value,
       mine: source.value === 'mine',
       q: q.value,
+      sort: sort.value,
     })
   } catch (err) {
     snackbar.error(err, 'Could not search the library')
@@ -91,7 +113,7 @@ async function loadPool() {
     poolLoading.value = false
   }
 }
-watch([where, kind, source, creatureType], () => void loadPool(), { immediate: true })
+watch([where, kind, source, creatureType, sort], () => void loadPool(), { immediate: true })
 watch(q, () => {
   clearTimeout(poolTimer)
   poolTimer = setTimeout(() => void loadPool(), 250)
@@ -299,6 +321,14 @@ watch(selectedId, () => {
               <option v-for="t in CREATURE_TYPES" :key="t" :value="t">{{ t }}</option>
             </select>
           </label>
+          <label>
+            <span class="sr-only">Sort by</span>
+            <select v-model="sort" class="input">
+              <option v-for="o in POOL_SORTS" :key="o.value" :value="o.value">
+                {{ o.label }}
+              </option>
+            </select>
+          </label>
         </div>
         <label for="npc-q" class="sr-only">Search creatures</label>
         <input
@@ -335,15 +365,15 @@ watch(selectedId, () => {
               <span class="npcs__item-text">
                 <strong>{{ it.npc.name }}</strong>
                 <small>{{
-                  [
-                    it.npc.stat_block.type || it.npc.stat_block.creatureType,
-                    it.npc.level ? `Level ${it.npc.level}` : '',
-                  ]
+                  [it.npc.stat_block.type || it.npc.stat_block.creatureType, creatureLevel(it.npc)]
                     .filter(Boolean)
                     .join(' · ')
                 }}</small>
               </span>
               <span v-if="it.npc.source === 'official'" class="tag tag--official">Official</span>
+              <span v-else-if="npcSourceLabel(it.npc) !== 'Homebrew'" class="tag">{{
+                npcSourceLabel(it.npc)
+              }}</span>
               <span v-else-if="it.npc.ai_generated" class="tag">AI</span>
             </button>
           </li>

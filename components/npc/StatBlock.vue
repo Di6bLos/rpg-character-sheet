@@ -24,7 +24,7 @@ const levelText = computed(() => (props.level ? `${LEVEL_LABEL[props.system]} ${
 <template>
   <article class="panel sb" :aria-label="name || 'Stat block'">
     <div class="sb__head">
-      <img v-if="image" :src="image" alt="" class="sb__img" />
+      <NpcPortrait v-if="image" :src="image" :name="name" img-class="sb__img" />
       <div class="sb__title">
         <h2>{{ name || 'Unnamed' }}</h2>
         <span v-if="sub" class="sb__sub">{{ sub }}</span>
@@ -38,6 +38,7 @@ const levelText = computed(() => (props.level ? `${LEVEL_LABEL[props.system]} ${
       }}</span>
       <span v-if="aiGenerated" class="sb__tag">AI draft</span>
     </div>
+    <NpcArtCredit :src="image" />
     <div class="sb__rule" aria-hidden="true" />
     <dl v-if="block.top?.length" class="sb__lines">
       <div v-for="[k, v] in block.top" :key="k">
@@ -88,7 +89,7 @@ const levelText = computed(() => (props.level ? `${LEVEL_LABEL[props.system]} ${
   gap: 8px 14px;
 }
 
-.sb__img {
+:deep(.sb__img) {
   width: 72px;
   height: 72px;
   border-radius: min(var(--radius-control), 10px);
