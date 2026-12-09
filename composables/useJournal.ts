@@ -25,6 +25,8 @@ interface PendingFacts {
 /** Public URL for an NPC image (bucket `npc-images`). */
 export function npcImageUrl(path: string | null | undefined): string | null {
   if (!path) return null
+  // The bestiary's painted portraits are the app's own files (`/monsters/<slug>.webp`).
+  if (path.startsWith('/')) return path
   return supabase.storage.from('npc-images').getPublicUrl(path).data.publicUrl
 }
 

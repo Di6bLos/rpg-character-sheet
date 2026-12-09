@@ -22,6 +22,8 @@ const c = computed<TurnRow | undefined>(() =>
   props.init.rows.value.find((r) => r.id === props.combatantId),
 )
 const npc = computed(() => npcFor(c.value))
+/** The creature's portrait: the token's own image, else its stat block's. */
+const image = computed(() => npcImageUrl(c.value?.portrait_path || npc.value?.image_path))
 
 function toggleCondition(name: string, on: boolean) {
   const row = c.value
@@ -108,18 +110,23 @@ function onMax(event: Event) {
     </p>
     <template v-else>
       <span class="sbk__eyebrow">Selected · click a creature to switch</span>
-      <label class="sr-only" :for="`${uid}-name`">Name</label>
-      <input
-        :id="`${uid}-name`"
-        v-model="name"
-        class="sbk__name"
-        maxlength="80"
-        @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-        @keydown.esc.prevent="resetName"
-        @focus="editing = true"
-        @blur="saveName"
-      />
-      <span v-if="sub" class="sbk__sub">{{ sub }}</span>
+      <div class="sbk__head">
+        <img v-if="image" :src="image" alt="" class="sbk__img" />
+        <div class="sbk__title">
+          <label class="sr-only" :for="`${uid}-name`">Name</label>
+          <input
+            :id="`${uid}-name`"
+            v-model="name"
+            class="sbk__name"
+            maxlength="80"
+            @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+            @keydown.esc.prevent="resetName"
+            @focus="editing = true"
+            @blur="saveName"
+          />
+          <span v-if="sub" class="sbk__sub">{{ sub }}</span>
+        </div>
+      </div>
 
       <BattleStatBlockHp :init="init" :c="c" />
 
@@ -191,6 +198,28 @@ function onMax(event: Event) {
   color: var(--page-muted);
 }
 
+.sbk__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sbk__img {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: min(var(--radius-control), 10px);
+  object-fit: cover;
+}
+
+.sbk__title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
 .sbk__name {
   width: 100%;
   padding: 2px 0;
@@ -209,7 +238,6 @@ function onMax(event: Event) {
 }
 
 .sbk__sub {
-  margin-top: -4px;
   font-size: 12px;
   color: var(--page-muted);
 }
