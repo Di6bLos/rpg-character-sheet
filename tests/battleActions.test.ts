@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   castReason,
+  castStopped,
   castWays,
   keyedText,
   dnd5eReadyNote,
@@ -107,6 +108,23 @@ describe("castWays (SpellCard cast buttons as a tile's picks)", () => {
     expect(castWays({ ...free, needs: 'Needs a Smoldering target' }, 'x')[1]?.unavailable).toBe(
       'Needs a Smoldering target',
     )
+  })
+
+  it('stops every way, free ones too, while incapacitated or after a 1/turn cast', () => {
+    const free = {
+      ...spell,
+      bloodLabel: 'Cast · 1 Wound',
+      alts: [{ key: 'initiative', label: 'Cast · free', why: '', free: true }],
+    }
+    const out = castWays({ ...free, incapacitated: 'Unconscious' }, 'Unconscious')
+    expect(out.map((w) => w.unavailable)).toEqual(['Unconscious', 'Unconscious', 'Unconscious'])
+    const used = castWays({ ...free, used: true }, 'Used this turn (1/turn)')
+    expect(used.map((w) => w.unavailable)).toEqual([
+      'Used this turn (1/turn)',
+      'Used this turn (1/turn)',
+      'Used this turn (1/turn)',
+    ])
+    expect(castStopped({ needs: '', incapacitated: '' })).toBe('')
   })
 
   it('holds every way but the plain cast with `hold` (a summon at its max)', () => {

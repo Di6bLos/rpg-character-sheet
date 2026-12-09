@@ -104,8 +104,10 @@ export interface CastWay {
  * SpellCard's cast buttons as picks: the plain cast (`plain`: why it can't be cast now), My
  * Blood, My Power's Wound and each alternate cost (Invoke Chaos, temp HP, half your HP…),
  * each with why it can't be used now; '' when it can. A free alternate skips the turn and
- * action checks, as on the card. `hold` stops every way but the plain one (a summon at its
- * max): the plain cast's own reason already says it.
+ * action checks, as on the card, but no way gets past what stops every cast
+ * (`useNimbleSpells.cast`): a condition that incapacitates, a 1/turn spell already cast, what
+ * the spell needs. `hold` stops every way but the plain one (a summon at its max): the plain
+ * cast's own reason already says it.
  */
 export function castWays(
   s: {
@@ -116,24 +118,33 @@ export function castWays(
     needs: string
     busy: boolean
     noActions: boolean
+    used?: boolean
+    /** The condition that stops the hero acting ('' or absent when none). */
+    incapacitated?: string
   },
   plain: string,
   hold = '',
 ): CastWay[] {
+  const stopped = hold || castStopped(s)
   const held =
-    hold ||
-    s.needs ||
-    s.notNow ||
-    (s.busy ? 'Finish casting first' : s.noActions ? 'No actions left' : '')
+    stopped || s.notNow || (s.busy ? 'Finish casting first' : s.noActions ? 'No actions left' : '')
   return [
     { key: '', label: s.label, unavailable: plain },
     ...(s.bloodLabel ? [{ key: 'blood', label: s.bloodLabel, unavailable: held }] : []),
     ...s.alts.map((a) => ({
       key: a.key,
       label: a.label,
-      unavailable: hold || s.needs || a.why || (a.free ? '' : held),
+      unavailable: stopped || a.why || (a.free ? '' : held),
     })),
   ]
+}
+
+/**
+ * What stops a spell however it's paid for, free casts included (`useNimbleSpells.cast`):
+ * an incapacitating condition, a 1/turn spell already cast, what the spell needs; '' if nothing.
+ */
+export function castStopped(s: { needs: string; used?: boolean; incapacitated?: string }): string {
+  return s.incapacitated || (s.used ? 'Used this turn (1/turn)' : '') || s.needs
 }
 
 /** Runs an action's click only when it is available; a dimmed tile does nothing. */
