@@ -753,7 +753,7 @@ const MONSTERS: BestiaryMonster[] = [
     actions: [
       e(
         'Flare',
-        "Creatures within 2 spaces: DC 15 DEX save or take 3d10+5 fire damage. Half on save. On crit: the target's non-metal gear burns.",
+        "Creatures within 2 spaces: DC 15 DEX save or take 3d10+5 fire damage. Half on save. On a failed save: the target's non-metal gear burns.",
       ),
     ],
   },
