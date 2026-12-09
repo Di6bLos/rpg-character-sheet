@@ -1,0 +1,1099 @@
+[
+ {
+  "name": "Goblin Warrior",
+  "size": "Small",
+  "type": "fey",
+  "alignment": "chaotic neutral",
+  "armor_class": [
+   {
+    "value": 15,
+    "armor": [
+     {
+      "index": "leather-armor",
+      "name": "Leather Armor",
+      "url": "/api/2024/equipment/leather-armor"
+     },
+     {
+      "index": "shield",
+      "name": "Shield",
+      "url": "/api/2024/equipment/shield"
+     }
+    ]
+   }
+  ],
+  "hit_points": 10,
+  "hit_dice": "3d6",
+  "speed": {
+   "walk": "30 ft."
+  },
+  "strength": 8,
+  "dexterity": 15,
+  "constitution": 10,
+  "intelligence": 10,
+  "wisdom": 8,
+  "charisma": 8,
+  "damage_resistances": [],
+  "damage_vulnerabilities": [],
+  "damage_immunities": [],
+  "condition_immunities": [],
+  "senses": {
+   "darkvision": "60 ft.",
+   "passive_perception": 9
+  },
+  "languages": "Common, Goblin",
+  "challenge_rating": 0.25,
+  "special_abilities": [],
+  "actions": [
+   {
+    "name": "Scimitar",
+    "desc": "Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Slashing damage, plus 2 (1d4) Slashing damage if the attack roll had Advantage.",
+    "damage": [
+     {
+      "damage_type": {
+       "index": "slashing",
+       "name": "Slashing",
+       "url": "/api/2024/damage-types/slashing"
+      },
+      "damage_dice": "1d6+2"
+     },
+     {
+      "damage_type": {
+       "index": "slashing",
+       "name": "Slashing",
+       "url": "/api/2024/damage-types/slashing"
+      },
+      "damage_dice": "1d4"
+     }
+    ],
+    "attack_bonus": 4
+   },
+   {
+    "name": "Shortbow",
+    "desc": "Ranged Attack Roll: +4, range 80/320 ft. Hit: 5 (1d6 + 2) Piercing damage, plus 2 (1d4) Piercing damage if the attack roll had Advantage.",
+    "damage": [
+     {
+      "damage_type": {
+       "index": "piercing",
+       "name": "Piercing",
+       "url": "/api/2024/damage-types/piercing"
+      },
+      "damage_dice": "1d6+2"
+     },
+     {
+      "damage_type": {
+       "index": "piercing",
+       "name": "Piercing",
+       "url": "/api/2024/damage-types/piercing"
+      },
+      "damage_dice": "1d4"
+     }
+    ],
+    "attack_bonus": 4
+   }
+  ],
+  "bonus_actions": [
+   {
+    "name": "Nimble Escape",
+    "desc": "The goblin takes the Disengage or Hide action."
+   }
+  ],
+  "legendary_actions": [],
+  "index": "goblin-warrior",
+  "url": "/api/2024/monsters/goblin-warrior",
+  "image": "/api/images/monsters/goblin-warrior-NYI.png",
+  "hit_points_roll": "3d6",
+  "proficiencies": [
+   {
+    "value": 6,
+    "proficiency": {
+     "index": "skill-stealth",
+     "name": "Skill: Stealth",
+     "url": "/api/2024/proficiencies/skill-stealth"
+    }
+   }
+  ],
+  "gear": "Leather Armor, Scimitar, Shield, Shortbow",
+  "proficiency_bonus": 2,
+  "xp": 50
+ },
+ {
+  "name": "Adult Red Dragon",
+  "size": "Huge",
+  "type": "dragon",
+  "alignment": "chaotic evil",
+  "armor_class": [
+   {
+    "value": 19
+   }
+  ],
+  "hit_points": 256,
+  "hit_dice": "19d12",
+  "speed": {
+   "walk": "40 ft.",
+   "climb": "40 ft.",
+   "fly": "80 ft."
+  },
+  "strength": 27,
+  "dexterity": 10,
+  "constitution": 25,
+  "intelligence": 16,
+  "wisdom": 13,
+  "charisma": 23,
+  "damage_resistances": [],
+  "damage_vulnerabilities": [],
+  "damage_immunities": [
+   "fire"
+  ],
+  "condition_immunities": [],
+  "senses": {
+   "darkvision": "120 ft.",
+   "blindsight": "60 ft.",
+   "passive_perception": 23
+  },
+  "languages": "Common, Draconic",
+  "challenge_rating": 17,
+  "special_abilities": [
+   {
+    "name": "Legendary Resistance",
+    "desc": "If the dragon fails a saving throw, it can choose to succeed instead.",
+    "usage": {
+     "type": "per day",
+     "times": 3,
+     "times_in_lair": 4
+    }
+   }
+  ],
+  "actions": [
+   {
+    "name": "Multiattack",
+    "desc": "The dragon makes three Rend attacks. It can replace one attack with a use of Spellcasting to cast Scorching Ray.",
+    "multiattack_type": "actions",
+    "actions": [
+     {
+      "action_name": "Rend",
+      "count": "2",
+      "type": "melee"
+     }
+    ],
+    "action_options": {
+     "choose": 1,
+     "type": "action",
+     "from": {
+      "option_set_type": "options_array",
+      "options": [
+       {
+        "option_type": "action",
+        "action_name": "Rend",
+        "count": "1",
+        "type": "melee"
+       },
+       {
+        "option_type": "action",
+        "action_name": "Scorching Ray",
+        "count": "1",
+        "type": "ranged"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "name": "Rend",
+    "desc": "Melee Attack Roll: +14, reach 10 ft. Hit: 13 (1d10 + 8) Slashing damage plus 5 (2d4) Fire damage.",
+    "damage": [
+     {
+      "damage_type": {
+       "index": "slashing",
+       "name": "Slashing",
+       "url": "/api/2024/damage-types/slashing"
+      },
+      "damage_dice": "1d10+8"
+     },
+     {
+      "damage_type": {
+       "index": "fire",
+       "name": "Fire",
+       "url": "/api/2024/damage-types/fire"
+      },
+      "damage_dice": "2d4"
+     }
+    ],
+    "attack_bonus": 14
+   },
+   {
+    "name": "Fire Breath",
+    "desc": "Dexterity Saving Throw: DC 21, each creature in a 60-foot Cone. Failure: 59 (17d6) Fire damage. Success: Half damage.",
+    "damage": [
+     {
+      "damage_type": {
+       "index": "fire",
+       "name": "Fire",
+       "url": "/api/2024/damage-types/fire"
+      },
+      "damage_dice": "17d6"
+     }
+    ],
+    "dc": {
+     "dc_type": {
+      "index": "dex",
+      "name": "DEX",
+      "url": "/api/2024/ability-scores/dex"
+     },
+     "dc_value": 21,
+     "success_type": "half"
+    },
+    "usage": {
+     "type": "recharge on roll",
+     "dice": "1d6",
+     "min_value": 5
+    }
+   },
+   {
+    "name": "Spellcasting",
+    "desc": "The dragon casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 20, +12 to hit with spell attacks):",
+    "spellcasting": {
+     "ability": {
+      "index": "cha",
+      "name": "CHA",
+      "url": "/api/2024/ability-scores/cha"
+     },
+     "dc": 20,
+     "modifier": 12,
+     "components_required": [
+      "V",
+      "S"
+     ],
+     "spells": [
+      {
+       "index": "command",
+       "name": "Command",
+       "level": 2,
+       "url": "/api/2024/spells/command",
+       "usage": {
+        "type": "at will"
+       }
+      },
+      {
+       "index": "detect-magic",
+       "name": "Detect Magic",
+       "level": 1,
+       "url": "/api/2024/spells/detect-magic",
+       "usage": {
+        "type": "at will"
+       }
+      },
+      {
+       "index": "scorching-ray",
+       "name": "Scorching Ray",
+       "level": 2,
+       "url": "/api/2024/spells/scorching-ray",
+       "usage": {
+        "type": "at will"
+       }
+      },
+      {
+       "index": "fireball",
+       "name": "Fireball",
+       "level": 3,
+       "url": "/api/2024/spells/fireball",
+       "usage": {
+        "type": "per day",
+        "times": 1
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "legendary_actions": [
+   {
+    "name": "Commanding Presence",
+    "desc": "The dragon uses Spellcasting to cast Command (level 2 version). The dragon can’t take this action again until the start of its next turn."
+   },
+   {
+    "name": "Fiery Rays",
+    "desc": "The dragon uses Spellcasting to cast Scorching Ray. The dragon can’t take this action again until the start of its next turn."
+   },
+   {
+    "name": "Pounce",
+    "desc": "The dragon moves up to half its Speed, and it makes one Rend attack."
+   }
+  ],
+  "index": "adult-red-dragon",
+  "url": "/api/2024/monsters/adult-red-dragon",
+  "image": "/api/images/monsters/adult-red-dragon.png",
+  "hit_points_roll": "19d12 + 133",
+  "proficiencies": [
+   {
+    "value": 6,
+    "proficiency": {
+     "index": "saving-throw-dex",
+     "name": "Saving Throw: DEX",
+     "url": "/api/2024/proficiencies/saving-throw-dex"
+    }
+   },
+   {
+    "value": 7,
+    "proficiency": {
+     "index": "saving-throw-wis",
+     "name": "Saving Throw: WIS",
+     "url": "/api/2024/proficiencies/saving-throw-wis"
+    }
+   },
+   {
+    "value": 13,
+    "proficiency": {
+     "index": "skill-perception",
+     "name": "Skill: Perception",
+     "url": "/api/2024/proficiencies/skill-perception"
+    }
+   },
+   {
+    "value": 6,
+    "proficiency": {
+     "index": "skill-stealth",
+     "name": "Skill: Stealth",
+     "url": "/api/2024/proficiencies/skill-stealth"
+    }
+   }
+  ],
+  "proficiency_bonus": 6,
+  "xp": 18000,
+  "xp_in_lair": 20000
+ },
+ {
+  "name": "Mage",
+  "size": "Medium or small",
+  "type": "humanoid",
+  "alignment": "neutral",
+  "armor_class": [
+   {
+    "value": 15
+   }
+  ],
+  "hit_points": 81,
+  "hit_dice": "18d8",
+  "speed": {
+   "walk": "30 ft."
+  },
+  "strength": 9,
+  "dexterity": 14,
+  "constitution": 11,
+  "intelligence": 17,
+  "wisdom": 12,
+  "charisma": 11,
+  "damage_resistances": [],
+  "damage_vulnerabilities": [],
+  "damage_immunities": [],
+  "condition_immunities": [],
+  "senses": {
+   "passive_perception": 14
+  },
+  "languages": "Common plus three other languages",
+  "challenge_rating": 6,
+  "special_abilities": [],
+  "actions": [
+   {
+    "name": "Multiattack",
+    "desc": "The mage makes three Arcane Burst attacks.",
+    "multiattack_type": "actions",
+    "actions": [
+     {
+      "action_name": "Arcane Burst",
+      "count": "3",
+      "type": "melee"
+     }
+    ]
+   },
+   {
+    "name": "Arcane Burst",
+    "desc": "Melee or Ranged Attack Roll: +6, reach 5 ft. or range 120 ft. Hit: 16 (3d8 + 3) Force damage.",
+    "damage": [
+     {
+      "damage_type": {
+       "index": "force",
+       "name": "Force",
+       "url": "/api/2024/damage-types/force"
+      },
+      "damage_dice": "3d8+3"
+     }
+    ],
+    "attack_bonus": 6
+   },
+   {
+    "name": "Spellcasting",
+    "desc": "The mage casts one of the following spells, using Intelligence as the spellcasting ability (spell save DC 14):",
+    "spellcasting": {
+     "ability": {
+      "index": "int",
+      "name": "INT",
+      "url": "/api/2024/ability-scores/int"
+     },
+     "dc": 14,
+     "components_required": [
+      "V",
+      "S",
+      "M"
+     ],
+     "spells": [
+      {
+       "index": "detect-magic",
+       "name": "Detect Magic",
+       "level": 1,
+       "url": "/api/2024/spells/detect-magic",
+       "usage": {
+        "type": "at will"
+       }
+      },
+      {
+       "index": "light",
+       "name": "Light",
+       "level": 0,
+       "url": "/api/2024/spells/light",
+       "usage": {
+        "type": "at will"
+       }
+      },
+      {
+       "index": "mage-armor",
+       "name": "Mage Armor",
+       "level": 1,
+       "url": "/api/2024/spells/mage-armor",
+       "notes": "Included in AC",
+       "usage": {
+        "type": "at will"
+       }
+      },
+      {
+       "index": "mage-hand",
+       "name": "Mage Hand",
+       "level": 0,
+       "url": "/api/2024/spells/mage-hand",
+       "usage": {
+        "type": "at will"
+       }
+      },
+      {
+       "index": "prestidigitation",
+       "name": "Prestidigitation",
+       "level": 0,
+       "url": "/api/2024/spells/prestidigitation",
+       "usage": {
+        "type": "at will"
+       }
+      },
+      {
+       "index": "fireball",
+       "name": "Fireball",
+       "level": 4,
+       "url": "/api/2024/spells/fireball",
+       "usage": {
+        "type": "per day",
+        "times": 2
+       }
+      },
+      {
+       "index": "invisibility",
+       "name": "Invisibility",
+       "level": 2,
+       "url": "/api/2024/spells/invisibility",
+       "usage": {
+        "type": "per day",
+        "times": 2
+       }
+      },
+      {
+       "index": "cone-of-cold",
+       "name": "Cone of Cold",
+       "level": 5,
+       "url": "/api/2024/spells/cone-of-cold",
+       "usage": {
+        "type": "per day",
+        "times": 1
+       }
+      },
+      {
+       "index": "fly",
+       "name": "Fly",
+       "level": 3,
+       "url": "/api/2024/spells/fly",
+       "usage": {
+        "type": "per day",
+        "times": 1
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "bonus_actions": [
+   {
+    "name": "Misty Step",
+    "desc": "The mage casts Misty Step, using the same spellcasting ability as Spellcasting.",
+    "usage": {
+     "type": "per day",
+     "times": 3
+    },
+    "spellcasting": {
+     "ability": {
+      "index": "int",
+      "name": "INT",
+      "url": "/api/2024/ability-scores/int"
+     },
+     "dc": 14,
+     "components_required": [
+      "V",
+      "S",
+      "M"
+     ],
+     "spells": [
+      {
+       "index": "misty-step",
+       "name": "Misty Step",
+       "level": 2,
+       "url": "/api/2024/spells/misty-step"
+      }
+     ]
+    }
+   }
+  ],
+  "reactions": [
+   {
+    "name": "Protective Magic",
+    "desc": "The mage casts Counterspell or Shield in response to the spell’s trigger, using the same spellcasting ability as Spellcasting.",
+    "usage": {
+     "type": "per day",
+     "times": 3
+    },
+    "spellcasting": {
+     "ability": {
+      "index": "int",
+      "name": "INT",
+      "url": "/api/2024/ability-scores/int"
+     },
+     "dc": 14,
+     "components_required": [
+      "V",
+      "S",
+      "M"
+     ],
+     "spells": [
+      {
+       "index": "counterspell",
+       "name": "Counterspell",
+       "level": 3,
+       "url": "/api/2024/spells/counterspell"
+      },
+      {
+       "index": "shield",
+       "name": "Shield",
+       "level": 1,
+       "url": "/api/2024/spells/shield"
+      }
+     ]
+    }
+   }
+  ],
+  "legendary_actions": [],
+  "index": "mage",
+  "url": "/api/2024/monsters/mage",
+  "image": "/api/images/monsters/mage.png",
+  "hit_points_roll": "18d8",
+  "proficiencies": [
+   {
+    "value": 6,
+    "proficiency": {
+     "index": "saving-throw-int",
+     "name": "Saving Throw: INT",
+     "url": "/api/2024/proficiencies/saving-throw-int"
+    }
+   },
+   {
+    "value": 4,
+    "proficiency": {
+     "index": "saving-throw-wis",
+     "name": "Saving Throw: WIS",
+     "url": "/api/2024/proficiencies/saving-throw-wis"
+    }
+   },
+   {
+    "value": 6,
+    "proficiency": {
+     "index": "skill-arcana",
+     "name": "Skill: Arcana",
+     "url": "/api/2024/proficiencies/skill-arcana"
+    }
+   },
+   {
+    "value": 6,
+    "proficiency": {
+     "index": "skill-history",
+     "name": "Skill: History",
+     "url": "/api/2024/proficiencies/skill-history"
+    }
+   },
+   {
+    "value": 4,
+    "proficiency": {
+     "index": "skill-perception",
+     "name": "Skill: Perception",
+     "url": "/api/2024/proficiencies/skill-perception"
+    }
+   }
+  ],
+  "gear": "Wand",
+  "proficiency_bonus": 3,
+  "xp": 2300
+ },
+ {
+  "name": "Swarm of Crawling Claws",
+  "size": "Medium",
+  "type": "swarm of tiny undead",
+  "alignment": "neutral evil",
+  "armor_class": [
+   {
+    "value": 12
+   }
+  ],
+  "hit_points": 49,
+  "hit_dice": "11d8",
+  "speed": {
+   "walk": "30 ft.",
+   "climb": "30 ft."
+  },
+  "strength": 14,
+  "dexterity": 14,
+  "constitution": 11,
+  "intelligence": 5,
+  "wisdom": 10,
+  "charisma": 4,
+  "damage_resistances": [
+   "bludgeoning",
+   "piercing",
+   "slashing"
+  ],
+  "damage_vulnerabilities": [],
+  "damage_immunities": [
+   "necrotic",
+   "poison"
+  ],
+  "condition_immunities": [
+   {
+    "index": "charmed",
+    "name": "Charmed",
+    "url": "/api/2024/conditions/charmed"
+   },
+   {
+    "index": "exhaustion",
+    "name": "Exhaustion",
+    "url": "/api/2024/conditions/exhaustion"
+   },
+   {
+    "index": "frightened",
+    "name": "Frightened",
+    "url": "/api/2024/conditions/frightened"
+   },
+   {
+    "index": "grappled",
+    "name": "Grappled",
+    "url": "/api/2024/conditions/grappled"
+   },
+   {
+    "index": "incapacitated",
+    "name": "Incapacitated",
+    "url": "/api/2024/conditions/incapacitated"
+   },
+   {
+    "index": "paralyzed",
+    "name": "Paralyzed",
+    "url": "/api/2024/conditions/paralyzed"
+   },
+   {
+    "index": "petrified",
+    "name": "Petrified",
+    "url": "/api/2024/conditions/petrified"
+   },
+   {
+    "index": "poisoned",
+    "name": "Poisoned",
+    "url": "/api/2024/conditions/poisoned"
+   },
+   {
+    "index": "prone",
+    "name": "Prone",
+    "url": "/api/2024/conditions/prone"
+   },
+   {
+    "index": "restrained",
+    "name": "Restrained",
+    "url": "/api/2024/conditions/restrained"
+   },
+   {
+    "index": "stunned",
+    "name": "Stunned",
+    "url": "/api/2024/conditions/stunned"
+   }
+  ],
+  "senses": {
+   "blindsight": "30 ft.",
+   "passive_perception": 10
+  },
+  "languages": "Understands Common but can’t speak",
+  "challenge_rating": 3,
+  "special_abilities": [
+   {
+    "name": "Swarm",
+    "desc": "The swarm can occupy another creature’s space and vice versa, and the swarm can move through any opening large enough for a Tiny creature. The swarm can’t regain Hit Points or gain Temporary Hit Points."
+   }
+  ],
+  "actions": [
+   {
+    "name": "Swarm of Grasping Hands",
+    "desc": "Melee Attack Roll: +4, reach 5 ft. Hit: 20 (4d8 + 2) Necrotic damage, or 11 (2d8 + 2) Necrotic damage if the swarm is Bloodied. If the target is a Medium or smaller creature, it has the Prone condition.",
+    "damage": [
+     {
+      "damage_type": {
+       "index": "necrotic",
+       "name": "Necrotic",
+       "url": "/api/2024/damage-types/necrotic"
+      },
+      "damage_dice": "4d8+2"
+     },
+     {
+      "damage_type": {
+       "index": "necrotic",
+       "name": "Necrotic",
+       "url": "/api/2024/damage-types/necrotic"
+      },
+      "damage_dice": "2d8+2"
+     }
+    ],
+    "attack_bonus": 4
+   }
+  ],
+  "legendary_actions": [],
+  "index": "swarm-of-crawling-claws",
+  "url": "/api/2024/monsters/swarm-of-crawling-claws",
+  "image": "/api/images/monsters/swarm-of-crawling-claws-NYI.png",
+  "hit_points_roll": "11d8",
+  "proficiencies": [],
+  "proficiency_bonus": 2,
+  "xp": 700
+ },
+ {
+  "name": "Cloaker",
+  "size": "Large",
+  "type": "aberration",
+  "alignment": "chaotic neutral",
+  "armor_class": [
+   {
+    "value": 14
+   }
+  ],
+  "hit_points": 91,
+  "hit_dice": "14d10",
+  "speed": {
+   "walk": "10 ft.",
+   "fly": "40 ft."
+  },
+  "strength": 17,
+  "dexterity": 15,
+  "constitution": 12,
+  "intelligence": 13,
+  "wisdom": 14,
+  "charisma": 7,
+  "damage_resistances": [],
+  "damage_vulnerabilities": [],
+  "damage_immunities": [],
+  "condition_immunities": [
+   {
+    "index": "frightened",
+    "name": "Frightened",
+    "url": "/api/2024/conditions/frightened"
+   }
+  ],
+  "senses": {
+   "darkvision": "120 ft.",
+   "passive_perception": 12
+  },
+  "languages": "Deep Speech, Undercommon",
+  "challenge_rating": 8,
+  "special_abilities": [
+   {
+    "name": "Light Sensitivity",
+    "desc": "While in Bright Light, the cloaker has Disadvantage on attack rolls."
+   }
+  ],
+  "actions": [
+   {
+    "name": "Multiattack",
+    "desc": "The cloaker makes one Attach attack and two Tail attacks.",
+    "multiattack_type": "actions",
+    "actions": [
+     {
+      "action_name": "Attach",
+      "count": "1",
+      "type": "melee"
+     },
+     {
+      "action_name": "Tail",
+      "count": "2",
+      "type": "melee"
+     }
+    ]
+   },
+   {
+    "name": "Attach",
+    "desc": "Melee Attack Roll: +6, reach 5 ft. Hit: 13 (3d6 + 3) Piercing damage. If the target is a Large or smaller creature, the cloaker attaches to it. While the cloaker is attached, the target has the Blinded condition, and the cloaker can’t make Attach attacks against other targets. In addition, the cloaker halves the damage it takes (round down), and the target takes the same amount of damage. The cloaker can detach itself by spending 5 feet of movement. The target or a creature within 5 feet of it can take an action to try to detach the cloaker, doing so by succeeding on a DC 14 Strength (Athletics) check.",
+    "damage": [
+     {
+      "damage_type": {
+       "index": "piercing",
+       "name": "Piercing",
+       "url": "/api/2024/damage-types/piercing"
+      },
+      "damage_dice": "3d6+3"
+     }
+    ],
+    "dc": {
+     "dc_type": {
+      "index": "str",
+      "name": "STR",
+      "url": "/api/2024/ability-scores/str"
+     },
+     "dc_value": 14,
+     "success_type": "none"
+    },
+    "attack_bonus": 6
+   },
+   {
+    "name": "Tail",
+    "desc": "Melee Attack Roll: +6, reach 10 ft. Hit: 8 (1d10 + 3) Slashing damage.",
+    "damage": [
+     {
+      "damage_type": {
+       "index": "slashing",
+       "name": "Slashing",
+       "url": "/api/2024/damage-types/slashing"
+      },
+      "damage_dice": "1d10+3"
+     }
+    ],
+    "attack_bonus": 6
+   }
+  ],
+  "bonus_actions": [
+   {
+    "name": "Moan",
+    "desc": "Wisdom Saving Throw: DC 13, each creature in a 60-foot Emanation originating from the cloaker. Failure: The target has the Frightened condition until the end of the cloaker’s next turn. Success: The target is immune to this cloaker’s Moan for the next 24 hours.",
+    "dc": {
+     "dc_type": {
+      "index": "wis",
+      "name": "WIS",
+      "url": "/api/2024/ability-scores/wis"
+     },
+     "dc_value": 13,
+     "success_type": "none"
+    }
+   },
+   {
+    "name": "Phantasms",
+    "desc": "The cloaker casts the Mirror Image spell, requiring no spell components and using Wisdom as the spellcasting ability. The spell ends early if the cloaker starts or ends its turn in Bright Light.",
+    "usage": {
+     "type": "recharge after rest",
+     "rest_types": [
+      "short",
+      "long"
+     ]
+    },
+    "spellcasting": {
+     "ability": {
+      "index": "wis",
+      "name": "WIS",
+      "url": "/api/2024/ability-scores/wis"
+     },
+     "components_required": [],
+     "spells": [
+      {
+       "index": "mirror-image",
+       "name": "Mirror Image",
+       "level": 2,
+       "url": "/api/2024/spells/mirror-image"
+      }
+     ]
+    }
+   }
+  ],
+  "legendary_actions": [],
+  "index": "cloaker",
+  "url": "/api/2024/monsters/cloaker",
+  "image": "/api/images/monsters/cloaker.png",
+  "hit_points_roll": "14d10 + 14",
+  "proficiencies": [
+   {
+    "value": 5,
+    "proficiency": {
+     "index": "skill-stealth",
+     "name": "Skill: Stealth",
+     "url": "/api/2024/proficiencies/skill-stealth"
+    }
+   }
+  ],
+  "proficiency_bonus": 3,
+  "xp": 3900
+ },
+ {
+  "name": "Air Elemental",
+  "size": "Large",
+  "type": "elemental",
+  "alignment": "neutral",
+  "armor_class": [
+   {
+    "value": 15
+   }
+  ],
+  "hit_points": 90,
+  "hit_dice": "12d10",
+  "speed": {
+   "walk": "10 ft.",
+   "fly": "90 ft.",
+   "hover": true
+  },
+  "strength": 14,
+  "dexterity": 20,
+  "constitution": 14,
+  "intelligence": 6,
+  "wisdom": 10,
+  "charisma": 6,
+  "damage_resistances": [
+   "bludgeoning",
+   "lightning",
+   "piercing",
+   "slashing"
+  ],
+  "damage_vulnerabilities": [],
+  "damage_immunities": [
+   "poison",
+   "thunder"
+  ],
+  "condition_immunities": [
+   {
+    "index": "exhaustion",
+    "name": "Exhaustion",
+    "url": "/api/2024/conditions/exhaustion"
+   },
+   {
+    "index": "grappled",
+    "name": "Grappled",
+    "url": "/api/2024/conditions/grappled"
+   },
+   {
+    "index": "paralyzed",
+    "name": "Paralyzed",
+    "url": "/api/2024/conditions/paralyzed"
+   },
+   {
+    "index": "petrified",
+    "name": "Petrified",
+    "url": "/api/2024/conditions/petrified"
+   },
+   {
+    "index": "poisoned",
+    "name": "Poisoned",
+    "url": "/api/2024/conditions/poisoned"
+   },
+   {
+    "index": "prone",
+    "name": "Prone",
+    "url": "/api/2024/conditions/prone"
+   },
+   {
+    "index": "restrained",
+    "name": "Restrained",
+    "url": "/api/2024/conditions/restrained"
+   },
+   {
+    "index": "unconscious",
+    "name": "Unconscious",
+    "url": "/api/2024/conditions/unconscious"
+   }
+  ],
+  "senses": {
+   "darkvision": "60 ft.",
+   "passive_perception": 10
+  },
+  "languages": "Primordial (Auran)",
+  "challenge_rating": 5,
+  "special_abilities": [
+   {
+    "name": "Air Form",
+    "desc": "The elemental can enter a creature’s space and stop there. It can move through a space as narrow as 1 inch without expending extra movement to do so."
+   }
+  ],
+  "actions": [
+   {
+    "name": "Multiattack",
+    "desc": "The elemental makes two Thunderous Slam attacks.",
+    "multiattack_type": "actions",
+    "actions": [
+     {
+      "action_name": "Thunderous Slam",
+      "count": "2",
+      "type": "melee"
+     }
+    ]
+   },
+   {
+    "name": "Thunderous Slam",
+    "desc": "Melee Attack Roll: +8, reach 10 ft. Hit: 14 (2d8 + 5) Thunder damage.",
+    "damage": [
+     {
+      "damage_type": {
+       "index": "thunder",
+       "name": "Thunder",
+       "url": "/api/2024/damage-types/thunder"
+      },
+      "damage_dice": "2d8+5"
+     }
+    ],
+    "attack_bonus": 8
+   },
+   {
+    "name": "Whirlwind",
+    "desc": "Strength Saving Throw: DC 13, one Medium or smaller creature in the elemental’s space. Failure: 24 (4d10 + 2) Thunder damage, and the target is pushed up to 20 feet straight away from the elemental and has the Prone condition. Success: Half damage only.",
+    "damage": [
+     {
+      "damage_type": {
+       "index": "thunder",
+       "name": "Thunder",
+       "url": "/api/2024/damage-types/thunder"
+      },
+      "damage_dice": "4d10+2"
+     }
+    ],
+    "dc": {
+     "dc_type": {
+      "index": "str",
+      "name": "STR",
+      "url": "/api/2024/ability-scores/str"
+     },
+     "dc_value": 13,
+     "success_type": "half"
+    },
+    "usage": {
+     "type": "recharge on roll",
+     "dice": "1d6",
+     "min_value": 4
+    }
+   }
+  ],
+  "legendary_actions": [],
+  "index": "air-elemental",
+  "url": "/api/2024/monsters/air-elemental",
+  "image": "/api/images/monsters/air-elemental.png",
+  "hit_points_roll": "12d10 + 24",
+  "proficiencies": [],
+  "proficiency_bonus": 3,
+  "xp": 1800
+ }
+]
