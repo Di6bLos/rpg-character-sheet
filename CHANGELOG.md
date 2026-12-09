@@ -46,6 +46,54 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — My Blood, My Power on the board's spell tiles
+
+- [x] A damaging spell cast with My Blood, My Power from a battle tile rolls its damage (and asks
+      for Manual dice) like the plain cast, instead of only spending the Wound and actions.
+- [x] Summoning spells (Greater Shadow) keep their My Blood, My Power choice on the board: the
+      Wound payment needs no minions, and nothing past the summon's max or a second cast that
+      turn goes through.
+
+## 2026-12-08 — Stats and saves up the hero column
+
+- [x] The battle board's Nimble hero column shows Stats & saves straight under the Armor / Speed /
+      Init / Hit dice tiles, above mana or the class resource; the 5e column's Abilities & saves
+      sit under its AC / Speed / Init tiles the same way (PF2e already had its saves there).
+
+## 2026-12-08 — 20 heroes per player
+
+- [x] Players may keep up to 20 characters (was 5): the `characters` insert trigger and
+      `MAX_CHARACTERS`.
+- [x] The local seed gives `player@test.local` a level 7 hero of every Nimble class, each named
+      for its class ("Mage", "Berserker"…) so they're easy to switch between; a Nimble hero they
+      already have of a class is renamed and levelled up to 7 with its picks kept (`levelTo`'s
+      `from`) instead of made again. The seated Mage (formerly "Iriel") is level 7; the rest of
+      the Test Table party stays at 5.
+
+## 2026-12-08 — Board columns stay under the bar
+
+- [x] On desktop boards in windows 820px tall or less, the left and right columns' backdrop
+      no longer paints 6px over the board's top bar (it reached up 12px while the gap above
+      the columns shrinks to 6px there).
+
+## 2026-12-08 — Players see Nimble creature armor
+
+- [x] In Nimble campaigns players see each creature's Armor (None / Medium / Heavy): in the
+      initiative token's hover box (and its screen-reader label) and as a fixed first line on
+      its Bestiary entry, outside the facts the GM reveals. The stat blocks stay GM-only: the
+      members-only `campaign_creature_armor` RPC returns only the Armor line, and nothing in
+      5e or PF2e campaigns, where AC stays with the GM.
+- [ ] Apply `20261209130000_creature_armor.sql` to the hosted project.
+
+## 2026-12-08 — End turn passes the turn
+
+- [x] A player pressing End turn on their own turn on the battle board (Nimble, 5e, PF2e) now
+      passes the GM's initiative to the next combatant at once, as running out of actions
+      already did. Before, the sheet ended its turn ("waiting for your next turn") while the
+      tracker stayed on the hero until the GM pressed Next turn.
+- [x] The result banner under the actions has a Dismiss button beside Undo, so it can go
+      without waiting out the Undo countdown.
+
 ## 2026-12-08 — App bar on the campaign board
 
 - [x] On desktop and tablets the campaign board (Battle, Journal, Maps & images, NPCs) keeps the

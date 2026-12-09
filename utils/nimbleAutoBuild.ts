@@ -70,8 +70,9 @@ export function build(
 }
 
 /**
- * Levels the sheet up to `target`. `onInvalid` hears about any pick the rules
- * reject (the tests fail on it); by default an invalid pick throws.
+ * Levels the sheet up to `target`, from `from` (the sheet's current level, 1 for a new
+ * build). `onInvalid` hears about any pick the rules reject (the tests fail on it); by
+ * default an invalid pick throws.
  */
 export function levelTo(
   sheet: NimbleSheet,
@@ -80,8 +81,9 @@ export function levelTo(
   onInvalid: (key: string, problem: string | null) => void = (key, problem) => {
     if (problem) throw new Error(`${key}: ${problem}`)
   },
+  from = 1,
 ): void {
-  for (let level = 2; level <= target; level++) {
+  for (let level = from + 1; level <= target; level++) {
     const plan = nimbleLevelPlan(sheet, level)!
     const sub = plan.subclassChoice ? subclassSlug : undefined
     const picks = pickLevel(sheet, level, sub)

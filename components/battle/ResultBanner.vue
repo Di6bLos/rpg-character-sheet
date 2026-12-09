@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // The last result under the player's actions (`Actions`) and the GM's encounter (`Encounter`):
 // the line, where it went ("Posted to party chat", "Only you see this") and a button whose
-// border runs out around it as the banner's countdown: Undo while the action can be undone,
-// otherwise Dismiss. When the border is gone the banner hides; hovering or focusing it pauses
+// border runs out around it as the banner's countdown: Undo while the action can be undone
+// (with a Dismiss beside it, so the banner can go without waiting), otherwise Dismiss. When the border is gone the banner hides; hovering or focusing it pauses
 // the countdown. `hold` (a roll prompt with Manual dice) keeps it up with no countdown. A new
 // result (`seq`) shows it again and starts over.
 const props = withDefaults(
@@ -61,6 +61,17 @@ function onButton() {
       </svg>
       {{ undoLabel ? 'Undo' : 'Dismiss' }}
     </button>
+    <button
+      v-if="undoLabel"
+      type="button"
+      class="rbanner__btn rbanner__btn--plain"
+      data-track="Dismiss result"
+      aria-label="Dismiss this result"
+      title="Dismiss"
+      @click="shown = false"
+    >
+      Dismiss
+    </button>
   </p>
 </template>
 
@@ -112,6 +123,12 @@ function onButton() {
 
   .is-held & {
     border-color: color-mix(in srgb, var(--ok-text) 45%, transparent);
+  }
+
+  // Dismiss beside Undo: no border, as it has no countdown of its own.
+  &.rbanner__btn--plain {
+    margin-left: -4px;
+    border-color: transparent;
   }
 }
 

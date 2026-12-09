@@ -171,8 +171,9 @@ export function useBattleLive(): BattleLive | null {
  * table each time the hero is saved, and once the hero is out of actions on its turn
  * (the tracker says it's acting, Start turn ran), counts down AUTO_END_MS with a "Keep my
  * turn" button on the toast, then asks the GM's board to pass the turn. Gaining an action
- * back (Undo included), ending the turn by hand or the tracker moving on stops the countdown; keeping the
- * turn holds until the next turn.
+ * back (Undo included), ending the turn by hand or the tracker moving on stops the countdown;
+ * keeping the turn holds until the next turn. Ending the turn by hand passes it through
+ * `usePassTurn`, from the turn bars' End turn button.
  */
 export function useBattleLiveHero(
   editor: SheetEditor,
@@ -226,4 +227,33 @@ export function useBattleLiveHero(
     }, AUTO_END_MS)
   })
   onBeforeUnmount(stop)
+}
+
+/**
+ * End turn pressed by hand on the battle board's turn bar (every system): when the tracker
+ * has this hero acting and the click ended the sheet's turn, asks the GM's board to pass it
+ * at once, and ends the sheet-only Undo, which couldn't move the tracker back (the tracker's
+ * own End turn then finds the sheet already ended and changes nothing). Only the button
+ * passes, so an Undo of Start turn (which also leaves the turn not active) never does.
+ */
+export function usePassTurn(init: ReturnType<typeof useInitiative>) {
+  const live = useBattleLive()
+  const undo = useActionUndo()
+  const { draft, canEdit } = useSheet()
+  const acting = () => {
+    const row = init.rows.value.find((r) => r.id === init.turnId.value)
+    return row?.kind === 'pc' && row.character_id === draft.value.id
+  }
+  const turnActive = () => {
+    const s = draft.value.sheet as { turnActive?: boolean; turn?: { active?: boolean } }
+    return draft.value.system === 'nimble' ? !!s.turnActive : !!s.turn?.active
+  }
+  /** Runs the End turn step, then passes the turn when it ended the hero's tracker turn. */
+  return function endTurn(step: () => void) {
+    const mine = !!live && canEdit.value && acting() && turnActive()
+    step()
+    if (!mine || turnActive()) return
+    undo?.clear()
+    live.turnDone(draft.value.id)
+  }
 }

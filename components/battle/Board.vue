@@ -191,11 +191,13 @@ onBeforeUnmount(() => window.removeEventListener('resize', measure))
     min(var(--battle-right), max(260px, calc(100% - var(--battle-left) - 28px - 460px)));
   grid-template-rows: auto minmax(0, 1fr);
   gap: 6px 14px;
-  padding: 12px 20px 20px;
+  // The side columns' backdrop reaches up exactly this far, never over the bar above.
+  --cols-pad-top: 12px;
+  padding: var(--cols-pad-top) 20px 20px;
   min-height: 0;
 
   @media (max-height: 820px) {
-    padding-top: 6px;
+    --cols-pad-top: 6px;
   }
 }
 
@@ -220,7 +222,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', measure))
     content: '';
     position: absolute;
     z-index: -1;
-    top: -12px;
+    top: calc(-1 * var(--cols-pad-top));
     bottom: 0;
     background: var(--page-bg);
     background-color: var(--page-base);

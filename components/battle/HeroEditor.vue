@@ -53,13 +53,15 @@ if (!props.solo) {
     useBattleLiveHero(editor, tracker)
   } else if (system === 'pf2e') {
     usePf2eTrackerTurnSteps(editor, tracker)
-    // Party cards stay live (the automatic turn pass reads Nimble's actions, so it stays off).
+    // Party cards stay live and End turn passes the turn (the out-of-actions pass reads
+    // Nimble's actions, so it stays off).
     if (!props.basic) useBattleLiveHero(editor, tracker)
   } else if (system === 'dnd5e') {
     useDnd5eTrackerTurnSteps(editor, tracker)
     if (!props.basic) {
       useDnd5eBoardSummons(editor, { ...tracker, downSummons: toRef(props, 'downSummons') })
-      // Party cards stay live (the automatic turn pass reads Nimble's actions, so it stays off).
+      // Party cards stay live and End turn passes the turn (the out-of-actions pass reads
+      // Nimble's actions, so it stays off).
       useBattleLiveHero(editor, tracker)
     }
   }

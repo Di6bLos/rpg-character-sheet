@@ -109,6 +109,19 @@ describe("castWays (SpellCard cast buttons as a tile's picks)", () => {
     )
   })
 
+  it('holds every way but the plain cast with `hold` (a summon at its max)', () => {
+    const ways = castWays({ ...spell, bloodLabel: 'Cast · 1 Wound' }, 'At the max', 'At the max')
+    expect(ways.map((w) => w.unavailable)).toEqual([
+      'At the max',
+      'At the max',
+      'At the max',
+      'At the max',
+    ])
+    // Short of minions blocks the plain cast only: the Wound payment needs none.
+    const short = castWays({ ...spell, bloodLabel: 'Cast · 1 Wound' }, 'Needs 1 minion')
+    expect(short[1]).toMatchObject({ key: 'blood', unavailable: '' })
+  })
+
   it('is just the plain cast when the spell has no other way', () => {
     expect(castWays({ ...spell, alts: [] }, '')).toHaveLength(1)
   })

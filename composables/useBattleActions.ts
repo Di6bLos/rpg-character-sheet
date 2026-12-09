@@ -47,6 +47,8 @@ export interface BattleGrip {
   toggle: () => void
   /** Why it can't be turned on now; '' or absent when it can. */
   why?: string
+  /** 5e: a rider's damage type to choose while it's on (RiderPicks' select). */
+  types?: { options: string[]; at: string; set: (type: string) => void }
 }
 
 export type BattleTile = BattleAction & {
@@ -71,7 +73,7 @@ export type BattleTile = BattleAction & {
   oddsText?: string
   /** The weapon card's toggles (5e: Two hands, Off-hand, Sneak Attack, riders; Nimble: +1d4, Zealot). */
   grips?: BattleGrip[]
-  /** Nimble: the weapon's properties with their rules (the sheet card's SheetRuleList). */
+  /** A weapon's properties (5e: and its mastery) with their rules, the sheet card's SheetRuleList. */
   ruleParts?: { label: string; title?: string; text?: string }[]
   /** Nimble: the hero's Key Stat, so the details read "KEY" as a number (NimbleRulesText). */
   keyValue?: { value: number; stats: NimbleStat[] } | null
@@ -211,8 +213,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     plain: string,
     use: () => void,
     roll = false,
+    hold = '',
   ): { unavailable?: string; choices?: BattleChoice[] } {
-    const ways = castWays(s, plain)
+    const ways = castWays(s, plain, hold)
     if (ways.length < 2) return {}
     return {
       unavailable: ways.some((w) => w.unavailable === '') ? '' : plain,
@@ -222,7 +225,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           w.key === ''
             ? use
             : w.key === 'blood'
-              ? () => spells.cast(s, true)
+              ? () => spells.cast(s, true, undefined, roll)
               : () => spells.cast(s, false, w.key as AltKey, roll),
       })),
     }
@@ -346,7 +349,16 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
                       ? `Needs ${s.cost}`
                       : 'Not enough mana'
                     : '')
-        const picks = free || summon ? {} : castChoices(s, unavailable, () => spells.cast(s))
+        // A summon keeps its Wound payment (Greater Shadow with My Blood, My Power), which needs
+        // no minions, but nothing past the max or a second cast this turn.
+        const hold = summon
+          ? full(summon.summon)
+            ? 'At the max'
+            : s.used
+              ? 'Used this turn'
+              : ''
+          : ''
+        const picks = free ? {} : castChoices(s, unavailable, () => spells.cast(s), false, hold)
         const open = picks.unavailable ?? unavailable
         return {
           ...base,

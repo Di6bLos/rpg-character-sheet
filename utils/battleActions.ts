@@ -104,7 +104,8 @@ export interface CastWay {
  * SpellCard's cast buttons as picks: the plain cast (`plain`: why it can't be cast now), My
  * Blood, My Power's Wound and each alternate cost (Invoke Chaos, temp HP, half your HP…),
  * each with why it can't be used now; '' when it can. A free alternate skips the turn and
- * action checks, as on the card.
+ * action checks, as on the card. `hold` stops every way but the plain one (a summon at its
+ * max): the plain cast's own reason already says it.
  */
 export function castWays(
   s: {
@@ -117,16 +118,20 @@ export function castWays(
     noActions: boolean
   },
   plain: string,
+  hold = '',
 ): CastWay[] {
   const held =
-    s.needs || s.notNow || (s.busy ? 'Finish casting first' : s.noActions ? 'No actions left' : '')
+    hold ||
+    s.needs ||
+    s.notNow ||
+    (s.busy ? 'Finish casting first' : s.noActions ? 'No actions left' : '')
   return [
     { key: '', label: s.label, unavailable: plain },
     ...(s.bloodLabel ? [{ key: 'blood', label: s.bloodLabel, unavailable: held }] : []),
     ...s.alts.map((a) => ({
       key: a.key,
       label: a.label,
-      unavailable: s.needs || a.why || (a.free ? '' : held),
+      unavailable: hold || s.needs || a.why || (a.free ? '' : held),
     })),
   ]
 }
