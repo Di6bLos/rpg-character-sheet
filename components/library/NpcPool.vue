@@ -2,7 +2,8 @@
 // Library → NPCs & monsters: the shared pool (official entries from the rulebooks
 // and approved player suggestions). GMs can pull any of them into a campaign.
 import type { PoolNpc } from '~/types'
-import { CREATURE_TYPES, SOURCE_FILTERS, npcSourceLabel } from '~/utils/creatureTypes'
+import { CREATURE_TYPES, POOL_SORTS, SOURCE_FILTERS, npcSourceLabel } from '~/utils/creatureTypes'
+import { creatureLevel } from '~/utils/npcStatBlock'
 import { SYSTEMS, systemLabel } from '~/utils/systems'
 
 const auth = useAuthStore()
@@ -10,8 +11,19 @@ const campaigns = useCampaignStore()
 const npcs = useNpcStore()
 const snackbar = useSnackbarStore()
 
-const { system, creatureType, source, q, list, loading, loadingMore, hasMore, loadMore, forget } =
-  useNpcPoolSearch(60)
+const {
+  system,
+  creatureType,
+  source,
+  q,
+  sort,
+  list,
+  loading,
+  loadingMore,
+  hasMore,
+  loadMore,
+  forget,
+} = useNpcPoolSearch(60)
 onMounted(() => void campaigns.fetchMine())
 // ?q= opens the tab on one name (Settings → "View" an approved suggestion).
 const route = useRoute()
@@ -109,6 +121,12 @@ async function remove() {
             <option v-for="s in SYSTEMS" :key="s.id" :value="s.id">{{ s.label }}</option>
           </select>
         </div>
+        <div class="field">
+          <label for="pool-sort">Sort by</label>
+          <select id="pool-sort" v-model="sort" class="input">
+            <option v-for="o in POOL_SORTS" :key="o.value" :value="o.value">{{ o.label }}</option>
+          </select>
+        </div>
       </template>
     </LibraryTools>
 
@@ -133,7 +151,7 @@ async function remove() {
           <span class="pool__text">
             <strong>{{ n.name }}</strong>
             <small>{{
-              [n.stat_block.type || n.stat_block.creatureType, n.level ? `Level ${n.level}` : '']
+              [n.stat_block.type || n.stat_block.creatureType, creatureLevel(n)]
                 .filter(Boolean)
                 .join(' · ')
             }}</small>

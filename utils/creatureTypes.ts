@@ -1,4 +1,4 @@
-import type { CreatureType, NpcKind, NpcSource, NpcSourceFilter } from '~/types'
+import type { CreatureType, NpcKind, NpcSource, NpcSourceFilter, PoolSort } from '~/types'
 
 export const CREATURE_TYPES: CreatureType[] = [
   'Aberration',
@@ -47,3 +47,10 @@ export function npcSourceLabel(n: { source: NpcSource; source_ref?: string | nul
   if (n.source_ref?.startsWith('Cairn (converted)')) return 'Cairn (converted)'
   return n.source === 'official' ? 'Official' : 'Homebrew'
 }
+
+/** Options for the pool's Sort dropdown; "Level" is the Challenge Rating for 5e. */
+export const POOL_SORTS: { value: PoolSort; label: string }[] = [
+  { value: 'name', label: 'Name' },
+  { value: 'level', label: 'Level / CR, lowest first' },
+  { value: 'level-desc', label: 'Level / CR, highest first' },
+]

@@ -8,6 +8,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { BESTIARY_PORTRAITS } from '../data/bestiaryPortraits'
 import { type SrdMonster, dnd5eBestiaryRows } from '../utils/dnd5eBestiary'
 import { migrationTimestamp, npcSeedSql } from './lib/npcSeed'
 
@@ -24,7 +25,10 @@ const spells = JSON.parse(
   readFileSync(join(ROOT, 'data', 'dnd5e', 'generated', 'spells.json'), 'utf8'),
 ) as { slug: string; level: number }[]
 const levels = new Map(spells.map((s) => [s.slug, s.level]))
-const rows = dnd5eBestiaryRows(monsters, (index) => levels.get(index))
+const rows = dnd5eBestiaryRows(monsters, (index) => levels.get(index)).map((r) => ({
+  ...r,
+  image_path: BESTIARY_PORTRAITS[r.slug]?.[0] ?? null,
+}))
 const DIR = join(ROOT, 'supabase', 'migrations')
 const file = join(DIR, `${migrationTimestamp(DIR)}_dnd5e_srd_bestiary.sql`)
 

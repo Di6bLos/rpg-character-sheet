@@ -19,6 +19,8 @@
     "test": "vitest run",
     "seed:bestiary": "tsx scripts/bestiary-seed.ts",
     "seed:bestiary:dnd5e": "tsx scripts/dnd5e-bestiary-seed.ts",
+    "seed:bestiary:pf2e": "tsx scripts/pf2e-bestiary-seed.ts",
+    "seed:bestiary:portraits": "tsx scripts/bestiary-portraits-seed.ts",
     "dnd5e:data": "tsx scripts/dnd5e-data.ts",
     "dnd5e:fetch": "tsx scripts/dnd5e-fetch.ts",
     "dnd5e:rules": "tsx scripts/dnd5e-rules.ts",
