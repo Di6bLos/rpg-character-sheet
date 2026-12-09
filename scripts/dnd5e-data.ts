@@ -60,6 +60,8 @@ import {
   skillChoice,
   slug,
   spellFacts,
+  splitDuration,
+  mendSpill,
   spellHeader,
   srdSummary,
 } from './lib/dnd5eRules'
@@ -710,19 +712,53 @@ for (const link of new Set(wikiSpellLinks)) {
         `SRD spell without a header line: ${s.name}: ${JSON.stringify(blocks.slice(0, 3))}`,
       )
     const head = spellHeader((headerLine as { text: string }).text)!
+    // Where the PDF lost the labels' bold (Instant Summons, p. 143), the four stats come as one
+    // plain paragraph: "Casting Time: 1 minute or Ritual Range: Touch Components: … Duration: …".
+    const plainStats = blocks.find(
+      (b) =>
+        b.kind === 'para' && /^Casting Time:.*\bRange:.*\bComponents:.*\bDuration:/.test(b.text),
+    ) as { text: string } | undefined
+    const plain = plainStats?.text.match(
+      /^Casting Time:\s*(?<ct>.*?)\s+Range:\s*(?<r>.*?)\s+Components:\s*(?<c>.*?)\s+Duration:\s*(?<d>.*)$/,
+    )?.groups
+    const PLAIN: Record<string, string | undefined> = {
+      'Casting Time': plain?.ct,
+      Range: plain?.r,
+      Components: plain?.c,
+      Duration: plain?.d,
+    }
+    // Some spells print "**Component:**" (Barkskin, Guidance, the smites…).
+    const label = (k: string) =>
+      new RegExp(`^\\*\\*${k === 'Components' ? 'Components?' : k}:\\*\\*\\s*`)
     const stat = (k: string) =>
       (
-        blocks.find((b) => b.kind === 'para' && b.text.startsWith(`**${k}:**`)) as
+        blocks.find((b) => b.kind === 'para' && label(k).test(b.text)) as
           | { text: string }
           | undefined
       )?.text
-        .replace(`**${k}:**`, '')
-        .trim() ?? ''
-    const bodyBlocks = blocks.filter(
+        .replace(label(k), '')
+        .trim() ??
+      PLAIN[k]?.trim() ??
+      ''
+    // A table row split by a page break can land after the Duration line (`DURATION_SPILLS`).
+    const { duration, spill } = splitDuration(stat('Duration'))
+    let bodyBlocks = blocks.filter(
       (b) =>
         b !== headerLine &&
-        !(b.kind === 'para' && /^\*\*(Casting Time|Range|Components|Duration):\*\*/.test(b.text)),
+        b !== plainStats &&
+        !(b.kind === 'para' && /^\*\*(Casting Time|Range|Components?|Duration):\*\*/.test(b.text)),
     )
+    if (spill) {
+      const rowBlocks = bodyBlocks.filter((b) => b.kind === 'row')
+      const mended = mendSpill(
+        sl,
+        rowBlocks.map((b) => b.cells),
+        spill,
+      )
+      bodyBlocks = bodyBlocks.map((b) =>
+        b.kind === 'row' ? { ...b, cells: mended[rowBlocks.indexOf(b)]! } : b,
+      )
+    }
     const hiIdx = bodyBlocks.findIndex(
       (b) =>
         b.kind === 'para' &&
@@ -739,7 +775,7 @@ for (const link of new Set(wikiSpellLinks)) {
         castingTime: stat('Casting Time'),
         range: stat('Range'),
         components: stat('Components'),
-        duration: stat('Duration'),
+        duration,
       },
       text,
       hiText,
