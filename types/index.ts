@@ -418,6 +418,9 @@ export type NpcKind = 'monster' | 'humanoid'
 export type NpcSource = 'official' | 'homebrew'
 /** Source filter in the NPC lists: a stored source, or AI drafts (any source). */
 export type NpcSourceFilter = NpcSource | 'ai'
+
+/** The NPC pool's order: by name, or by level / Challenge Rating, lowest or highest first. */
+export type PoolSort = 'name' | 'level' | 'level-desc'
 /** Broad creature type every NPC list can filter by (list in `utils/creatureTypes.ts`). */
 export type CreatureType =
   | 'Aberration'

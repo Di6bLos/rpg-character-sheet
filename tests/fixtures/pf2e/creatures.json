@@ -1,0 +1,134 @@
+[
+  {
+    "name": "Adult Diabolic Dragon",
+    "level": 15,
+    "traits": [
+      "Divine",
+      "Dragon",
+      "Unholy",
+      "Huge"
+    ],
+    "perception": 26,
+    "ac": 36,
+    "hp": 285,
+    "book": "Monster Core",
+    "page": 113,
+    "markdown": "# Adult Diabolic Dragon\n\nHell, according to some theologians, is a living entity in and of itself. Diabolic dragons, these scholars argue, are just extensions of the plane, living creatures that break off from Hell to enact its will. Whether this is true or whether diabolical dragons are simply the reborn souls of dragons sent to Hell, the fact remains that these dragons are powerful, cunning, and tyrannical. Every diabolic dragon's goal is to further Hell's will, though how this happens can vary. Regardless of their goals, these dragons always approach newcomers with an unsettling calmness.\n\n**Recall Knowledge - Dragon**\n(Arcana): DC 34\n\n**Unspecific Lore**: DC 32\n\n**Specific Lore**: DC 29\n\n## Adult Diabolic Dragon · Creature 15\n\n**Traits** Huge, Divine, Dragon, Unholy\n\n**Source** Monster Core pg. 113\n\n**Perception** +26; greater darkvision, scent (imprecise) 60 feet, smoke vision\n\n**Languages**\nCommon, Diabolic, Draconic, Empyrean, Necril, Pyric\n\n**Skills**\nAcrobatics +27, Athletics +30, Deception +26, Diplomacy +28, Hell Lore +24, Intimidation +26, Legal Lore +26, Religion +26, Society +24, Thievery +27\n\n**Str** +8\n\n**Dex** +4\n\n**Con** +6\n\n**Int** +3\n\n**Wis** +5\n\n**Cha** +5\n\n**Smoke Vision** Smoke doesn't impair the dragon's vision; they ignore the concealed condition from smoke.\n\n---\n\n**AC** 36\n\n**Fort** +29\n\n**Ref** +25\n\n**Will** +26\n\n+2 status to all saves vs. divine\n\n**HP** 285\n\n**Immunities**\nfire, paralyzed, sleep\n\n**Weaknesses**\nholy 10\n\n**Frightful Presence** (aura, emotion, fear, mental) 90 feet, DC 34\n**Hell's Sting** ↺ (divine, mental, unholy) **Trigger** The dragon is critically hit with a melee attack; **Effect** The dragon channels the rancor of Hell back through the body of their foe, overwhelming it with an infernal assault on the mind. The triggering creature takes 8d6 mental damage with a DC 36 basic Will save. Holy creatures use an outcome one degree of success worse than they roll on their saving throw.\n**Reactive Strike** ↺\n\n---\n\n**Speed** 60 feet, fly 150 feet\n\n**Melee**\n◆\njaws +30 (Fire, reach 15 feet, Magical, Unholy),\n**Damage** 3d12+11 piercing plus 2d6 fire\n\n**Melee**\n◆\nclaws +30 (Agile, Fire, Magical, Unholy, reach 10 feet),\n**Damage** 3d8+11 piercing plus 2d6 fire and Grab\n\n**Melee**\n◆\ntail +28 (Fire, reach 20 feet, Magical, Unholy),\n**Damage** 3d8+11 bludgeoning plus 2d6 fire and Improved Knockdown\n\n**Divine Innate Spells** DC 34, attack +26\n- **Cantrips (8th)**\nIgnition\n- **7th**\nDivine Immolation, Interplanar Teleport (at will; self only), Wall of Fire (at will)\n\n**Diabolic Fire**   Any fire damage that a diabolic dragon deals, including fire damage from spells, is imbued with the unholy power of Hell to scorch the spirit as well. A creature takes spirit damage instead of fire damage if that would be more detrimental to the creature (as determined by the GM). A diabolic dragon is immune to the diabolic fire of other diabolic dragons, the fire from _divine immolation_, and similar effects.\n\n**Draconic Frenzy** ◆◆  The dragon makes two claw Strikes and one tail Strike in any order.\n\n**Draconic Momentum**   The dragon recharges their Hellfire Breath whenever they score a critical hit with a Strike.\n\n**Hellfire Breath** ◆◆ (Divine, Fire, Unholy) The dragon unleashes a blast of infernal fire that deals 16d6 fire damage in a 50-foot cone (DC 36 basic Reflex save). The dragon can't use Hellfire Breath again for 1d4 rounds.",
+    "familyAbilities": {
+      "Grab": "Requirements The monster's last action was a successful Strike that lists Grab in its damage entry, or the monster has a creature grabbed or restrained; Effect If used after a Strike, the monster attempts to Grapple the creature using the body part it attacked with. This attempt neither applies nor counts toward the creature's multiple attack penalty. The monster can instead use Grab and choose one creature it's grabbing or restraining with an appendage that has Grab to automatically extend that condition to the end of the monster's next turn.",
+      "Knockdown": "Requirements The monster's last action was a successful Strike that lists Knockdown in its damage entry; Effect The monster attempts to Trip the creature. This attempt neither applies nor counts toward the monster's multiple attack penalty.",
+      "Reactive Strike": "Trigger A creature within the monster's reach uses a manipulate action or a move action, makes a ranged attack, or leaves a square during a move action it's using; Effect The monster attempts a melee Strike against the triggering creature. If the attack is a critical hit and the trigger was a manipulate action, the monster disrupts that action. This Strike doesn't count toward the monster's multiple attack penalty, and its multiple attack penalty doesn't apply to this Strike.",
+      "Frightful Presence": "(aura, emotion, fear, mental) A creature that first enters the area must attempt a Will save. Regardless of the result of the saving throw, the creature is temporarily immune to this monster's Frightful Presence for 1 minute. Critical Success The creature is unaffected by the presence. Success The creature is frightened 1. Failure The creature is frightened 2. Critical Failure The creature is frightened 4.",
+      "Improved Knockdown": "The monster can use Grab, Knockdown, or Push (as appropriate) as a free action triggered by a hit with its initial attack. A monster with Improved Grab still needs to spend an action to extend the duration for creatures it already has grabbed.",
+      "Source": "Monster Core pg. 112"
+    },
+    "abilityActions": {
+      "Grab": "◆",
+      "Knockdown": "◆",
+      "Improved Knockdown": "◇"
+    }
+  },
+  {
+    "name": "Giant Mantis",
+    "level": 3,
+    "traits": [
+      "Animal",
+      "Large"
+    ],
+    "perception": 9,
+    "ac": 18,
+    "hp": 40,
+    "book": "Monster Core",
+    "page": 229,
+    "markdown": "# Giant Mantis\n\nThese massive cousins of praying mantises stand taller than an average human.\n\n**Recall Knowledge - Animal**\n(Nature): DC 18\n\n**Unspecific Lore**: DC 16\n\n**Specific Lore**: DC 13\n\n## Giant Mantis · Creature 3\n\n**Traits** Large, Animal\n\n**Source** Monster Core pg. 229\n\n**Perception** +9; darkvision\n\n**Languages**\n\n**Skills**\nAcrobatics +8, Athletics +10, Stealth +12\n\n**Str** +5\n\n**Dex** +3\n\n**Con** +3\n\n**Int** -5\n\n**Wis** +2\n\n**Cha** +0\n\n---\n\n**AC** 18\n\n**Fort** +10\n\n**Ref** +12\n\n**Will** +7\n\n**HP** 40\n\n---\n\n**Speed** 25 feet, climb 25 feet, fly 20 feet\n\n**Melee**\n◆\nleg +12 (Agile, reach 10 feet),\n**Damage** 1d10+5 piercing plus Capturing Grab\n\n**Melee**\n◆\nmandibles + 12,\n**Damage** 1d12+5 piercing\n\n**Capturing Grab** ◆  This ability functions as Grab, plus on a success, the mantis can choose to pull the creature adjacent to it, then makes a mandibles Strike against the creature. This extra benefit doesn't apply when the mantis maintains the Grab.\n\n**Lunging Strike** ◆◆  The giant mantis lunges forward, making a leg Strike with an extended reach of 20 feet. If it hits, the mantis can use Capturing Grab after the Strike even if the creature is out of reach.\n\n**Sudden Strike**   On the first round of combat, creatures that haven't acted are off-guard to the giant mantis.",
+    "familyAbilities": {
+      "Source": "Monster Core pg. 229"
+    },
+    "abilityActions": {}
+  },
+  {
+    "name": "Goblin Warrior",
+    "level": -1,
+    "traits": [
+      "Goblin",
+      "Humanoid",
+      "Small"
+    ],
+    "perception": 2,
+    "ac": 16,
+    "hp": 6,
+    "book": "Monster Core",
+    "page": 174,
+    "markdown": "# Goblin Warrior\n\nThe frontline fighters of goblin tribes prefer to fight in large groups— especially when they can outnumber their foes at least three to one.\n\n**Recall Knowledge - Humanoid**\n(Society): DC 13\n\n**Unspecific Lore**: DC 11\n\n**Specific Lore**: DC 8\n\n## Goblin Warrior · Creature -1\n\n**Traits** Small, Goblin, Humanoid\n\n**Source** Monster Core pg. 174\n\n**Perception** +2; darkvision\n\n**Languages**\nCommon, Goblin\n\n**Skills**\nAcrobatics +5, Athletics +2, Nature +1, Stealth +5\n\n**Str** +0\n\n**Dex** +3\n\n**Con** +1\n\n**Int** +0\n\n**Wis** -1\n\n**Cha** +1\n\n**Items**\nDogslicer, Leather Armor, Shortbow (10 arrows)\n\n---\n\n**AC** 16\n\n**Fort** +5\n\n**Ref** +7\n\n**Will** +3\n\n**HP** 6\n\n**Goblin Scuttle** ↺ **Trigger** A goblin ally ends a move action adjacent to the warrior; **Effect** The goblin warrior Steps.\n\n---\n\n**Speed** 25 feet\n\n**Melee**\n◆\ndogslicer +7 (Agile, Backstabber, Finesse),\n**Damage** 1d6 slashing\n\n**Ranged**\n◆\nshortbow +7 (deadly d10, range increment 60 feet, reload 0),\n**Damage** 1d6 piercing",
+    "familyAbilities": {
+      "Source": "Monster Core pg. 174"
+    },
+    "abilityActions": {}
+  },
+  {
+    "name": "Hydra",
+    "level": 6,
+    "traits": [
+      "Beast",
+      "Huge"
+    ],
+    "perception": 17,
+    "ac": 23,
+    "hp": 90,
+    "book": "Monster Core",
+    "page": 204,
+    "markdown": "# Hydra\n\nHydras are multiheaded, foul-tempered serpentine beasts with voracious appetites, widely feared for their regeneration abilities.\n\n**Recall Knowledge - Beast**\n(Arcana, Nature): DC 22\n\n**Unspecific Lore**: DC 20\n\n**Specific Lore**: DC 17\n\n## Hydra · Creature 6\n\n**Traits** Huge, Beast\n\n**Source** Monster Core pg. 204\n\n**Perception** +17; low-light vision, scent (imprecise) 30 feet\n\n**Languages**\n\n**Skills**\nAthletics +17, Stealth +12\n\n**Str** +7\n\n**Dex** +4\n\n**Con** +5\n\n**Int** -3\n\n**Wis** +2\n\n**Cha** -1\n\n---\n\n**AC** 23 all-around vision\n\n**Fort** +15\n\n**Ref** +12\n\n**Will** +10\n\nall-around vision\n\n**HP** 90\n(body, head regrowth)\n, regeneration hydra\n**HP** (head) 15\n\n**Immunities**\narea damage\n\n**Weaknesses**\nslashing 5\n\n**Head Regrowth** A hydra ordinarily has five heads. A creature can attempt to sever one of the hydra's heads by specifically targeting it and dealing damage equal to the head's Hit Points. A head that is not completely severed returns to full Hit Points at the end of any creature's turn.\n A hydra can regrow a severed head using hydra regeneration. A creature can prevent this regrowth by dealing acid or fire damage to the stump, cauterizing it. Single-target acid or fire effects need to be targeted at a specific stump, but effects that deal splash damage or affect areas covering the hydra's whole space cauterize all stumps if they deal acid or fire damage. If the attack that severs a head deals any acid or fire damage, the stump is cauterized instantly. If all five heads are cauterized, the hydra dies.\n**Hydra Regeneration** The hydra has regeneration equal to 3 × the number of heads it has. If a hydra's body is missing any heads and the remaining stumps have not been cauterized, the hydra attempts a DC 25 Fortitude save after it regains Hit Points from regeneration. On a success, one uncauterized stump regrows two heads; on a critical success, two uncauterized stumps regrow into two heads each. The hydra can never grow more than double the number of heads it ordinarily has. The hydra's regeneration only fully deactivates if all its heads are severed and all stumps are cauterized, at which point it dies.\n**Reactive Heads** A hydra gains an extra reaction per round for each of its heads beyond the first, which it can use only to make Reactive Strikes. It can't use more than 1 reaction on the same triggering action, even if a creature leaves several squares within its reach, and the hydra must use a different head for each Reactive Strike it makes. Whenever one of the hydra's heads is severed, the hydra loses 1 of its extra reactions per round.\n**Reactive Strike** ↺ (see reactive heads)\n\n---\n\n**Speed** 25 feet, swim 25 feet\n\n**Melee**\n◆\nfangs +16 (reach 10 feet),\n**Damage** 2d6+7 piercing\n\n**Focused Assault** ◆◆  The hydra attacks a single target with its heads, overwhelming its foe with multiple attacks and leaving almost nowhere to dodge. The hydra Strikes with its fangs. On a successful attack, the hydra deals damage from its fangs Strike to the target, plus an additional 1d6 damage for every head it has beyond the first. On a failure (but not a critical failure), the hydra deals the damage from one fangs Strike to the target creature. This Strike counts as a number of attacks equal to the number of heads the hydra has toward the hydra's multiple attack penalty.\n\n**Storm of Jaws** ◆◆  The hydra makes a number of Strikes up to its number of heads, each against a different target. These attacks count toward the hydra's multiple attack penalty, but the multiple attack penalty doesn't increase until after the hydra makes all its attacks.\n\n## Variant Hydras\n\nScholars of bestial lore can describe several hydra variations. Though rare, hydras with more than five heads live in very isolated areas, sometimes guarding incredibly powerful artifacts. Legendary, 12-headed miasma hydras dwell in horribly polluted and dangerous swamps. Perhaps the most unexpected danger are newly hatched hydra larvae, born hungry in shallow bogs.",
+    "familyAbilities": {
+      "Reactive Strike": "Trigger A creature within the monster's reach uses a manipulate action or a move action, makes a ranged attack, or leaves a square during a move action it's using; Effect The monster attempts a melee Strike against the triggering creature. If the attack is a critical hit and the trigger was a manipulate action, the monster disrupts that action. This Strike doesn't count toward the monster's multiple attack penalty, and its multiple attack penalty doesn't apply to this Strike.",
+      "Source": "Howl of the Wild pg. 164"
+    },
+    "abilityActions": {}
+  },
+  {
+    "name": "Lich",
+    "level": 12,
+    "traits": [
+      "Rare",
+      "Undead",
+      "Unholy",
+      "Medium"
+    ],
+    "perception": 20,
+    "ac": 31,
+    "hp": 190,
+    "book": "Monster Core",
+    "page": 219,
+    "markdown": "# Lich\n\nA wizard whose insatiable desire for arcane power eclipsed their mortal life, the lich is a truly devious and versatile spellcaster.\n\n**Recall Knowledge - Undead**\n(Religion): DC 35\n\n**Unspecific Lore**: DC 33\n\n**Specific Lore**: DC 30\n\n## Lich · Creature 12\n\n**Traits** Rare, Medium, Undead, Unholy\n\n**Source** Monster Core pg. 219\n\n**Perception** +20; darkvision\n\n**Languages**\nAklo, Chthonian, Common, Diabolic, Draconic, Elven, Necril, Sakvroth\n\n**Skills**\nArcana +28, Crafting +24, Deception +17, Diplomacy +19, Religion +22, Stealth +20\n\n**Str** +0\n\n**Dex** +4\n\n**Con** +0\n\n**Int** +6\n\n**Wis** +4\n\n**Cha** +3\n\n**Items**\n_invisibility potion_, _scroll of teleport_, _greater staff of fire_\n\n---\n\n**AC** 31\n\n**Fort** +17\n\n**Ref** +21\n\n**Will** +23\n\n+1 status to all saves vs. vitality\n\n**HP** 190\n(void healing, rejuvenation)\n\n**Immunities**\nbleed, death effects, disease, paralyzed, poison, unconscious\n\n**Resistances**\ncold 10, physical 10 (except magical bludgeoning)\n\n**Frightful Presence** (aura, emotion, fear, mental) 60 feet, DC 29\n**Counterspell** ↺ **Trigger** A creature casts a spell the lich has prepared; **Effect** The lich expends a prepared spell to counter the triggering creature's casting of that same spell. The lich loses their spell slot as if they had cast the triggering spell. The lich then attempts to counteract the triggering spell.\n\n---\n\n**Speed** 25 feet\n\n**Melee**\n◆\nhand +24 (Finesse, Magical),\n**Damage** 4d8 void plus siphon life\n\n**Arcane Prepared Spells** DC 36, attack +26\n- **Cantrips (6th)**\nDetect Magic, Frostbite, Message, Shield, Telekinetic Hand\n- **1st**\nEnfeeble (×2), Fleet Step, Sure Strike\n- **2nd**\nBlur, False Vitality, Resist Energy, See the Unseen\n- **3rd**\nBlindness, Force Barrage, Locate, Vampiric Feast\n- **4th**\nDispel Magic, Fire Shield, Fly, Translocate\n- **5th**\nHowling Blizzard (×2), Toxic Cloud, Wall of Ice\n- **6th**\nChain Lightning, Dominate, Vampiric Exsanguination\n\n**Drain Soul Cage** ◇  6th rank\n\n**Siphon Life**   DC 34\n\n**Steady Spellcasting**   If a reaction would disrupt the lich's spellcasting action, the lich attempts a DC 15 flat check. On a success, the action isn't disrupted.",
+    "familyAbilities": {
+      "Frightful Presence": "(aura, emotion, fear, mental) 60 feet, DC 30",
+      "Source": "Monster Core pg. 218",
+      "Immunities": "bleed, death effects, disease, paralyzed, poison, unconscious",
+      "Resistances": "cold 10, physical 10 (except magical bludgeoning)",
+      "Drain Soul Cage": "Frequency once per day; Effect The lich taps into their soul cage's power to cast any arcane spell up to the highest rank the lich can cast, even if the spell being cast is not one of the lich's prepared spells. The lich's soul cage doesn't need to be present for the lich to use this ability.",
+      "Siphon Life": "A lich's form draws forth life from those who come into contact with it. When the lich damages a living creature with an unarmed attack, the lich gains 5 temporary Hit Points and the creature must succeed at a Fortitude save against the lich's spell DC – 2 or become drained 1. If the lich is grabbed or restrained at the start of its turn, each creature grabbing or restraining it must succeed at a Fortitude save or become drained 1. If the lich siphons a creature's life again, the drained value increase by 1, to a maximum of drained 4."
+    },
+    "abilityActions": {}
+  },
+  {
+    "name": "Lovelorn",
+    "level": 4,
+    "traits": [
+      "Uncommon",
+      "Undead",
+      "Unholy",
+      "Tiny"
+    ],
+    "perception": 10,
+    "ac": 21,
+    "hp": 60,
+    "book": "Monster Core 2",
+    "page": 217,
+    "markdown": "# Lovelorn\n\nA particularly macabre form of undead, these spiderlike creatures resemble still-beating hearts with rib bones for legs and tendrils of gore dangling beneath. Their twisted forms hint at their ghastly origin, as these undead form from those who die tragic deaths in service to toxic love: star-crossed lovers who die rather than accept a life apart from one another, rejected suitors whose unrequited affections warp into malice, and other victims of tragic relationships both romantic and otherwise. Any of them might spawn a lovelorn in death, their anguish and fixation on their broken heart causing the organ to animate.\n\nA freshly spawned lovelorn often seeks out those it knew in life, stalking and tormenting lost loves or, in some cases, those around them. In undeath, they gain an understanding of emotions and how to manipulate them, cultivating the misery, anger, and cruelty they thrive upon. Typically, these undead long to enact vengeance upon those they feel drove them to their tragic fates, although in rare cases, lovelorns can instead act as morbid guardians, fixating on a particular loved one and “protecting” them by visiting misery upon anyone who slights them.\n\n**Recall Knowledge - Undead**\n(Religion): DC 21\n\n**Unspecific Lore**: DC 19\n\n**Specific Lore**: DC 16\n\n## Lovelorn · Creature 4\n\n**Traits** Uncommon, Tiny, Undead, Unholy\n\n**Source** Monster Core 2 pg. 217\n\n**Perception** +10; (12 to Sense Motive) darkvision, lifesense 30 feet\n\n**Languages**\nCommon; (can't speak any language)\n\n**Skills**\nAthletics +11, Occultism +8, Stealth +13\n\n**Str** +4\n\n**Dex** +5\n\n**Con** +3\n\n**Int** -2\n\n**Wis** +2\n\n**Cha** +3\n\n---\n\n**AC** 21\n\n**Fort** +9\n\n**Ref** +13\n\n**Will** +12\n\n**HP** 60\n(void healing)\n\n**Immunities**\nbleed, death effects, disease, mental, paralyzed, poison, unconscious\n\n**Gloom Aura** (aura, emotion, illusion, mental, occult) 60 feet. A lovelorn's presence instills unease and turns the air cold, dark, and stale. Creatures within the aura take a –1 circumstance penalty to saving throws to resist emotion effects. If the lovelorn makes a place home for a week or more, that location can become suffused with this magic even outside the lovelorn's aura, lasting until the lovelorn leaves or is destroyed.\n**Skitter Away** ↺ **Trigger** A creature ends its movement in a space adjacent to the lovelorn; **Effect** The lovelorn Strides or Climbs 10 feet away from the triggering creature. This movement doesn't trigger reactions.\n\n---\n\n**Speed** 25 feet, climb 25 feet\n\n**Melee**\n◆\nfangs +13 (Finesse),\n**Damage** 1d6+6 piercing plus 1d6 persistent bleed and cynic's curse\n\n**Melee**\n◆\ngory tendril +13 (Agile, finesse),\n**Damage** 1d4+6 bludgeoning plus Grab\n\n**Occult Innate Spells** DC 21, attack +13\n- **Cantrips (2nd)**\nFigment, Telekinetic Hand\n- **2nd**\nFear (×3), Illusory Creature (at will), Illusory Object (at will), Invisibility\n\n**Rituals** DC 21\n\n- **2nd**\nCreate Undead (doesn't require secondary casters)\n\n**Cynic's Curse**  (Curse, emotion, mental, Occult) A creature who takes damage from a lovelorn's fangs Strike must attempt a DC 19 Will save as it grows morose and listless. If the creature would be affected by a _calm_ spell that spell attempts to counteract this curse instead of having its normal effect.\n**Critical Success** The target is unaffected.\n**Success** For 1 minute the target can't benefit from helpful emotion effects but can still be affected by harmful emotion effects.\n**Failure** As success, plus the target is fatigued for the same duration.\n** Critical Failure** As failure, but the curse’s effects are permanent.\n\n## Lovelorn Keepsakes\n\nWhile a lovelorn has little use for treasure and rarely collects or hoards it for monetary value, these passionate undead often collect mementos and trinkets, both from their own lives before becoming undead and from their victims since becoming a lovelorn. While many of these treasures possess little intrinsic value—paintings, diaries, handmade toys, and the like—it's not uncommon for lovelorns to fill their twisted nests with bejeweled rings, necklaces, antique combs, or gold and platinum lockets.",
+    "familyAbilities": {
+      "Grab": "Requirements The monster's last action was a successful Strike that lists Grab in its damage entry, or the monster has a creature grabbed or restrained; Effect If used after a Strike, the monster attempts to Grapple the creature using the body part it attacked with. This attempt neither applies nor counts toward the creature's multiple attack penalty. The monster can instead use Grab and choose one creature it's grabbing or restraining with an appendage that has Grab to automatically extend that condition to the end of the monster's next turn."
+    },
+    "abilityActions": {
+      "Grab": "◆"
+    }
+  }
+]

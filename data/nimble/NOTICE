@@ -1,0 +1,13 @@
+Converted monsters (bestiaryCairn.ts)
+
+The monsters in bestiaryCairn.ts are adapted to Nimble from the Cairn RPG bestiary by
+Yochai Gal (https://cairnrpg.com/resources/monsters/), licensed under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/). The adapted stat blocks are shared under
+the same licence. Levels, hit points, damage and abilities were changed to fit Nimble's
+monster math, and the descriptions are new.
+
+Their portraits (public/monsters/cairn-*.webp) are cropped and resized from the Illustrated
+Bestiary by Oozejar (https://gourdin-konbo-club.itch.io/illustrated-bestiary), licensed under
+CC BY-SA 4.0; see public/monsters/CREDITS.md.
+
+The other files in this folder are not covered by this notice.

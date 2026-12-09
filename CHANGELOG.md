@@ -13,8 +13,12 @@ against later work.
       selection and zoom, map drag-to-pan, and an AI monster creator. Phase 7 later recorded a
       shared initiative strip, map drag-to-pan, and an AI NPC generator as completed.
 - [ ] Add 5e CR and PF2e creature-building targets to the AI NPC generator.
-- [ ] Transcribe official PF2e ORC monsters with citations, a seed script, and an attributions
-      page (Nimble's GM's Guide and the 5e SRD monsters are seeded).
+- [x] Seed the official PF2e ORC monsters (1,377 from the open rulebooks, cited by book and
+      page; `npm run seed:bestiary:pf2e`), give 5e and PF2e pool monsters the closest existing
+      portrait (`data/bestiaryPortraits.ts`), and sort the pool by level or CR.
+- [ ] Apply `20261211130001`–`20261211130003` (level sort, PF2e bestiary ~3.3 MB, portraits) to
+      the hosted project, after #133's and #134's migrations; the PF2e seed is large, so apply it
+      through the Management API with a history row if `db push` fails.
 - [ ] Run `npm run dnd5e:data` in a checkout with the SRD PDF and wikidot cache and check it
       writes `spells.json` as committed: the 17 fixed SRD spells were patched with the
       generator's new stat-line code (`splitDuration`, `mendSpill`, the "Component:" label),

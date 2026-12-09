@@ -9,6 +9,7 @@ import type {
   NpcSource,
   NpcSourceFilter,
   PoolNpc,
+  PoolSort,
   StatBlock,
 } from '~/types'
 import { safeFileName } from '~/utils/format'
@@ -37,6 +38,8 @@ export interface PoolFilter {
   q?: string
   /** Only NPCs this user made. */
   mine?: boolean
+  /** Name order (the default), or by level / Challenge Rating, lowest or highest first. */
+  sort?: PoolSort
 }
 
 /**
@@ -86,9 +89,13 @@ export const useNpcStore = defineStore('npc', () => {
    */
   async function searchPool(filter: PoolFilter, limit = 60, offset = 0): Promise<PoolNpc[]> {
     const auth = useAuthStore()
-    let query = supabase
-      .from('npcs')
-      .select('*')
+    let query = supabase.from('npcs').select('*')
+    if (filter.sort === 'level' || filter.sort === 'level-desc')
+      query = query.order('level_rank', {
+        ascending: filter.sort === 'level',
+        nullsFirst: false,
+      })
+    query = query
       .order('name')
       .order('id')
       .range(offset, offset + limit - 1)

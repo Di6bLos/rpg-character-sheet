@@ -207,3 +207,11 @@ export function creatureLevel(
   if (!npc?.level) return ''
   return npc.system === 'dnd5e' ? `CR ${npc.level}` : `Level ${npc.level}`
 }
+
+/** A level or Challenge Rating as a number to sort by ("1/4" → 0.25, "-1" → -1); undefined for other text. */
+export function levelRank(level: string): number | undefined {
+  const t = level.trim()
+  if (/^-?\d+(\.\d+)?$/.test(t)) return Number(t)
+  const f = /^(\d+)\/([1-9]\d*)$/.exec(t)
+  return f ? Number(f[1]) / Number(f[2]) : undefined
+}
