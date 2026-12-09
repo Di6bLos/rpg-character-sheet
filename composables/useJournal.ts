@@ -22,11 +22,14 @@ interface PendingFacts {
   write: Promise<void>
 }
 
-/** Public URL for an NPC image (bucket `npc-images`). */
+/** The bestiary's painted portraits: the app's own files, served as they are. */
+const BUNDLED_PORTRAIT = /^\/monsters\/[a-z0-9-]+\.webp$/
+
+/** Public URL for an NPC image (bucket `npc-images`, or a bundled `/monsters/<slug>.webp`). */
 export function npcImageUrl(path: string | null | undefined): string | null {
   if (!path) return null
-  // The bestiary's painted portraits are the app's own files (`/monsters/<slug>.webp`).
-  if (path.startsWith('/')) return path
+  // Only that exact shape passes through: anything else (`//host/x.gif`) stays a bucket path.
+  if (BUNDLED_PORTRAIT.test(path)) return path
   return supabase.storage.from('npc-images').getPublicUrl(path).data.publicUrl
 }
 

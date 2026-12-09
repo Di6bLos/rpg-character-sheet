@@ -5,9 +5,10 @@
 
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { BESTIARY } from '../../../../data/nimble/bestiary.ts'
 
-const ROOT = new URL('../../../../', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const missing = BESTIARY.flatMap((f) => f.monsters)
   .map((m) => m.slug.replace(/^nimble-gmg-/, ''))
   .filter((s) => !existsSync(join(ROOT, 'public', 'monsters', `${s}.webp`)))

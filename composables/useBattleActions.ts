@@ -5,6 +5,7 @@
 import { WEAPON_PROPERTIES } from '~/data/nimble/core'
 import type { NimbleSheet, NimbleStat } from '~/types/sheets'
 import {
+  castStopped,
   castWays,
   reactionReason,
   weaponReason,
@@ -12,6 +13,7 @@ import {
   type BattleAction,
 } from '~/utils/battleActions'
 import { abilityBaseName, keyStatValue } from '~/utils/nimbleBuild'
+import { conditionMods } from '~/utils/nimbleConditions'
 import {
   abilityCounters,
   abilityTrigger,
@@ -177,6 +179,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
 
   type Castable = (typeof spells.tiers.value)[number]['spells'][number]
   const target = useAttackTarget()
+  const situation = useAttackSituation()
+  /** The condition that stops every cast, however it's paid for ('' when none). */
+  const incapacitated = computed(() => conditionMods(sheet.value, situation.value).incapacitated)
 
   /** The tile's "Upgraded by", when anything upgrades it. */
   function up(t: UpgradeTarget): { upgrades?: BattleTile['upgrades'] } {
@@ -215,7 +220,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     roll = false,
     hold = '',
   ): { unavailable?: string; choices?: BattleChoice[] } {
-    const ways = castWays(s, plain, hold)
+    const ways = castWays({ ...s, incapacitated: incapacitated.value }, plain, hold)
     if (ways.length < 2) return {}
     return {
       unavailable: ways.some((w) => w.unavailable === '') ? '' : plain,
@@ -337,7 +342,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         const unavailable = summon
           ? summon.blocked || (full(summon.summon) ? 'At the max' : '')
           : free
-            ? s.needs
+            ? castStopped({ ...s, incapacitated: incapacitated.value })
             : s.notNow ||
               s.needs ||
               (s.busy

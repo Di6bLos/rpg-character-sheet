@@ -9,8 +9,9 @@
 import { createRequire } from 'node:module'
 import { mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const ROOT = new URL('../../../../', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp')
 const DIR = join(ROOT, 'public', 'monsters')
 const [out, list] = process.argv.slice(2)

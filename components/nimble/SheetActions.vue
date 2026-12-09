@@ -71,7 +71,7 @@ const hasInventionActions = computed(
 
     <div v-if="mine.length" class="stack" style="gap: 8px">
       <div v-if="!limitedOnly" class="caps">Limited-use abilities</div>
-      <NimbleAbilityCounters :items="mine" />
+      <NimbleAbilityCounters :items="mine" :count-only="limitedOnly" />
     </div>
     <p v-if="unclaimed && !limitedOnly" class="roll-status" role="status">{{ unclaimed }}</p>
   </section>

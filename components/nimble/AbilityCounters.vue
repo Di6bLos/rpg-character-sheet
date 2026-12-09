@@ -1,15 +1,31 @@
 <script setup lang="ts">
+import type { AbilityCounterView } from '~/composables/useNimbleActions'
 import type { NimbleSheet } from '~/types/sheets'
 import { keyStatValue } from '~/utils/nimbleBuild'
 
 const MAX_USES = 200
 
-defineProps<{ items: ReturnType<typeof useNimbleActions>['abilities']['value'] }>()
+const props = defineProps<{
+  items: ReturnType<typeof useNimbleActions>['abilities']['value']
+  /**
+   * The character sheet's copy: Use / Undo only change the count kept on the sheet (no actions,
+   * mana or effects, no turn check). Play, which pays for them, is on the battle board.
+   */
+  countOnly?: boolean
+}>()
 
 const { draft, canEdit } = useSheet<NimbleSheet>()
 const sheet = computed(() => draft.value.sheet)
 const keyValue = computed(() => keyStatValue(sheet.value))
-const { spend } = useNimbleActions()
+const { spend: play } = useNimbleActions()
+
+/** Marks uses spent (or regained, `amount` < 0); on the sheet only the count changes. */
+function spend(c: AbilityCounterView, name: string, amount: number) {
+  if (!props.countOnly) return play(c, name, amount)
+  if (!canEdit.value) return
+  const used = Math.max(0, Math.min(c.max, c.used + Math.floor(amount || 0)))
+  sheet.value.uses[c.id] = { ...sheet.value.uses[c.id], used }
+}
 
 const editing = ref('')
 /** Amount typed into a pool's Spend field, by counter. */
@@ -97,8 +113,12 @@ function resetMax(id: string, rule: number) {
             <button
               type="button"
               class="btn btn--ghost btn--sm"
-              :disabled="!canEdit || c.left === 0 || c.short || !!c.notNow"
-              :title="c.notNow || (c.short ? 'Not enough actions left' : undefined)"
+              :disabled="!canEdit || c.left === 0 || (!countOnly && (c.short || !!c.notNow))"
+              :title="
+                countOnly
+                  ? undefined
+                  : c.notNow || (c.short ? 'Not enough actions left' : undefined)
+              "
               :aria-label="`Use ${c.name || a.name} (${c.label})`"
               @click="spend(c, a.name, c.pips ? 1 : amounts[c.id] || 1)"
             >
