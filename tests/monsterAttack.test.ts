@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { StatBlock } from '~/types'
+import { BESTIARY } from '~/data/nimble/bestiary'
+import { CAIRN_BESTIARY } from '~/data/nimble/bestiaryCairn'
+import { bestiaryRows } from '~/utils/bestiary'
 import { rollNimble } from '~/utils/dice'
 import { monsterRollKind } from '~/utils/monsterAttack'
 
@@ -29,6 +32,33 @@ describe('monsterRollKind', () => {
     expect(monsterRollKind('Actions', { n: 'Breath', t: '3d6 to creatures in a cone.' })).toBe(
       'plain',
     )
+  })
+
+  it('reads the attack from its initial text, not an on-hit or on-crit rider', () => {
+    const riders = [
+      '2d6+8. On crit: DC 11 WIL save or possessed until the end of its next turn.',
+      "2d8+9. On crit: the target's soul is torn: it can't regain HP until a Safe Rest.",
+      '1d6+4. On crit: the blood spray heals it by the damage dealt.',
+      '1d4+2. On hit: DC 14 WIL save or Dazed and Frightened. Then move 6.',
+    ]
+    for (const t of riders) expect(monsterRollKind('Actions', { n: 'Strike', t }), t).toBe('attack')
+    expect(
+      monsterRollKind('Actions', {
+        n: 'Flare',
+        t: 'DC 15 DEX save or take 3d10+5 fire damage. On a failed save: gear burns.',
+      }),
+    ).toBe('plain')
+  })
+
+  it('gives every bestiary entry with an on-crit rider a roll that can crit', () => {
+    for (const r of bestiaryRows([...BESTIARY, ...CAIRN_BESTIARY]))
+      for (const s of r.stat_block.sections ?? [])
+        if (!/^traits?$/i.test(s.title))
+          for (const it of s.items)
+            if (/\bon (a )?crit\b/i.test(it.t))
+              expect(monsterRollKind(s.title, it, r.stat_block), `${r.name}: ${it.n}`).toBe(
+                'attack',
+              )
   })
 
   it('never crits for minions and flunkies', () => {
