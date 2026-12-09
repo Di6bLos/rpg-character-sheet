@@ -1,0 +1,31 @@
+{
+  "credit": {
+    "author": "Oozejar",
+    "work": "Illustrated Bestiary",
+    "url": "https://gourdin-konbo-club.itch.io/illustrated-bestiary",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "portraits": {
+    "/monsters/goblin.webp": "Goblin",
+    "/monsters/bugbear.webp": "Bugbear",
+    "/monsters/bandit.webp": "Bandit",
+    "/monsters/black-pudding.webp": "Black Pudding",
+    "/monsters/gnoll.webp": "Gnoll",
+    "/monsters/troll.webp": "Troll",
+    "/monsters/griffon.webp": "Griffon",
+    "/monsters/roc.webp": "Roc",
+    "/monsters/skeleton.webp": "Skeleton",
+    "/monsters/zombie.webp": "Zombie",
+    "/monsters/ghoul.webp": "Ghoul",
+    "/monsters/mummy.webp": "Mummy",
+    "/monsters/basilisk.webp": "Basilisk",
+    "/monsters/treant.webp": "Treant",
+    "/monsters/great-worm.webp": "Purple Worm",
+    "/monsters/grimbeak-the-unyielding.webp": "Owlbear",
+    "/monsters/ravager-of-the-lowlands.webp": "Manticore",
+    "/monsters/ulvek-psionic-despot.webp": "Mind Lasher",
+    "/monsters/dravok-all-seeing-tyrant.webp": "Eye Of Terror",
+    "/monsters/alaric-draegoth-the-crimson-count.webp": "Vampire"
+  }
+}

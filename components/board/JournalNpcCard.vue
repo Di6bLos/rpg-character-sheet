@@ -115,6 +115,7 @@ async function confirmRemove() {
         <span v-if="entry.fields?.role" class="npc__role">{{ entry.fields.role }}</span>
         <span v-if="gm && npc?.level" class="npc__lvl">Level {{ npc.level }}</span>
       </div>
+      <NpcArtCredit :src="image" />
 
       <dl v-if="armorLine || shownFacts.length || (gm && revealOpen)" class="facts">
         <div v-if="armorLine" class="fact">

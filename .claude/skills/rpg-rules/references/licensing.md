@@ -35,3 +35,7 @@ If you can't tell which class a source belongs to, treat it as own-book and ask.
 ## Art
 
 Never extract, trace, crop or describe-to-recreate art from any book, open or not. Open licenses cover text and mechanics only.
+
+The exception is art released on its own under an open licence (not a rules book's art), used with its credit:
+
+- **Oozejar's Illustrated Bestiary** (https://gourdin-konbo-club.itch.io/illustrated-bestiary, made for Cairn), CC BY-SA 4.0. The user approved it (2026-12-09) for monster portraits. The pack stays in `.local/art/oozejar/` (never commit the zip or the full-size PNGs); `npm run monsters:art` (`scripts/monster-art.ts`) makes 256×256 thumbnails of the creatures it matches by name, which stay CC BY-SA 4.0. Credit: "Illustrations by Oozejar, CC BY-SA 4.0", linked to the page and the licence; it is listed per file in `public/monsters/CREDITS.md` and `credits.json` and shown under the portrait (`components/npc/ArtCredit.vue`). Match only the same creature: Cairn's kobold is a cat-folk, so it isn't Nimble's kobold.

@@ -67,8 +67,18 @@ function loadStyleReferences(): Part[] {
     })
 }
 
-/** Portraits supplied by hand: never regenerated, not even with --force. */
-const PINNED = new Set(['azriel-lord-of-pain-flame'])
+/** Open-licensed art from `npm run monsters:art`, by file slug. */
+function creditedSlugs(): string[] {
+  const file = join(OUTPUT_DIR, 'credits.json')
+  if (!existsSync(file)) return []
+  const { portraits } = JSON.parse(readFileSync(file, 'utf8')) as {
+    portraits: Record<string, string>
+  }
+  return Object.keys(portraits).map((p) => p.replace(/^\/monsters\/|\.webp$/g, ''))
+}
+
+/** Portraits supplied by hand or by `npm run monsters:art`: never regenerated, not even with --force. */
+const PINNED = new Set(['azriel-lord-of-pain-flame', ...creditedSlugs()])
 
 /**
  * What the classic creatures look like, for those the model gets wrong from the name alone.

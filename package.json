@@ -24,6 +24,7 @@
     "pf2e:bible": "tsx scripts/pf2e-bible.ts",
     "pf2e:data": "tsx scripts/pf2e-data.ts",
     "pf2e:pdf": "tsx scripts/pf2e-pdf.ts",
+    "monsters:art": "tsx scripts/monster-art.ts",
     "monsters:portraits": "tsx scripts/monster-portraits.ts"
   },
   "dependencies": {

@@ -127,6 +127,7 @@ function onMax(event: Event) {
           <span v-if="sub" class="sbk__sub">{{ sub }}</span>
         </div>
       </div>
+      <NpcArtCredit :src="image" />
 
       <BattleStatBlockHp :init="init" :c="c" />
 
