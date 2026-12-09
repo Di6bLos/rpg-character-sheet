@@ -22,7 +22,6 @@ against later work.
 - [ ] Confirm hosted deployment of `lore-master` and redeployment of `generate-npc`.
 - [ ] Run a UI/UX review of Scribe and `/admin/analytics`.
 - [ ] Confirm application of `20261120140000_initiative_mode.sql` to the hosted project.
-- [ ] Apply `20261210130000_creature_armor_visible.sql` to the hosted project.
 - [ ] Make GM keyboard shortcuts discoverable. Verify the old open item about ignoring shortcuts
       while typing or in a dialog; a later completed item already says this is implemented.
 - [ ] Add a party inventory option.
@@ -66,7 +65,7 @@ against later work.
       empty one.
 - [x] `campaign_creature_armor` gives players only creatures in the initiative or with a
       party-visible journal entry; the GM still gets every one (migration
-      `20261210130000_creature_armor_visible`).
+      `20261210130000_creature_armor_visible`, applied to the hosted project).
 - [x] A spell tile's alternate costs (Invoke Chaos, a free cast after Initiative…) and My
       Blood, My Power stay unavailable while the hero is incapacitated or has already cast that
       1/turn spell, as the cast itself refuses (`castStopped` in `utils/battleActions.ts`).
