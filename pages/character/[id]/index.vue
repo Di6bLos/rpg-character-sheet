@@ -28,10 +28,13 @@ async function load() {
       .eq('character_id', id)
     if (from) seatQuery = seatQuery.eq('campaign_id', from)
     const [found, seat] = await Promise.all([store.fetchOne(id), seatQuery.limit(1)])
+    // Unknown seating isn't "not in a campaign": a failed lookup shows the retry screen.
+    if (seat.error) throw seat.error
     character.value = found
     // Usage analytics: the owner plays on their sheet; anyone else here is the GM reading it.
     if (found) setPageSeat(route.path, found.user_id === auth.userId ? 'player' : 'gm')
-    const row = seat.data?.[0] as
+    // The untyped client infers the embedded campaign as an array; it's one row (or null).
+    const row = seat.data[0] as unknown as
       | { campaign_id: string; campaigns: { name: string } | null }
       | undefined
     campaignName.value = row?.campaigns?.name ?? 'Not in a campaign'

@@ -26,6 +26,8 @@ async function load() {
       store.fetchOne(id),
       supabase.from('campaign_members').select('campaign_id').eq('character_id', id).limit(1),
     ])
+    // Unknown seating isn't "unseated": a failed lookup shows the retry screen.
+    if (seat.error) throw seat.error
     character.value = found
     campaignId.value = (seat.data?.[0] as { campaign_id: string } | undefined)?.campaign_id ?? null
   } catch {
