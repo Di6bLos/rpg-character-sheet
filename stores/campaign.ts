@@ -219,7 +219,7 @@ export const useCampaignStore = defineStore('campaign', () => {
 
   async function update(
     campaignId: string,
-    patch: Partial<Pick<Campaign, 'name' | 'pitch' | 'next_session_at'>>,
+    patch: Partial<Pick<Campaign, 'name' | 'pitch' | 'next_session_at' | 'share_dice'>>,
   ) {
     const { error } = await supabase.from('campaigns').update(patch).eq('id', campaignId)
     if (error) throw error

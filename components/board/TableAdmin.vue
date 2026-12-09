@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// GM console: invites, the players table, next session date and deleting the campaign.
+// GM console: invites, the players table, next session date, the table dice switch
+// (DiceShareSwitch) and deleting the campaign.
 import type { RosterEntry } from '~/types'
 import { heroArmor } from '~/utils/nimbleConditions'
 import { plural, toLocalInput } from '~/utils/format'
@@ -217,6 +218,7 @@ async function confirmDeleteCampaign() {
       />
       <button type="submit" class="btn btn--ghost">Save date</button>
     </form>
+    <BattleDiceShareSwitch class="table-admin__dice" />
   </section>
 
   <section v-if="campaign" class="panel danger" aria-labelledby="danger-h">
@@ -309,6 +311,11 @@ async function confirmDeleteCampaign() {
 
 .soft {
   color: var(--page-soft);
+}
+
+.table-admin__dice {
+  margin: 0;
+  padding: 8px 20px 14px;
 }
 
 .table-admin__schedule {

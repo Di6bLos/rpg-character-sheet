@@ -8,7 +8,8 @@
 // (phone, the bottom of the frame): one row with who is acting, up next, New round and
 // Next ▶, the same handlers as the desktop top bar's buttons; "+ Add" is on the
 // Encounter tab and the rest is in the phone bar's ⋯ menu. Sync summons and the
-// initiative rules (GmModes) show only where `useBattleFeatures` offers them (Nimble).
+// initiative rules (GmModes) show only where `useBattleFeatures` offers them (Nimble). The
+// menu ends with the table dice switch (DiceShareSwitch).
 import type { RosterEntry } from '~/types'
 import type { useInitiative } from '~/composables/useInitiative'
 import { plural } from '~/utils/format'
@@ -156,6 +157,7 @@ const hasOrder = computed(() => order.value.length > 0)
             :disabled="busy"
             @pick="setMode"
           />
+          <BattleDiceShareSwitch />
         </div>
       </div>
       <!-- Out of combat with heroes still to seat, offer to seat the party

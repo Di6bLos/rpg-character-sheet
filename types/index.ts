@@ -70,6 +70,8 @@ export interface Campaign {
   next_session_at: string | null
   created_by: string
   created_at: string
+  /** Players' rolls show on every board in the campaign (the GM's switch). */
+  share_dice: boolean
 }
 
 export interface CampaignMember {
