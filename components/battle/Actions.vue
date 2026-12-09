@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // The battle board's action panel (centre column): every action of the player's hero as
-// a tile, filtered to Ready now (the default), All or a category, with a search box.
+// a tile, filtered to Ready now, All or a category, with a search box. The filter follows the
+// turn: Attacks (weapons and attack spells) when the hero's turn starts, Reactions when it
+// ends; the player can still pick another in between.
 // The tiles come from useBattleActions (Nimble), useBattleDnd5eActions (5e) or
 // useBattlePf2eActions (PF2e: Strikes at the turn's MAP, abilities, basic and skill actions,
 // reactions, attack spells; a Damage / Critical row after a Strike lands, the sheet's Spells
@@ -29,9 +31,6 @@ defineProps<{
    */
   sheet?: boolean
 }>()
-
-const FILTER_KEY = 'lantern-battle-filter'
-const FILTERS: ActionFilter[] = ['ready', 'all', 'attack', 'spell', 'react', 'ability']
 
 const { canEdit, draft } = useSheet<AnySheet>()
 const undo = useActionUndo()
@@ -113,22 +112,10 @@ const source: {
 } = five ?? pf ?? nimbleTiles()
 const { actions, onTurn, note, lastResult, lastDetail } = source
 
-function savedFilter(): ActionFilter {
-  try {
-    const v = localStorage.getItem(FILTER_KEY)
-    return FILTERS.find((f) => f === v) ?? 'ready'
-  } catch {
-    return 'ready'
-  }
-}
-
-const filter = ref<ActionFilter>(savedFilter())
-watch(filter, (f) => {
-  try {
-    localStorage.setItem(FILTER_KEY, f)
-  } catch {
-    // Storage blocked: the filter just isn't remembered.
-  }
+const turnFilter = (mine: boolean): ActionFilter => (mine ? 'attack' : 'react')
+const filter = ref<ActionFilter>(turnFilter(onTurn.value))
+watch(onTurn, (mine) => {
+  filter.value = turnFilter(mine)
 })
 const query = ref('')
 
