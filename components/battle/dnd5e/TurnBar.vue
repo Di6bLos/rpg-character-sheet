@@ -1,25 +1,44 @@
 <script setup lang="ts">
-// A 5e hero's turn bar on the battle board (top of the centre column), the Nimble TurnBar's
-// twin with the 5e action economy (SRD 5.2.1 pp. 9–13): whose turn it is, the action,
-// Reaction, Bonus Action and object interaction circles with the movement (Economy), the
-// note (attacks left in the Attack action, Concentration, a death save due) and the sheet's
-// turn steps (useDnd5eTurnSteps, as the sheet's Turn panel). Initiative goes to the GM's
-// tracker; Start and End turn follow the tracker by themselves (HeroEditor). Compact
-// (phone): one row, the headline with what's left as its sub line (once: the note may already
-// say it) and the step button; the circles are on the Hero tab there.
+// A 5e or PF2e hero's turn bar on the battle board (top of the centre column), the Nimble
+// TurnBar's twin with the system's action economy: whose turn it is, the action circles and the
+// Reaction (5e also the Bonus Action, object interaction and movement; Economy), the note
+// (attacks left, Concentration, a death save due; PF2e's actions lost to stunned or slowed) and
+// the sheet's turn steps (useDnd5eTurnSteps / usePf2eTurnSteps, as the sheet's Turn panel).
+// Initiative goes to the GM's tracker; Start and End turn follow the tracker by themselves
+// (HeroEditor). `pf2e`: the PF2e hero's model, whose results (the Initiative roll) go to the
+// result bar and party chat. Compact (phone): one row, the headline with what's left as its sub
+// line (once: the note may already say it) and the step button; the circles are on the Hero tab
+// there.
 import type { useInitiative } from '~/composables/useInitiative'
-import type { Dnd5eSheet } from '~/types/sheets'
 import { turnHeadline } from '~/utils/turnSteps'
 
-const props = defineProps<{ init: ReturnType<typeof useInitiative>; compact?: boolean }>()
+const props = defineProps<{
+  init: ReturnType<typeof useInitiative>
+  compact?: boolean
+  pf2e?: boolean
+}>()
 
 // Away from the GM's encounter, Rejoin is the way back in: no New / Join encounter.
-const { draft, canEdit, gmEncounter, trackerAway } = useSheet<Dnd5eSheet>()
+const { draft, canEdit, gmEncounter, trackerAway } = useSheet()
 const { touch } = useBoardLayout()
 const announce = useAnnounce()
-const { model } = useDnd5eTurnSteps({ onResult: announce })
-const sheet = computed(() => draft.value.sheet)
-const active = computed(() => !!sheet.value.turn?.active)
+const { model } = props.pf2e ? usePf2eTurnSteps() : useDnd5eTurnSteps({ onResult: announce })
+if (props.pf2e) {
+  const result = useBattleResult()
+  watch(
+    () => model.value.result,
+    (line) => {
+      if (!line) return
+      result.set(line)
+      announce(line)
+    },
+  )
+}
+// End turn passes the GM's initiative to the next combatant.
+const passTurn = usePassTurn(props.init)
+const finishTurn = () => passTurn(() => model.value.finishTurn())
+const active = computed(() => model.value.active)
+const inEncounter = computed(() => model.value.inEncounter)
 
 const headline = computed(() =>
   turnHeadline({
@@ -28,7 +47,7 @@ const headline = computed(() =>
     round: props.init.round.value,
     mine: draft.value.id,
     turnActive: active.value,
-    inEncounter: !!sheet.value.inEncounter,
+    inEncounter: inEncounter.value,
   }),
 )
 const headMain = computed(() => headline.value.split(' · ')[0] ?? headline.value)
@@ -39,7 +58,7 @@ const headTail = computed(() => {
 
 /** The GM's encounter is running but this hero isn't on the tracker (seated heroes join on their own). */
 const joining = computed(
-  () => !!props.init.turnId.value && !sheet.value.inEncounter && !gmEncounter.value,
+  () => !!props.init.turnId.value && !inEncounter.value && !gmEncounter.value,
 )
 /** In the GM's encounter, someone else has the turn: Start turn waits for the tracker. */
 const otherActing = computed(() => {
@@ -54,7 +73,7 @@ const sub = computed(() =>
       ? "The GM's encounter is running: join it and roll Initiative."
       : '',
     trackerAway.value ? 'You left the encounter: Rejoin to come back as you left.' : '',
-    sheet.value.inEncounter && model.value.initiative != null
+    inEncounter.value && model.value.initiative != null
       ? `Initiative ${model.value.initiative}`
       : '',
     model.value.note,
@@ -166,7 +185,7 @@ const steps = computed(() => model.value.steps)
         type="button"
         class="btn btn--sm"
         :disabled="!canEdit"
-        @click="model.finishTurn()"
+        @click="finishTurn"
       >
         End turn
       </button>

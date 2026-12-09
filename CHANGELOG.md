@@ -42,6 +42,244 @@ against later work.
       marked complete.
 - [ ] Complete PF2e battle-board action tiles and turn bar. The old list also requested GM HP and
       condition changes and target/odds rows; later entries record those as implemented.
+- [ ] Site redesign (`design/screens/redesign/`), one PR per page after the shell: dashboard,
+      campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
+      action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
+
+## 2026-12-10 — Release review fixes
+
+- [x] `npcImageUrl` passes through only the bundled `/monsters/<slug>.webp` shape; any other
+      path (`//host/x.gif`) stays a path in the `npc-images` bucket, so a journal entry can't
+      point the party's browsers at another site.
+- [x] The `monster-portraits` scripts find the repo with `fileURLToPath`, so a checkout path
+      with spaces or non-ASCII characters works.
+- [x] The account menu works from the keyboard like `UiMenu`: opening it focuses the first item,
+      Up / Down / Home / End move through the items, and tabbing out closes it.
+- [x] The Nimble sheet's Limited uses panel only changes the counts (`countOnly`): Use and Undo
+      no longer pay actions or mana, run the ability or wait for your turn.
+- [x] The HP bar leaves room for max HP plus temp HP, so a heal to full keeps the temp HP
+      segment inside the bar.
+- [x] The sheet and solo battle pages show the retry screen when the seat lookup fails, instead
+      of treating the hero as unseated.
+- [x] `npm run seed:bestiary` keeps a pool image staff chose; the bundled portrait only fills an
+      empty one.
+- [x] `campaign_creature_armor` gives players only creatures in the initiative or with a
+      party-visible journal entry; the GM still gets every one (migration
+      `20261210130000_creature_armor_visible`, applied to the hosted project).
+- [x] A spell tile's alternate costs (Invoke Chaos, a free cast after Initiative…) and My
+      Blood, My Power stay unavailable while the hero is incapacitated or has already cast that
+      1/turn spell, as the cast itself refuses (`castStopped` in `utils/battleActions.ts`).
+
+## 2026-12-08 — Monster portrait generator
+
+- [x] `npm run monsters:portraits` (`scripts/monster-portraits.ts`) paints a portrait for each of the
+      89 Nimble GM's Guide monsters in `data/nimble/bestiary.ts` with Gemini
+      (`gemini-2.5-flash-image`, `GEMINI_API_KEY` from the environment or `.env.local`), saved as 256×256 WebP in
+      `public/monsters/<slug>.webp` with `public/monsters/manifest.json` (name → path). Existing
+      files are skipped so a stopped run resumes; `--only <text>` and `--force` redo some. Optional
+      style references go in the gitignored `style-refs/` (never the books' art).
+- [x] Node.js 22.12 or later is required (`engines`, README, CLAUDE.md): Node 20 reached its end
+      of life in April 2026, Vercel already builds on 26.x, and `@google/genai` 3.x needs 22.
+- [x] The portrait prompt describes the classic creatures it got wrong (roc, basilisk, glabrezu,
+      worg, umber hulk, ettercap, oozes, kobolds…), reads weapon and magic hints from ability
+      names only, never puts the names themselves or the armor rating in the prompt (they came
+      out as captions and as plate on beasts), and asks for full-bleed paintings with no text.
+      `--slugs a,b` redoes just those files; Azriel's hand-supplied portrait is pinned.
+- [x] Frames the model paints anyway (a border, mat or card) are trimmed off before the resize
+      (`unframe`: flat edges on all four sides, then a 6% inset for rounded corners).
+- [x] The GM's Guide monsters show their portraits in the app: the shared pool's official rows
+      carry `image_path` `/monsters/<slug>.webp` (the seed writes it for portraits on disk;
+      `npcImageUrl` serves a path starting with `/` as a static file), so stat blocks, the
+      initiative strip's tokens, encounter cards, the NPC lists and the journal show them, and
+      the board's stat block now has the creature's portrait beside its name. Migration
+      `20261209063320_bestiary_portraits` backfills the pool, campaign copies, tokens and
+      journal entries that had no image.
+- [x] `monster-portraits` skill (`.claude/skills/monster-portraits/`): the whole loop for new
+      monsters (find the missing, generate, review on contact sheets with a QC checklist, back
+      up, fix the prompt, redo only the flagged, compare old and new), with helper scripts for
+      the missing list, contact sheets and old/new pairs.
+
+## 2026-12-08 — My Blood, My Power on the board's spell tiles
+
+- [x] A damaging spell cast with My Blood, My Power from a battle tile rolls its damage (and asks
+      for Manual dice) like the plain cast, instead of only spending the Wound and actions.
+- [x] Summoning spells (Greater Shadow) keep their My Blood, My Power choice on the board: the
+      Wound payment needs no minions, and nothing past the summon's max or a second cast that
+      turn goes through.
+
+## 2026-12-08 — Stats and saves up the hero column
+
+- [x] The battle board's Nimble hero column shows Stats & saves straight under the Armor / Speed /
+      Init / Hit dice tiles, above mana or the class resource; the 5e column's Abilities & saves
+      sit under its AC / Speed / Init tiles the same way (PF2e already had its saves there).
+
+## 2026-12-08 — 20 heroes per player
+
+- [x] Players may keep up to 20 characters (was 5): the `characters` insert trigger and
+      `MAX_CHARACTERS`.
+- [x] The local seed gives `player@test.local` a level 7 hero of every Nimble class, each named
+      for its class ("Mage", "Berserker"…) so they're easy to switch between; a Nimble hero they
+      already have of a class is renamed and levelled up to 7 with its picks kept (`levelTo`'s
+      `from`) instead of made again. The seated Mage (formerly "Iriel") is level 7; the rest of
+      the Test Table party stays at 5.
+
+## 2026-12-08 — Board columns stay under the bar
+
+- [x] On desktop boards in windows 820px tall or less, the left and right columns' backdrop
+      no longer paints 6px over the board's top bar (it reached up 12px while the gap above
+      the columns shrinks to 6px there).
+
+## 2026-12-08 — Players see Nimble creature armor
+
+- [x] In Nimble campaigns players see each creature's Armor (None / Medium / Heavy): in the
+      initiative token's hover box (and its screen-reader label) and as a fixed first line on
+      its Bestiary entry, outside the facts the GM reveals. The stat blocks stay GM-only: the
+      members-only `campaign_creature_armor` RPC returns only the Armor line, and nothing in
+      5e or PF2e campaigns, where AC stays with the GM.
+- [ ] Apply `20261209130000_creature_armor.sql` to the hosted project.
+
+## 2026-12-08 — End turn passes the turn
+
+- [x] A player pressing End turn on their own turn on the battle board (Nimble, 5e, PF2e) now
+      passes the GM's initiative to the next combatant at once, as running out of actions
+      already did. Before, the sheet ended its turn ("waiting for your next turn") while the
+      tracker stayed on the hero until the GM pressed Next turn.
+- [x] The result banner under the actions has a Dismiss button beside Undo, so it can go
+      without waiting out the Undo countdown.
+
+## 2026-12-08 — App bar on the campaign board
+
+- [x] On desktop and tablets the campaign board (Battle, Journal, Maps & images, NPCs) keeps the
+      app's top bar: logo, Dashboard / Characters / Campaigns / Library and the account menu,
+      with the board's own bar (campaign name, tabs, round and turn tools) under it. The board
+      bar loses its duplicate logo and account menu. Phones keep the one board bar, whose
+      campaign menu already holds the sections.
+
+## 2026-12-08 — Redesign: the sheet is for reference
+
+- [x] The character sheet of every system is for reference, and play happens on the battle
+      board (the campaign's, or the solo screen). Turn, Attacks, Reactions and Actions leave the
+      sheet, along with its tracker turn steps. It keeps HP, temp HP and conditions, rests,
+      resources and limited-use counters (Nimble's in a "Limited uses" panel), skill and save
+      rolls, and spells to read and prepare (no Cast).
+- [x] One layout for all three systems (`SheetLayout`). Desktop has three columns: Vitals and
+      Inventory | Abilities and Skills | Background and Spells. Tablet has two. Phones have Hero
+      (the identity band with a thumbnail portrait, Vitals, Skills) / Items / Abilities / Spells /
+      Story tabs in the bottom bar, with the sheet's actions in a ⋯ menu beside Battle board and Level up.
+- [x] PF2e sheets show the background story and secret backstory (Story), as Nimble and 5e do.
+
+## 2026-12-08 — Solo battle screen
+
+- [x] `/character/:id/battle` plays one hero from the battle board without a campaign, for every
+      system: the hero column, turn bar (the sheet's own New encounter → Initiative → Start / End
+      turn steps), action tiles, dice roller with Skills, and Undo. Phones get Actions / Hero / Dice
+      tabs. No initiative strip, party, chat or Scribe; results show in the result bar.
+- [x] The sheet's bar links to it ("Play solo") for a hero at no table, and to the campaign's
+      battle board ("Battle board") for a seated one; a seated hero's solo URL points to its board.
+- [x] The Vitals panels' AC badge wraps under HP in a narrow column instead of covering the HP +
+      button (the battle board's hero column).
+
+## 2026-12-08 — PF2e on the battle board
+
+PF2e heroes now play from the battle board the way Nimble and 5e heroes do, so the sheet can
+stop being a play surface.
+
+- [x] The PF2e sheet state (Strikes, abilities, spell attacks) runs under the board's hero
+      editor (`hostBoardPf2e` / `provideBoardPf2e`); `heroEditor` is on for every system.
+- [x] Hero column: name and class, saves and Perception to roll, the sheet's Vitals and
+      Resources panels; the phone's Hero tab adds the turn's action and reaction circles.
+- [x] Turn bar: the 5e bar runs PF2e's turn model (actions, reaction, Initiative, Start and End
+      turn); the Initiative roll goes to the result bar and chat.
+- [x] Action tiles: Strikes at the turn's multiple attack penalty with a Damage / Critical row
+      after a hit, abilities with their picks, basic, skill and class actions, reactions, attack
+      spells; the Spells panels sit folded under the tiles for slots, focus and other spells.
+- [x] Board skill checks and saves roll PF2e checks (Fortune / Misfortune from the odds chips).
+- [x] The phone hero strip shows a PF2e hero's AC and Hero Points (Dying while dying).
+- [x] Fix: reloading the board while away from the encounter no longer starts the hero's turn
+      before their tracker row has loaded.
+
+## 2026-12-08 — Redesign: hero builders
+
+- [x] The Nimble, Pathfinder 2e and 5e builders share one frame (`BuilderFlow`): a step rail with
+      what each step picked, the step, and a "Your hero" preview that fills in as you pick
+      (stats with the key ones marked, Hit Points, what the class gives at level 1, a Library
+      link). Tablet turns the rail into a strip; phones get a progress strip and no preview.
+- [x] The app bar names the builder and step and offers Discard, which asks first once anything
+      is picked (Reconfigure: Cancel, back to the sheet). The Back / status / Continue footer
+      owns the bottom on every size.
+- [x] Steps you haven't reached yet are no longer marked done.
+- [x] The footer says what the current step still needs ("To continue: Choose a hero class")
+      before showing the picks so far; long Nimble class names keep their card margins.
+
+## 2026-12-08 — Redesign: library
+
+- [x] The Library is three panes (redesign `Lib*`): a rail with the sections, the system picker and
+      the section's filters; the list; and a detail pane that replaces the modals. Rules, Classes
+      and Documents give the detail the wider column.
+- [x] The search moves into the app bar (over the list on phones). On tablet the sections are a
+      chip row (its edges fade while more chips are past them) and the filters open in a side
+      drawer, the Filters button counting the ones on; on phones a bottom sheet.
+- [x] Phones open an entry as a full-screen view with Back; Rules stays inline there.
+- [x] Spells, Feats, Backgrounds and Species use one card list at every size, with a sort select,
+      in place of the sortable tables. The open entry is marked in the list.
+- [x] Documents is its own tab (`?doc=`): Upload in the header, the document's facts in the detail
+      pane with Read, Report and Remove. Removing the open document closes it.
+- [x] Removed the unused `useStuck` composable and `.sticky-bar` styles.
+
+## 2026-12-08 — Redesign: settings
+
+- Settings is one page of sections with a sticky list beside it that follows the scroll
+  (Appearance, Dice, Notifications, AI providers, NPC suggestions, Account); a chip row on
+  phones, theme previews 2×2 on tablets.
+- Changes save as you make them; the bar says Saving… / Saved just now (Retry if it fails).
+  The Save and Reset buttons and the separate live preview are gone: the app itself changes.
+- Theme cards preview each theme in its own colours, corners and display face. Accent, dice and
+  Primary Die colours share one picker (round swatches, an auto swatch, custom hex);
+  Theme default replaces Reset to theme default.
+- Manual dice can be switched here as well as in the account menu; Account shows who you're
+  signed in as, with Sign out.
+
+## 2026-12-08 — Redesign: campaigns, characters and join
+
+- Campaigns: one row per table (system, live encounter state, round and who is acting, the
+  party) with Open board or GM console, Journal and a ⋯ menu (Copy invite link for the GM, Open
+  your hero); a rail with Invites (Accept / Decline), Join a table (paste an invite link) and,
+  for a GM, Seats to fill (no players yet, players without a hero, invites waiting) with Copy
+  invite link. The create form moved into a New campaign dialog (`CampaignCreateDialog`),
+  opened from the page on desktop and the bar on tablet and phone; tablet puts the rail under
+  the list.
+- Characters: a grid of hero cards with their system and where each sits, then the tables your
+  heroes are seated at; New hero in the header (desktop) or the bar. The blank-sheet dialog the
+  PF2e and 5e builders link to (`?blank=`) moved here; `CharacterSlots` is gone.
+- Join: the invite page in the new style.
+- Shared: `useTables` (turn orders and rosters, live), `CampaignTableCard`, `CharacterCard` and
+  `UiMenu`; the dashboard uses them too. Pure parts in `utils/campaigns.ts`
+  (`tests/campaigns.test.ts`).
+
+## 2026-12-08 — Redesign: dashboard
+
+- Rebuilt the dashboard on the new shell (desktop: main column and a 360px rail; tablet: tables
+  across the top, heroes beside a 300px rail; phone: the most pressing table, hero rows, Needs
+  you). At the table: one card per campaign with its system, "In an encounter" (live from the
+  turn order), the round and who is acting, the party and Open board / Open <hero> or GM
+  console. Your heroes: portrait or sigil with "Acting now · <table>", the table, or "No table".
+  Needs you: your turn, invites, unread chat per campaign and heroes without a backstory.
+  Latest at your tables: the newest chat lines across campaigns. The document library panel
+  is gone (it lives in Library); New hero sits in the rail on desktop and in the bar on tablet
+  and phone (`CharacterNewHero`). Pure parts in `utils/dashboard.ts`, `tests/dashboard.test.ts`.
+
+## 2026-12-08 — Redesign: app shell
+
+- Replaced the 69px topbar with one full-width bar (48px desktop, 56px tablet, 52px phone;
+  `AppBar`) and a phone bottom nav (Dashboard, Characters, Campaigns, Library, Me; `AppBottomNav`).
+  The account menu is one component (`AppAccountMenu`, `AppAccountItems`) shared by the bar, the
+  phone's Me sheet and the phone battle bar.
+- The campaign board's bar is now the app's bar on every tab: the battle bar carries the logo and
+  the account menu (with the app's sections), and Journal, Maps & images and NPCs use it too in
+  place of their big header and underline tabs.
+- Screens claim the bar or the phone's bottom with `useOwnChrome` (the board, the phone battle
+  frame, the hero builders); toasts and notifications follow the chrome (`--bar-h`,
+  `--bottom-ui`). The battle board's bottom tabs are built on the shared `AppBottomTabs`.
 
 ## 2026-12-07 — Battle board and table play
 
@@ -57,6 +295,11 @@ against later work.
   the skill checks dialog too (stacking in Nimble, once in 5e), with a Clear button; Nimble's
   Primary Die shows in its own colour in the dice tray (`ea57d71`, `f53550e`, `a6fde2a`,
   `52cc6a2`).
+- Removed the Primary tag from Nimble's Primary Die in the dice tray (its colour marks it) and
+  added a Primary Die colour to Settings: the colour across from the dice by default, a preset,
+  or a custom hex, saved on the profile (`profiles.primary_dice_color`).
+- Made the 3D dice throw 1.5× faster by default: Settings' 1× is now that pace
+  (`DICE_BASE_SPEED` in `composables/useDiceAnimation.ts`), and the slider scales from it.
 - Added ally healing and buffs across the three systems (`f8aad22`).
 - Added shared summon tokens, multi-creature selection, GM keyboard shortcuts, and automatic
   skipping of slain monsters and dead heroes (`c189c50`, `b5fa4c9`, `42bce85`, `b65e617`,

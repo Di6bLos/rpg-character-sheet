@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   castReason,
+  castStopped,
+  castWays,
+  keyedText,
   dnd5eReadyNote,
   dnd5eTurnLeft,
   oddsLine,
@@ -57,6 +60,102 @@ describe('castReason', () => {
       'Needs 2 minions',
     )
     expect(castReason({}, ok)).toBe('')
+  })
+})
+
+describe("castWays (SpellCard cast buttons as a tile's picks)", () => {
+  const spell = {
+    label: 'Cast · 3 mana',
+    bloodLabel: '',
+    alts: [
+      { key: 'chaos', label: 'Cast · 2 mana · Invoke Chaos', why: '' },
+      { key: 'temp', label: 'Cast · 5 temp HP (Frostbite)', why: 'Needs 5 temp HP' },
+    ],
+    notNow: '',
+    needs: '',
+    busy: false,
+    noActions: false,
+  }
+
+  it('lists the plain cast first, then each alternate cost with its own reason', () => {
+    expect(castWays(spell, 'Not enough mana')).toEqual([
+      { key: '', label: 'Cast · 3 mana', unavailable: 'Not enough mana' },
+      { key: 'chaos', label: 'Cast · 2 mana · Invoke Chaos', unavailable: '' },
+      { key: 'temp', label: 'Cast · 5 temp HP (Frostbite)', unavailable: 'Needs 5 temp HP' },
+    ])
+  })
+
+  it('adds My Blood, My Power and holds non-free casts while waiting or out of actions', () => {
+    const ways = castWays(
+      { ...spell, bloodLabel: 'Cast · 1 Wound', notNow: 'Not your turn' },
+      'Not your turn',
+    )
+    expect(ways.map((w) => [w.key, w.unavailable])).toEqual([
+      ['', 'Not your turn'],
+      ['blood', 'Not your turn'],
+      ['chaos', 'Not your turn'],
+      ['temp', 'Needs 5 temp HP'],
+    ])
+    expect(castWays({ ...spell, noActions: true }, '')[1]?.unavailable).toBe('No actions left')
+  })
+
+  it('lets a free alternate through off-turn, but not past what the spell needs', () => {
+    const free = {
+      ...spell,
+      alts: [{ key: 'initiative', label: 'Cast · free', why: '', free: true }],
+    }
+    expect(castWays({ ...free, notNow: 'Not your turn', busy: true }, 'x')[1]?.unavailable).toBe('')
+    expect(castWays({ ...free, needs: 'Needs a Smoldering target' }, 'x')[1]?.unavailable).toBe(
+      'Needs a Smoldering target',
+    )
+  })
+
+  it('stops every way, free ones too, while incapacitated or after a 1/turn cast', () => {
+    const free = {
+      ...spell,
+      bloodLabel: 'Cast · 1 Wound',
+      alts: [{ key: 'initiative', label: 'Cast · free', why: '', free: true }],
+    }
+    const out = castWays({ ...free, incapacitated: 'Unconscious' }, 'Unconscious')
+    expect(out.map((w) => w.unavailable)).toEqual(['Unconscious', 'Unconscious', 'Unconscious'])
+    const used = castWays({ ...free, used: true }, 'Used this turn (1/turn)')
+    expect(used.map((w) => w.unavailable)).toEqual([
+      'Used this turn (1/turn)',
+      'Used this turn (1/turn)',
+      'Used this turn (1/turn)',
+    ])
+    expect(castStopped({ needs: '', incapacitated: '' })).toBe('')
+  })
+
+  it('holds every way but the plain cast with `hold` (a summon at its max)', () => {
+    const ways = castWays({ ...spell, bloodLabel: 'Cast · 1 Wound' }, 'At the max', 'At the max')
+    expect(ways.map((w) => w.unavailable)).toEqual([
+      'At the max',
+      'At the max',
+      'At the max',
+      'At the max',
+    ])
+    // Short of minions blocks the plain cast only: the Wound payment needs none.
+    const short = castWays({ ...spell, bloodLabel: 'Cast · 1 Wound' }, 'Needs 1 minion')
+    expect(short[1]).toMatchObject({ key: 'blood', unavailable: '' })
+  })
+
+  it('is just the plain cast when the spell has no other way', () => {
+    expect(castWays({ ...spell, alts: [] }, '')).toHaveLength(1)
+  })
+})
+
+describe("keyedText (KEY as the hero's number, for tooltips)", () => {
+  it('reads KEY and +KEY as the number, a negative one without the plus', () => {
+    expect(keyedText('1d12+KEY damage, Upcast: +KEY.', { value: 3 })).toBe(
+      '1d12+3 damage, Upcast: +3.',
+    )
+    expect(keyedText('Heal KEY HP, +KEY more', { value: -1 })).toBe('Heal −1 HP, −1 more')
+  })
+
+  it('leaves the text alone without a key value or a KEY', () => {
+    expect(keyedText('1d12+KEY', null)).toBe('1d12+KEY')
+    expect(keyedText('KEYSTONE stays', { value: 2 })).toBe('KEYSTONE stays')
   })
 })
 

@@ -49,6 +49,8 @@ import {
 import { loreHtml } from '~/utils/loreText'
 
 definePageMeta({ middleware: 'auth' })
+// A flow: its sticky footer owns the bottom, so the phone's app nav steps aside.
+useOwnChrome({ bottom: true })
 
 const auth = useAuthStore()
 const store = useCharacterStore()
@@ -236,6 +238,48 @@ function go(to: number) {
   step.value = to
   toTop()
 }
+
+// --- Flow rail and preview ---------------------------------------------------------
+const STEP_NOTE: Partial<Record<StepId, () => string | undefined>> = {
+  class: () => cls.value?.name,
+  species: () => species.value?.name,
+  background: () => background.value?.name,
+  review: () => name.value.trim(),
+}
+const flowSteps = computed(() =>
+  steps.value.map((id, i) => ({
+    label: STEP_LABEL[id],
+    done: !errorAt(i),
+    note: STEP_NOTE[id]?.(),
+  })),
+)
+const nextLabel = computed(() => {
+  if (step.value < steps.value.length - 1)
+    return `Continue to ${STEP_LABEL[steps.value[step.value + 1]!]}`
+  if (rebuildId) return rebuildLevel.value > 1 ? 'Rebuild level 1 and continue' : 'Rebuild level 1'
+  return creating.value ? 'Creating…' : 'Create hero'
+})
+const previewLine = computed(
+  () =>
+    `Level 1 · ${[species.value?.name, cls.value?.name].filter(Boolean).join(' ') || 'No class yet'}`,
+)
+const previewStats = computed(() =>
+  DND5E_ABILITIES.map((k) => ({
+    k,
+    v: String(finalScores.value[k]),
+    key: !!cls.value?.primaryAbility.abilities.includes(k),
+  })),
+)
+const previewNote = computed(() =>
+  cls.value
+    ? `Hit Die d${cls.value.hitDie}: ${cls.value.hitDie + abilityMod(finalScores.value.CON)} HP at level 1.`
+    : 'Pick a class to see what matters most.',
+)
+const previewGives = computed(() =>
+  (cls.value?.features ?? [])
+    .filter((f) => f.level === 1)
+    .map((f) => ({ name: f.name, note: f.summary })),
+)
 
 const selectionSummary = computed(() =>
   [species.value?.name, background.value?.name, cls.value?.name].filter(Boolean).join(' · '),
@@ -563,595 +607,584 @@ function jumpToProblem() {
 </script>
 
 <template>
-  <div class="page">
+  <div
+    v-if="auth.isSuspended || atCap || loadError || !data || (rebuildId && !rebuildReady)"
+    class="page"
+  >
     <header class="page-head">
-      <div v-if="rebuildId">
-        <NuxtLink :to="`/character/${rebuildId}`" class="back small">← Back to the sheet</NuxtLink>
-        <h1>Reconfigure {{ name || 'your hero' }}: level 1</h1>
-        <p>
-          Change your class, species, background, scores and starting picks. Then you level back up
-          to {{ rebuildLevel }} one level at a time, starting from your previous choices; cancelling
-          a level on the way leaves the hero as before.
-        </p>
+      <div>
+        <NuxtLink v-if="rebuildId" :to="`/character/${rebuildId}`" class="back small"
+          >← Back to the sheet</NuxtLink
+        >
+        <NuxtLink v-else to="/characters" class="back small">← Characters</NuxtLink>
+        <h1>{{ rebuildId ? 'Reconfigure your hero' : 'New 5e hero' }}</h1>
       </div>
-      <div v-else>
-        <NuxtLink to="/characters" class="back small">← Characters</NuxtLink>
-        <h1>New 5e hero</h1>
-        <p>
-          Build a level 1 hero step by step from the 2024 rules, or
-          <NuxtLink to="/characters?blank=dnd5e">start a blank sheet</NuxtLink> you fill in
-          yourself.
-        </p>
-      </div>
-      <span class="badge badge--dnd5e">5e (2024)</span>
     </header>
-
     <div v-if="auth.isSuspended" class="notice">
       <strong>Your account is suspended</strong>
       You can’t create characters right now.
     </div>
-    <div v-else-if="atCap" class="notice">
+    <div v-else-if="atCap && !rebuildId" class="notice">
       <strong>All {{ MAX_CHARACTERS }} slots are in use</strong>
       Delete a character to make room for a new hero.
     </div>
     <div v-else-if="loadError" class="notice notice--error" role="alert">{{ loadError }}</div>
     <p v-else-if="!data" class="muted" aria-live="polite">Loading the 5e rules…</p>
-    <p v-else-if="rebuildId && !rebuildReady" class="muted" aria-live="polite">
-      Loading your hero…
+    <p v-else class="muted" aria-live="polite">Loading your hero…</p>
+  </div>
+
+  <BuilderFlow
+    v-else
+    :title="rebuildId ? `Reconfigure ${name || 'your hero'}: level 1` : 'New 5e hero'"
+    :steps="flowSteps"
+    :current="step"
+    :next-label="nextLabel"
+    :busy="creating"
+    :status="selectionSummary"
+    :error="actionError"
+    :todo="errorAt(step)"
+    :dirty="!!(rebuildId || c.classSlug || c.speciesSlug || c.backgroundSlug)"
+    :leave-to="rebuildId ? `/character/${rebuildId}` : undefined"
+    :leave-label="rebuildId ? 'Cancel' : undefined"
+    @go="go"
+    @back="go(step - 1)"
+    @next="step < steps.length - 1 ? go(step + 1) : create()"
+  >
+    <p v-if="rebuildId && step === 0" class="small muted flow-intro">
+      Change your class, species, background, scores and starting picks. Then you level back up to
+      {{ rebuildLevel }} one level at a time, starting from your previous choices; cancelling a
+      level on the way leaves the hero as before.
+    </p>
+    <p v-else-if="step === 0" class="small muted flow-intro">
+      Prefer to fill it in yourself?
+      <NuxtLink to="/characters?blank=dnd5e">Start a blank sheet</NuxtLink>.
+    </p>
+    <div class="source-bar"><Dnd5eSourceFilter /></div>
+    <p v-if="actionError" class="step-error">
+      <button type="button" class="jump" @click="jumpToProblem">{{ actionError }}</button>
     </p>
 
-    <template v-else>
-      <nav aria-label="Hero builder steps">
-        <ol class="steps">
-          <li v-for="(s, i) in steps" :key="s">
-            <button
-              type="button"
-              :aria-current="i === step ? 'step' : undefined"
-              :class="{ done: i < step && !errorAt(i) }"
-              :aria-label="`Step ${i + 1} of ${steps.length}: ${STEP_LABEL[s]}${i < step && !errorAt(i) ? ', done' : ''}`"
-              @click="go(i)"
-            >
-              <span class="steps__n">{{ i < step && !errorAt(i) ? '✓' : i + 1 }}</span>
-              <span class="steps__label">{{ STEP_LABEL[s] }}</span>
-            </button>
-          </li>
-        </ol>
-      </nav>
-      <div class="source-bar"><Dnd5eSourceFilter /></div>
-      <p v-if="actionError" class="step-error" role="alert">
-        <button type="button" class="jump" @click="jumpToProblem">{{ actionError }}</button>
+    <!-- Class -------------------------------------------------------------- -->
+    <section v-if="stepId === 'class'" class="section stack" aria-labelledby="cls-h">
+      <div class="section-head">
+        <h2 id="cls-h">Choose your class</h2>
+        <span class="small muted">Primary ability · Hit Die</span>
+      </div>
+      <div class="heroes">
+        <NimbleHeroCard
+          v-for="k in classCards"
+          :key="k.slug"
+          :slug="k.slug"
+          :name="k.name"
+          :tagline="tagline(k)"
+          :badge="k.srd ? undefined : sourceNote(k)"
+          :selected="k.slug === c.classSlug"
+          @select="chooseClass(k.slug)"
+        >
+          <template #art><Dnd5eSigil :slug="k.slug" :size="76" /></template>
+        </NimbleHeroCard>
+      </div>
+
+      <article v-if="cls" ref="detailEl" class="panel detail" aria-live="polite">
+        <div class="detail__head">
+          <div class="detail__sigil"><Dnd5eSigil :slug="cls.slug" :size="52" /></div>
+          <div>
+            <h3 class="detail__name">{{ cls.name }}</h3>
+            <p class="small muted">{{ sourceNote(cls) }}</p>
+          </div>
+        </div>
+        <dl class="facts">
+          <div>
+            <dt>Hit Die</dt>
+            <dd>d{{ cls.hitDie }} · {{ cls.hitDie }} + CON at level 1</dd>
+          </div>
+          <div>
+            <dt>Primary ability</dt>
+            <dd>
+              {{ cls.primaryAbility.abilities.join(cls.primaryAbility.all ? ' and ' : ' or ') }}
+            </dd>
+          </div>
+          <div>
+            <dt>Saving throws</dt>
+            <dd>{{ cls.saves.join(', ') }}</dd>
+          </div>
+          <div>
+            <dt>Skills</dt>
+            <dd>Choose {{ cls.skills.count }}</dd>
+          </div>
+          <div>
+            <dt>Armor</dt>
+            <dd>{{ cls.armor.join(', ') || 'None' }}</dd>
+          </div>
+          <div>
+            <dt>Weapons</dt>
+            <dd>{{ cls.weapons.join(', ') }}</dd>
+          </div>
+          <div v-if="cls.spellcasting">
+            <dt>Spellcasting</dt>
+            <dd>{{ castingWord[cls.spellcasting.kind] }} · {{ cls.spellcasting.ability }}</dd>
+          </div>
+          <div>
+            <dt>Subclass</dt>
+            <dd>At level {{ cls.subclassLevel }}</dd>
+          </div>
+        </dl>
+        <div class="detail__cols">
+          <div class="stack" style="gap: 8px">
+            <h4 class="caps">Level 1</h4>
+            <details v-for="f in levelOne" :key="f.name" class="gain">
+              <summary>
+                <strong>{{ f.name }}</strong>
+                <span v-if="featureMeta(f)" class="small muted"> · {{ featureMeta(f) }}</span>
+              </summary>
+              <!-- eslint-disable-next-line vue/no-v-html -- loreHtml escapes everything first -->
+              <div class="gain__body" v-html="loreHtml(prose(f))" />
+            </details>
+          </div>
+          <div class="stack" style="gap: 8px">
+            <h4 class="caps">Subclasses · chosen at level {{ cls.subclassLevel }}</h4>
+            <p v-if="earlyNames.length" class="small muted">
+              {{ earlyNames.join(', ') }} can be chosen at level 1 instead, after Species.
+            </p>
+            <details v-for="s in subclasses" :key="s.slug" class="gain">
+              <summary>
+                <strong>{{ s.name }}</strong>
+                <span class="small muted"> · {{ sourceNote(s) }}</span>
+              </summary>
+              <p class="small">{{ s.summary ?? s.features.map((f) => f.name).join(', ') }}</p>
+            </details>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Subclass (only when level 1 offers one) ------------------------------ -->
+    <section v-else-if="stepId === 'subclass'" class="section stack" aria-labelledby="sub-h">
+      <div class="section-head"><h2 id="sub-h">Choose your subclass</h2></div>
+      <p v-if="cls && cls.subclassLevel > 1" class="small muted">
+        Optional: most {{ cls.name }} subclasses are chosen at level {{ cls.subclassLevel }}.
       </p>
+      <Dnd5ePickField
+        v-for="p in subclassPicks"
+        :key="p.key"
+        v-model="choices[p.key]"
+        :pick="p"
+        :show-errors="showErrors"
+      />
+    </section>
 
-      <!-- Class -------------------------------------------------------------- -->
-      <section v-if="stepId === 'class'" class="section stack" aria-labelledby="cls-h">
-        <div class="section-head">
-          <h2 id="cls-h">Choose your class</h2>
-          <span class="small muted">Primary ability · Hit Die</span>
-        </div>
-        <div class="heroes">
-          <NimbleHeroCard
-            v-for="k in classCards"
-            :key="k.slug"
-            :slug="k.slug"
-            :name="k.name"
-            :tagline="tagline(k)"
-            :badge="k.srd ? undefined : sourceNote(k)"
-            :selected="k.slug === c.classSlug"
-            @select="chooseClass(k.slug)"
-          >
-            <template #art><Dnd5eSigil :slug="k.slug" :size="76" /></template>
-          </NimbleHeroCard>
-        </div>
-
-        <article v-if="cls" ref="detailEl" class="panel detail" aria-live="polite">
-          <div class="detail__head">
-            <div class="detail__sigil"><Dnd5eSigil :slug="cls.slug" :size="52" /></div>
-            <div>
-              <h3 class="detail__name">{{ cls.name }}</h3>
-              <p class="small muted">{{ sourceNote(cls) }}</p>
-            </div>
-          </div>
-          <dl class="facts">
-            <div>
-              <dt>Hit Die</dt>
-              <dd>d{{ cls.hitDie }} · {{ cls.hitDie }} + CON at level 1</dd>
-            </div>
-            <div>
-              <dt>Primary ability</dt>
-              <dd>
-                {{ cls.primaryAbility.abilities.join(cls.primaryAbility.all ? ' and ' : ' or ') }}
-              </dd>
-            </div>
-            <div>
-              <dt>Saving throws</dt>
-              <dd>{{ cls.saves.join(', ') }}</dd>
-            </div>
-            <div>
-              <dt>Skills</dt>
-              <dd>Choose {{ cls.skills.count }}</dd>
-            </div>
-            <div>
-              <dt>Armor</dt>
-              <dd>{{ cls.armor.join(', ') || 'None' }}</dd>
-            </div>
-            <div>
-              <dt>Weapons</dt>
-              <dd>{{ cls.weapons.join(', ') }}</dd>
-            </div>
-            <div v-if="cls.spellcasting">
-              <dt>Spellcasting</dt>
-              <dd>{{ castingWord[cls.spellcasting.kind] }} · {{ cls.spellcasting.ability }}</dd>
-            </div>
-            <div>
-              <dt>Subclass</dt>
-              <dd>At level {{ cls.subclassLevel }}</dd>
-            </div>
-          </dl>
-          <div class="detail__cols">
-            <div class="stack" style="gap: 8px">
-              <h4 class="caps">Level 1</h4>
-              <details v-for="f in levelOne" :key="f.name" class="gain">
-                <summary>
-                  <strong>{{ f.name }}</strong>
-                  <span v-if="featureMeta(f)" class="small muted"> · {{ featureMeta(f) }}</span>
-                </summary>
-                <!-- eslint-disable-next-line vue/no-v-html -- loreHtml escapes everything first -->
-                <div class="gain__body" v-html="loreHtml(prose(f))" />
-              </details>
-            </div>
-            <div class="stack" style="gap: 8px">
-              <h4 class="caps">Subclasses · chosen at level {{ cls.subclassLevel }}</h4>
-              <p v-if="earlyNames.length" class="small muted">
-                {{ earlyNames.join(', ') }} can be chosen at level 1 instead, after Species.
-              </p>
-              <details v-for="s in subclasses" :key="s.slug" class="gain">
-                <summary>
-                  <strong>{{ s.name }}</strong>
-                  <span class="small muted"> · {{ sourceNote(s) }}</span>
-                </summary>
-                <p class="small">{{ s.summary ?? s.features.map((f) => f.name).join(', ') }}</p>
-              </details>
-            </div>
-          </div>
-        </article>
-      </section>
-
-      <!-- Subclass (only when level 1 offers one) ------------------------------ -->
-      <section v-else-if="stepId === 'subclass'" class="section stack" aria-labelledby="sub-h">
-        <div class="section-head"><h2 id="sub-h">Choose your subclass</h2></div>
-        <p v-if="cls && cls.subclassLevel > 1" class="small muted">
-          Optional: most {{ cls.name }} subclasses are chosen at level {{ cls.subclassLevel }}.
-        </p>
+    <!-- Species ------------------------------------------------------------ -->
+    <section v-else-if="stepId === 'species'" class="section stack" aria-labelledby="sp-h">
+      <div class="section-head"><h2 id="sp-h">Choose your species</h2></div>
+      <Pf2eOptionCards v-model="speciesPick" :options="speciesCards" label="Species" />
+      <div v-if="species && speciesPicks.length" class="panel stack">
+        <h3>{{ species.name }} choices</h3>
         <Dnd5ePickField
-          v-for="p in subclassPicks"
+          v-for="p in speciesPicks"
           :key="p.key"
           v-model="choices[p.key]"
           :pick="p"
           :show-errors="showErrors"
         />
-      </section>
+      </div>
+    </section>
 
-      <!-- Species ------------------------------------------------------------ -->
-      <section v-else-if="stepId === 'species'" class="section stack" aria-labelledby="sp-h">
-        <div class="section-head"><h2 id="sp-h">Choose your species</h2></div>
-        <Pf2eOptionCards v-model="speciesPick" :options="speciesCards" label="Species" />
-        <div v-if="species && speciesPicks.length" class="panel stack">
-          <h3>{{ species.name }} choices</h3>
-          <Dnd5ePickField
-            v-for="p in speciesPicks"
-            :key="p.key"
-            v-model="choices[p.key]"
-            :pick="p"
-            :show-errors="showErrors"
+    <!-- Background --------------------------------------------------------- -->
+    <section v-else-if="stepId === 'background'" class="section stack" aria-labelledby="bg-h">
+      <div class="section-head"><h2 id="bg-h">Choose your background</h2></div>
+      <p class="small muted">
+        A background gives +2/+1 or +1/+1/+1 among its three abilities (set on the next step), an
+        Origin feat, two skills, a tool and starting equipment.
+      </p>
+      <Pf2eOptionCards v-model="backgroundPick" :options="backgroundCards" label="Backgrounds" />
+      <div v-if="c.backgroundSlug === CUSTOM_BACKGROUND" class="panel stack">
+        <h3>Your background</h3>
+        <div class="field">
+          <label for="bg-custom-name">Background name</label>
+          <input
+            id="bg-custom-name"
+            v-model="custom.name"
+            class="input"
+            maxlength="60"
+            placeholder="e.g. Lighthouse Keeper"
           />
         </div>
-      </section>
-
-      <!-- Background --------------------------------------------------------- -->
-      <section v-else-if="stepId === 'background'" class="section stack" aria-labelledby="bg-h">
-        <div class="section-head"><h2 id="bg-h">Choose your background</h2></div>
-        <p class="small muted">
-          A background gives +2/+1 or +1/+1/+1 among its three abilities (set on the next step), an
-          Origin feat, two skills, a tool and starting equipment.
-        </p>
-        <Pf2eOptionCards v-model="backgroundPick" :options="backgroundCards" label="Backgrounds" />
-        <div v-if="c.backgroundSlug === CUSTOM_BACKGROUND" class="panel stack">
-          <h3>Your background</h3>
-          <div class="field">
-            <label for="bg-custom-name">Background name</label>
-            <input
-              id="bg-custom-name"
-              v-model="custom.name"
-              class="input"
-              maxlength="60"
-              placeholder="e.g. Lighthouse Keeper"
-            />
-          </div>
-          <div class="stack" style="gap: 8px">
-            <span class="small"
-              ><strong>Three abilities</strong> it raises (+2/+1 or +1/+1/+1 on the next step)</span
+        <div class="stack" style="gap: 8px">
+          <span class="small"
+            ><strong>Three abilities</strong> it raises (+2/+1 or +1/+1/+1 on the next step)</span
+          >
+          <div class="chips" role="group" aria-label="Background abilities">
+            <button
+              v-for="a in DND5E_ABILITIES"
+              :key="a"
+              type="button"
+              class="chip"
+              :aria-pressed="custom.abilities.includes(a)"
+              :aria-disabled="!custom.abilities.includes(a) && custom.abilities.length >= 3"
+              @click="toggleCustomAbility(a)"
             >
-            <div class="chips" role="group" aria-label="Background abilities">
+              {{ DND5E_ABILITY_NAME[a] }}
+            </button>
+          </div>
+        </div>
+        <div class="stack" style="gap: 8px">
+          <span class="small" aria-live="polite">
+            <strong>Equipment</strong>: {{ money(gearSpent) }} spent,
+            {{ coinsText(cpToCoins(CUSTOM_GEAR_CP - gearSpent)).toLowerCase() }} left as coins
+            (option A on the Equipment step; option B keeps all 50 GP)
+          </span>
+          <Pf2eOptionCards
+            v-model="custom.gear"
+            :options="gearCards"
+            label="Background equipment"
+            multiple
+            compact
+          />
+        </div>
+      </div>
+      <div v-if="background && backgroundPicks.length" class="panel stack">
+        <h3>{{ background.name }} choices</h3>
+        <Dnd5ePickField
+          v-for="p in backgroundPicks"
+          :key="p.key"
+          v-model="choices[p.key]"
+          :pick="p"
+          :show-errors="showErrors"
+        />
+      </div>
+    </section>
+
+    <!-- Abilities ---------------------------------------------------------- -->
+    <section v-else-if="stepId === 'abilities'" class="section stack" aria-labelledby="ab-h">
+      <div class="section-head"><h2 id="ab-h">Ability scores</h2></div>
+      <div class="panel stack">
+        <div class="chips" role="group" aria-label="How to make the scores">
+          <button
+            type="button"
+            class="chip"
+            :aria-pressed="c.method === 'standard'"
+            @click="setMethod('standard')"
+          >
+            Standard Array
+          </button>
+          <button
+            type="button"
+            class="chip"
+            :aria-pressed="c.method === 'pointBuy'"
+            @click="setMethod('pointBuy')"
+          >
+            Point Cost
+          </button>
+          <button
+            type="button"
+            class="chip"
+            :aria-pressed="c.method === 'manual'"
+            @click="setMethod('manual')"
+          >
+            Rolled or typed
+          </button>
+        </div>
+        <p v-if="c.method === 'standard'" class="small muted">
+          Assign 15, 14, 13, 12, 10 and 8, one each. They start as the {{ cls?.name }}’s suggested
+          assignment.
+        </p>
+        <p v-else-if="c.method === 'pointBuy'" class="small" aria-live="polite">
+          <strong>{{ POINT_BUY_BUDGET - pointsSpent(c) }}</strong> of {{ POINT_BUY_BUDGET }} points
+          left · scores 8–15
+        </p>
+        <div v-else class="row" style="gap: 10px">
+          <button type="button" class="btn btn--ghost btn--sm" @click="rollScores">
+            Roll 4d6 for each (drop the lowest)
+          </button>
+          <span class="small muted">Or type the scores you rolled at the table (3–18).</span>
+        </div>
+        <div class="abilities">
+          <div v-for="a in DND5E_ABILITIES" :key="a" class="ability-cell">
+            <label :for="`ab-${a}`" class="caps">{{ DND5E_ABILITY_NAME[a] }}</label>
+            <select
+              v-if="c.method === 'standard'"
+              :id="`ab-${a}`"
+              class="input"
+              :value="c.base[a]"
+              @change="setStandard(a, Number(($event.target as HTMLSelectElement).value))"
+            >
+              <option v-for="v in STANDARD_ARRAY" :key="v" :value="v">{{ v }}</option>
+            </select>
+            <div
+              v-else-if="c.method === 'pointBuy'"
+              class="row"
+              style="gap: 6px; flex-wrap: nowrap"
+            >
               <button
-                v-for="a in DND5E_ABILITIES"
-                :key="a"
                 type="button"
-                class="chip"
-                :aria-pressed="custom.abilities.includes(a)"
-                :aria-disabled="!custom.abilities.includes(a) && custom.abilities.length >= 3"
-                @click="toggleCustomAbility(a)"
+                class="step step--sm"
+                :aria-label="`Lower ${DND5E_ABILITY_NAME[a]}`"
+                :disabled="c.base[a] <= 8"
+                @click="stepPoint(a, -1)"
               >
-                {{ DND5E_ABILITY_NAME[a] }}
+                −
+              </button>
+              <strong :id="`ab-${a}`" aria-live="polite">{{ c.base[a] }}</strong>
+              <button
+                type="button"
+                class="step step--sm"
+                :aria-label="`Raise ${DND5E_ABILITY_NAME[a]}`"
+                :disabled="c.base[a] >= 15"
+                @click="stepPoint(a, 1)"
+              >
+                +
               </button>
             </div>
-          </div>
-          <div class="stack" style="gap: 8px">
-            <span class="small" aria-live="polite">
-              <strong>Equipment</strong>: {{ money(gearSpent) }} spent,
-              {{ coinsText(cpToCoins(CUSTOM_GEAR_CP - gearSpent)).toLowerCase() }} left as coins
-              (option A on the Equipment step; option B keeps all 50 GP)
-            </span>
-            <Pf2eOptionCards
-              v-model="custom.gear"
-              :options="gearCards"
-              label="Background equipment"
-              multiple
-              compact
-            />
-          </div>
-        </div>
-        <div v-if="background && backgroundPicks.length" class="panel stack">
-          <h3>{{ background.name }} choices</h3>
-          <Dnd5ePickField
-            v-for="p in backgroundPicks"
-            :key="p.key"
-            v-model="choices[p.key]"
-            :pick="p"
-            :show-errors="showErrors"
-          />
-        </div>
-      </section>
-
-      <!-- Abilities ---------------------------------------------------------- -->
-      <section v-else-if="stepId === 'abilities'" class="section stack" aria-labelledby="ab-h">
-        <div class="section-head"><h2 id="ab-h">Ability scores</h2></div>
-        <div class="panel stack">
-          <div class="chips" role="group" aria-label="How to make the scores">
-            <button
-              type="button"
-              class="chip"
-              :aria-pressed="c.method === 'standard'"
-              @click="setMethod('standard')"
-            >
-              Standard Array
-            </button>
-            <button
-              type="button"
-              class="chip"
-              :aria-pressed="c.method === 'pointBuy'"
-              @click="setMethod('pointBuy')"
-            >
-              Point Cost
-            </button>
-            <button
-              type="button"
-              class="chip"
-              :aria-pressed="c.method === 'manual'"
-              @click="setMethod('manual')"
-            >
-              Rolled or typed
-            </button>
-          </div>
-          <p v-if="c.method === 'standard'" class="small muted">
-            Assign 15, 14, 13, 12, 10 and 8, one each. They start as the {{ cls?.name }}’s suggested
-            assignment.
-          </p>
-          <p v-else-if="c.method === 'pointBuy'" class="small" aria-live="polite">
-            <strong>{{ POINT_BUY_BUDGET - pointsSpent(c) }}</strong> of
-            {{ POINT_BUY_BUDGET }} points left · scores 8–15
-          </p>
-          <div v-else class="row" style="gap: 10px">
-            <button type="button" class="btn btn--ghost btn--sm" @click="rollScores">
-              Roll 4d6 for each (drop the lowest)
-            </button>
-            <span class="small muted">Or type the scores you rolled at the table (3–18).</span>
-          </div>
-          <div class="abilities">
-            <div v-for="a in DND5E_ABILITIES" :key="a" class="ability-cell">
-              <label :for="`ab-${a}`" class="caps">{{ DND5E_ABILITY_NAME[a] }}</label>
-              <select
-                v-if="c.method === 'standard'"
-                :id="`ab-${a}`"
-                class="input"
-                :value="c.base[a]"
-                @change="setStandard(a, Number(($event.target as HTMLSelectElement).value))"
-              >
-                <option v-for="v in STANDARD_ARRAY" :key="v" :value="v">{{ v }}</option>
-              </select>
-              <div
-                v-else-if="c.method === 'pointBuy'"
-                class="row"
-                style="gap: 6px; flex-wrap: nowrap"
-              >
-                <button
-                  type="button"
-                  class="step step--sm"
-                  :aria-label="`Lower ${DND5E_ABILITY_NAME[a]}`"
-                  :disabled="c.base[a] <= 8"
-                  @click="stepPoint(a, -1)"
-                >
-                  −
-                </button>
-                <strong :id="`ab-${a}`" aria-live="polite">{{ c.base[a] }}</strong>
-                <button
-                  type="button"
-                  class="step step--sm"
-                  :aria-label="`Raise ${DND5E_ABILITY_NAME[a]}`"
-                  :disabled="c.base[a] >= 15"
-                  @click="stepPoint(a, 1)"
-                >
-                  +
-                </button>
-              </div>
-              <input
-                v-else
-                :id="`ab-${a}`"
-                class="input"
-                type="number"
-                inputmode="numeric"
-                min="3"
-                max="18"
-                :value="c.base[a]"
-                @input="setManual(a, $event)"
-              />
-              <span class="small muted">
-                {{ finalScores[a] }} ({{ sign(abilityMod(finalScores[a])) }})<template
-                  v-if="c.bonus[a]"
-                >
-                  · +{{ c.bonus[a] }} background</template
-                >
-              </span>
-            </div>
-          </div>
-        </div>
-        <div v-if="background" class="panel stack">
-          <h3>{{ background.name }} increases</h3>
-          <p class="small muted">
-            Increase {{ background.abilities.join(', ') }}: one by 2 and another by 1, or all three
-            by 1. None can go above 20.
-          </p>
-          <div class="chips" role="group" aria-label="Background increases">
-            <button
-              type="button"
-              class="chip"
-              :aria-pressed="bonusMode === 'split'"
-              @click="bonusMode = 'split'"
-            >
-              +2 / +1
-            </button>
-            <button
-              type="button"
-              class="chip"
-              :aria-pressed="bonusMode === 'even'"
-              @click="bonusMode = 'even'"
-            >
-              +1 / +1 / +1
-            </button>
-          </div>
-          <div v-if="bonusMode === 'split'" class="row" style="gap: 16px">
-            <div v-for="n in BONUS_STEPS" :key="n" class="field">
-              <label :for="`bonus-${n}`">+{{ n }}</label>
-              <select
-                :id="`bonus-${n}`"
-                class="input"
-                :value="bonusAt(n)"
-                @change="setBonus(n, ($event.target as HTMLSelectElement).value)"
-              >
-                <option v-for="a in background.abilities" :key="a" :value="a">
-                  {{ DND5E_ABILITY_NAME[a] }}
-                </option>
-              </select>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Skills & choices --------------------------------------------------- -->
-      <section v-else-if="stepId === 'choices'" class="section stack" aria-labelledby="ch-h">
-        <div class="section-head"><h2 id="ch-h">Skills &amp; choices</h2></div>
-        <p class="small muted">
-          A skill or tool you already have from your background or species can’t be picked again;
-          where a feature would give it twice, you pick another.
-        </p>
-        <div class="panel stack">
-          <Dnd5ePickField
-            v-for="p in otherPicks"
-            :key="p.key"
-            v-model="choices[p.key]"
-            :pick="p"
-            :show-errors="showErrors"
-          />
-        </div>
-      </section>
-
-      <!-- Equipment ---------------------------------------------------------- -->
-      <section v-else-if="stepId === 'equipment'" class="section stack" aria-labelledby="eq-h">
-        <div class="section-head"><h2 id="eq-h">Starting equipment</h2></div>
-        <fieldset class="panel stack gear">
-          <legend class="caps">{{ cls?.name }}</legend>
-          <label v-for="e in classGear" :key="e.option" class="gear__opt">
-            <input v-model="c.equipment.class" type="radio" name="gear-class" :value="e.option" />
-            <span>
-              <strong>Option {{ e.option }}</strong>
-              <span class="small">{{ e.items }}</span>
-            </span>
-          </label>
-        </fieldset>
-        <fieldset v-if="background" class="panel stack gear">
-          <legend class="caps">{{ background.name }}</legend>
-          <label v-for="e in backgroundGear" :key="e.option" class="gear__opt">
             <input
-              v-model="c.equipment.background"
-              type="radio"
-              name="gear-background"
-              :value="e.option"
+              v-else
+              :id="`ab-${a}`"
+              class="input"
+              type="number"
+              inputmode="numeric"
+              min="3"
+              max="18"
+              :value="c.base[a]"
+              @input="setManual(a, $event)"
             />
-            <span>
-              <strong>Option {{ e.option }}</strong>
-              <span class="small">{{ e.items }}</span>
+            <span class="small muted">
+              {{ finalScores[a] }} ({{ sign(abilityMod(finalScores[a])) }})<template
+                v-if="c.bonus[a]"
+              >
+                · +{{ c.bonus[a] }} background</template
+              >
             </span>
-          </label>
-        </fieldset>
-        <p v-if="rebuildId" class="small muted">
-          Your inventory and coins stay as they are on the sheet; this records the choice.
-        </p>
-        <p v-else class="small muted">
-          Armor and a shield you’re trained in are worn and set your AC; buy anything else on the
-          sheet with the gold.
-        </p>
-      </section>
-
-      <!-- Spells ------------------------------------------------------------- -->
-      <section v-else-if="stepId === 'spells'" class="section stack" aria-labelledby="sps-h">
-        <div class="section-head"><h2 id="sps-h">Spells</h2></div>
-        <p v-if="!spellPicks.length" class="small muted">No spells to pick at level 1.</p>
-        <div v-else class="panel stack">
-          <Dnd5ePickField
-            v-for="p in spellPicks"
-            :key="p.key"
-            v-model="choices[p.key]"
-            :pick="p"
-            :show-errors="showErrors"
-          />
-        </div>
-      </section>
-
-      <!-- Review ------------------------------------------------------------- -->
-      <section v-else class="section stack" aria-labelledby="rev-h">
-        <div class="section-head">
-          <h2 id="rev-h">{{ rebuildId ? 'Review' : 'Name & review' }}</h2>
-        </div>
-        <div v-if="!rebuildId" class="panel field">
-          <label for="hero-name">Hero name</label>
-          <input
-            id="hero-name"
-            v-model="name"
-            class="input"
-            maxlength="80"
-            required
-            aria-required="true"
-            placeholder="Required, e.g. Kessa Ironvale"
-          />
-        </div>
-        <article v-if="built" class="panel stack">
-          <div>
-            <h3 class="hero-name">{{ name || 'Your hero' }}</h3>
-            <p class="small muted">
-              Level 1 {{ built.lineage }} {{ built.class }} · {{ built.background }}
-            </p>
           </div>
-          <div class="tiles">
-            <div v-for="a in DND5E_ABILITIES" :key="a" class="tile">
-              <span class="tile__label">{{ a }}</span>
-              <span class="tile__value">{{ sign(abilityMod(built.abilities[a])) }}</span>
-              <span class="small muted">{{ built.abilities[a] }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">HP</span><span class="tile__value">{{ built.hpMax }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">AC</span><span class="tile__value">{{ built.ac }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Initiative</span
-              ><span class="tile__value">{{ sign(built.initMod) }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Speed</span
-              ><span class="tile__value">{{ built.speed }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Passive Perception</span
-              ><span class="tile__value">{{ built.passivePerception }}</span>
-            </div>
-          </div>
-          <div class="cols">
-            <div class="stack" style="gap: 8px">
-              <template
-                v-for="f in built.features.filter((x) => x.from === 'Summary')"
-                :key="f.name"
-              >
-                <h4 class="caps">{{ f.name }}</h4>
-                <p class="small pre">{{ f.desc }}</p>
-              </template>
-              <h4 class="caps">Gear</h4>
-              <p class="small">
-                {{
-                  built.inventory
-                    .map(
-                      (i) =>
-                        (i.qty !== '1' ? `${i.qty} × ${i.name}` : i.name) +
-                        (i.worn ? ' (worn)' : ''),
-                    )
-                    .join(', ') || 'None'
-                }}
-                · {{ coinsText(built.coins ?? { gp: 0 }).toLowerCase() }}
-              </p>
-            </div>
-            <div class="stack" style="gap: 8px">
-              <h4 class="caps">Features &amp; feats</h4>
-              <p
-                v-for="f in built.features.filter((x) => x.from && x.from !== 'Summary')"
-                :key="`${f.from}${f.name}`"
-                class="small"
-              >
-                <strong>{{ f.name }}</strong
-                ><span class="muted"> · {{ f.from }}</span>
-              </p>
-            </div>
-          </div>
-        </article>
-      </section>
-
-      <section v-if="clashShown.length" class="panel stack" aria-labelledby="clash-h">
-        <h3 id="clash-h">Choose again</h3>
+        </div>
+      </div>
+      <div v-if="background" class="panel stack">
+        <h3>{{ background.name }} increases</h3>
         <p class="small muted">
-          Your choices here give something an earlier pick already took, so that pick asks again.
+          Increase {{ background.abilities.join(', ') }}: one by 2 and another by 1, or all three by
+          1. None can go above 20.
         </p>
+        <div class="chips" role="group" aria-label="Background increases">
+          <button
+            type="button"
+            class="chip"
+            :aria-pressed="bonusMode === 'split'"
+            @click="bonusMode = 'split'"
+          >
+            +2 / +1
+          </button>
+          <button
+            type="button"
+            class="chip"
+            :aria-pressed="bonusMode === 'even'"
+            @click="bonusMode = 'even'"
+          >
+            +1 / +1 / +1
+          </button>
+        </div>
+        <div v-if="bonusMode === 'split'" class="row" style="gap: 16px">
+          <div v-for="n in BONUS_STEPS" :key="n" class="field">
+            <label :for="`bonus-${n}`">+{{ n }}</label>
+            <select
+              :id="`bonus-${n}`"
+              class="input"
+              :value="bonusAt(n)"
+              @change="setBonus(n, ($event.target as HTMLSelectElement).value)"
+            >
+              <option v-for="a in background.abilities" :key="a" :value="a">
+                {{ DND5E_ABILITY_NAME[a] }}
+              </option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Skills & choices --------------------------------------------------- -->
+    <section v-else-if="stepId === 'choices'" class="section stack" aria-labelledby="ch-h">
+      <div class="section-head"><h2 id="ch-h">Skills &amp; choices</h2></div>
+      <p class="small muted">
+        A skill or tool you already have from your background or species can’t be picked again;
+        where a feature would give it twice, you pick another.
+      </p>
+      <div class="panel stack">
         <Dnd5ePickField
-          v-for="p in clashShown"
+          v-for="p in otherPicks"
           :key="p.key"
           v-model="choices[p.key]"
           :pick="p"
           :show-errors="showErrors"
         />
-      </section>
-
-      <div class="actions">
-        <button v-if="step > 0" type="button" class="btn btn--ghost" @click="go(step - 1)">
-          Back
-        </button>
-        <div class="grow actions__status" aria-live="polite">
-          <span v-if="actionError" class="actions__error">{{ actionError }}</span>
-          <span v-else-if="selectionSummary" class="actions__summary">{{ selectionSummary }}</span>
-        </div>
-        <button v-if="step < steps.length - 1" type="button" class="btn" @click="go(step + 1)">
-          Next: {{ STEP_LABEL[steps[step + 1]!] }}
-        </button>
-        <button v-else type="button" class="btn" :disabled="creating" @click="create">
-          {{
-            rebuildId
-              ? rebuildLevel > 1
-                ? 'Rebuild level 1 and continue'
-                : 'Rebuild level 1'
-              : creating
-                ? 'Creating…'
-                : 'Create hero'
-          }}
-        </button>
       </div>
+    </section>
+
+    <!-- Equipment ---------------------------------------------------------- -->
+    <section v-else-if="stepId === 'equipment'" class="section stack" aria-labelledby="eq-h">
+      <div class="section-head"><h2 id="eq-h">Starting equipment</h2></div>
+      <fieldset class="panel stack gear">
+        <legend class="caps">{{ cls?.name }}</legend>
+        <label v-for="e in classGear" :key="e.option" class="gear__opt">
+          <input v-model="c.equipment.class" type="radio" name="gear-class" :value="e.option" />
+          <span>
+            <strong>Option {{ e.option }}</strong>
+            <span class="small">{{ e.items }}</span>
+          </span>
+        </label>
+      </fieldset>
+      <fieldset v-if="background" class="panel stack gear">
+        <legend class="caps">{{ background.name }}</legend>
+        <label v-for="e in backgroundGear" :key="e.option" class="gear__opt">
+          <input
+            v-model="c.equipment.background"
+            type="radio"
+            name="gear-background"
+            :value="e.option"
+          />
+          <span>
+            <strong>Option {{ e.option }}</strong>
+            <span class="small">{{ e.items }}</span>
+          </span>
+        </label>
+      </fieldset>
+      <p v-if="rebuildId" class="small muted">
+        Your inventory and coins stay as they are on the sheet; this records the choice.
+      </p>
+      <p v-else class="small muted">
+        Armor and a shield you’re trained in are worn and set your AC; buy anything else on the
+        sheet with the gold.
+      </p>
+    </section>
+
+    <!-- Spells ------------------------------------------------------------- -->
+    <section v-else-if="stepId === 'spells'" class="section stack" aria-labelledby="sps-h">
+      <div class="section-head"><h2 id="sps-h">Spells</h2></div>
+      <p v-if="!spellPicks.length" class="small muted">No spells to pick at level 1.</p>
+      <div v-else class="panel stack">
+        <Dnd5ePickField
+          v-for="p in spellPicks"
+          :key="p.key"
+          v-model="choices[p.key]"
+          :pick="p"
+          :show-errors="showErrors"
+        />
+      </div>
+    </section>
+
+    <!-- Review ------------------------------------------------------------- -->
+    <section v-else class="section stack" aria-labelledby="rev-h">
+      <div class="section-head">
+        <h2 id="rev-h">{{ rebuildId ? 'Review' : 'Name & review' }}</h2>
+      </div>
+      <div v-if="!rebuildId" class="panel field">
+        <label for="hero-name">Hero name</label>
+        <input
+          id="hero-name"
+          v-model="name"
+          class="input"
+          maxlength="80"
+          required
+          aria-required="true"
+          placeholder="Required, e.g. Kessa Ironvale"
+        />
+      </div>
+      <article v-if="built" class="panel stack">
+        <div>
+          <h3 class="hero-name">{{ name || 'Your hero' }}</h3>
+          <p class="small muted">
+            Level 1 {{ built.lineage }} {{ built.class }} · {{ built.background }}
+          </p>
+        </div>
+        <div class="tiles">
+          <div v-for="a in DND5E_ABILITIES" :key="a" class="tile">
+            <span class="tile__label">{{ a }}</span>
+            <span class="tile__value">{{ sign(abilityMod(built.abilities[a])) }}</span>
+            <span class="small muted">{{ built.abilities[a] }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">HP</span><span class="tile__value">{{ built.hpMax }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">AC</span><span class="tile__value">{{ built.ac }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">Initiative</span
+            ><span class="tile__value">{{ sign(built.initMod) }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">Speed</span><span class="tile__value">{{ built.speed }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">Passive Perception</span
+            ><span class="tile__value">{{ built.passivePerception }}</span>
+          </div>
+        </div>
+        <div class="cols">
+          <div class="stack" style="gap: 8px">
+            <template v-for="f in built.features.filter((x) => x.from === 'Summary')" :key="f.name">
+              <h4 class="caps">{{ f.name }}</h4>
+              <p class="small pre">{{ f.desc }}</p>
+            </template>
+            <h4 class="caps">Gear</h4>
+            <p class="small">
+              {{
+                built.inventory
+                  .map(
+                    (i) =>
+                      (i.qty !== '1' ? `${i.qty} × ${i.name}` : i.name) + (i.worn ? ' (worn)' : ''),
+                  )
+                  .join(', ') || 'None'
+              }}
+              · {{ coinsText(built.coins ?? { gp: 0 }).toLowerCase() }}
+            </p>
+          </div>
+          <div class="stack" style="gap: 8px">
+            <h4 class="caps">Features &amp; feats</h4>
+            <p
+              v-for="f in built.features.filter((x) => x.from && x.from !== 'Summary')"
+              :key="`${f.from}${f.name}`"
+              class="small"
+            >
+              <strong>{{ f.name }}</strong
+              ><span class="muted"> · {{ f.from }}</span>
+            </p>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section v-if="clashShown.length" class="panel stack" aria-labelledby="clash-h">
+      <h3 id="clash-h">Choose again</h3>
+      <p class="small muted">
+        Your choices here give something an earlier pick already took, so that pick asks again.
+      </p>
+      <Dnd5ePickField
+        v-for="p in clashShown"
+        :key="p.key"
+        v-model="choices[p.key]"
+        :pick="p"
+        :show-errors="showErrors"
+      />
+    </section>
+
+    <template #preview>
+      <BuilderHeroPreview
+        :name="name.trim()"
+        :line="previewLine"
+        :stats="previewStats"
+        :note="previewNote"
+        :gives-title="cls ? `${cls.name} at level 1` : undefined"
+        :gives="previewGives"
+        :link="
+          cls
+            ? {
+                to: `/library?tab=classes&system=dnd5e&class=${cls.slug}`,
+                label: `Read the ${cls.name} in the Library ›`,
+              }
+            : undefined
+        "
+      >
+        <template v-if="cls" #portrait><Dnd5eSigil :slug="cls.slug" :size="56" /></template>
+      </BuilderHeroPreview>
     </template>
-  </div>
+  </BuilderFlow>
 </template>
 
 <style scoped lang="scss">
@@ -1168,78 +1201,9 @@ function jumpToProblem() {
   justify-content: flex-end;
 }
 
-.steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-
-  button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 14px 0 6px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--page-soft);
-    font-weight: 600;
-    font-size: 14px;
-
-    &[aria-current='step'] {
-      border-color: var(--accent);
-      color: var(--page-text);
-      background: var(--accent-tint);
-
-      .steps__n {
-        background: var(--accent);
-        color: var(--on-accent);
-        border-color: var(--accent);
-      }
-    }
-
-    &.done .steps__n {
-      border-color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 22%, transparent);
-      color: var(--accent-text);
-    }
-  }
-}
-
-.steps__n {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--line-strong);
-  font-size: 13px;
-}
-
 @media (max-width: 720px) {
-  // Number chips only; the current step shows its label.
-  .steps {
-    gap: 6px;
-
-    button {
-      padding: 0 6px;
-    }
-
-    button[aria-current='step'] {
-      padding-right: 12px;
-    }
-  }
-
   .steps__label {
     display: none;
-  }
-
-  .steps button[aria-current='step'] .steps__label {
-    display: inline;
   }
 }
 
@@ -1419,36 +1383,5 @@ function jumpToProblem() {
 
 .pre {
   white-space: pre-line;
-}
-
-.actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 calc(-1 * clamp(16px, 4vw, 48px));
-  padding: 12px clamp(16px, 4vw, 48px) calc(12px + env(safe-area-inset-bottom));
-  background: var(--page-base);
-  border-top: 1px solid var(--line);
-}
-
-.actions__status {
-  min-width: 0;
-  font-size: 14px;
-}
-
-.actions__error {
-  color: var(--danger-text);
-  font-weight: 600;
-}
-
-.actions__summary {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--page-soft);
 }
 </style>

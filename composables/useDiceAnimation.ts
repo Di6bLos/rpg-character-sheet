@@ -6,6 +6,11 @@ const SKIP_KEY = 'lantern-dice-skip'
 const SPEED_KEY = 'lantern-dice-speed'
 
 export const DICE_SPEED = { min: 0.5, max: 3, step: 0.25, initial: 1 } as const
+/**
+ * How fast "1×" really plays, against the dice library's own pace: the speed setting
+ * multiplies this, so the default throw is quicker than the library's.
+ */
+export const DICE_BASE_SPEED = 1.5
 
 const animate = ref(true)
 const speed = ref<number>(DICE_SPEED.initial)

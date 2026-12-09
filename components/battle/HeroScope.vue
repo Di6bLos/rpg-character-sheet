@@ -6,12 +6,12 @@
 // changes (Playing as) or the frame switches (rotation). `hero` is true while the seated
 // hero's editor is ready; it goes false for a moment across a change of hero, so the parts
 // that use the editor start over with the new one. False for the GM, a player without a seated hero, or while loading.
-// The slot's `system` is the hero's, so the board picks its Nimble or 5e parts; a 5e hero is
-// ready once its 5e sheet state is too (provideBoardDnd5e).
-// `enabled` is false for systems without the sheet-editor hero column (PF2e): then the
-// slot renders with `hero: false`, and the seated player's hero still gets an editor (no
-// turn steps or Nimble statuses) only so the GM's HP and condition changes apply and
-// autosave while the board is open; HeroBasic reads its live values through BOARD_HERO.
+// The slot's `system` is the hero's, so the board picks its Nimble, 5e or PF2e parts; a 5e or
+// PF2e hero is ready once its sheet state is too (provideBoardDnd5e, provideBoardPf2e).
+// `enabled` false (no system today) renders the slot with `hero: false`, and the seated
+// player's hero still gets an editor (no turn steps or Nimble statuses) only so the GM's HP
+// and condition changes apply and autosave while the board is open; HeroBasic reads its live
+// values through BOARD_HERO.
 // It is read once at setup; View keys this component by it.
 import type { GameSystem } from '~/types'
 
@@ -31,13 +31,12 @@ const { character, canEdit } = useSeatedCharacter(
   { anySystem: true },
 )
 const system = computed(() => character.value?.system ?? null)
-/** The hero column, tiles and turn steps: Nimble and 5e heroes, while `enabled`. */
-const full = computed(
-  () => props.enabled && (system.value === 'nimble' || system.value === 'dnd5e'),
-)
+/** The hero column, tiles and turn steps: every system's hero, while `enabled`. */
+const full = computed(() => props.enabled && !!system.value)
 
 const current = provideBoardHero()
 const dnd5e = provideBoardDnd5e()
+const pf2e = provideBoardPf2e()
 // The last action result, for the action panel and the phone's result bar; a new hero
 // starts with none.
 if (props.enabled) {
@@ -57,7 +56,8 @@ const ready = computed(
     !!current.value &&
     !!character.value &&
     current.value.draft.value.id === character.value.id &&
-    (system.value !== 'dnd5e' || !full.value || !!dnd5e.value),
+    (!full.value ||
+      (system.value === 'dnd5e' ? !!dnd5e.value : system.value === 'pf2e' ? !!pf2e.value : true)),
 )
 </script>
 

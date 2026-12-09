@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Library → Feats, Backgrounds and Species (Ancestries): one system's entries as a searchable,
-// sortable table (a card list on phones), filtered by the facets that system has (category,
-// prerequisite, level, source…); a row opens the entry in a modal. Like Spells, the search,
+// sortable card list, filtered by the facets that system has (category, prerequisite, level,
+// source…; in the rail through LibraryTools); a row opens the entry in the detail pane. Like Spells, the search,
 // filters, sort and open entry are in the URL (?tab=feats&system=dnd5e&category=origin&
 // entry=alert), so a link opens the same view. Feats fold into sections by category (5e Origin,
 // General, Fighting Style, Epic Boon; PF2e ancestry, class, skill…), remembered per browser
@@ -9,7 +9,6 @@
 // renders its rows only while open, 100 at a time.
 import type { RulesSystem } from '~/data/rules'
 import type { GameSystem } from '~/types'
-import type { SortDir } from '~/utils/libraryCompendium'
 import {
   ENTRY_SYSTEMS,
   entryIndex,
@@ -125,14 +124,7 @@ const sectionId = (key: string) => `${props.tab}-section-${key}`
 const total = computed(() => list.value?.entries.length ?? 0)
 const loading = computed(() => !list.value && !failed.value)
 
-function sortBy(key: string) {
-  const dir: SortDir = sortKey.value === key && state.value.dir === 'asc' ? 'desc' : 'asc'
-  update({ sort: key === defaultSort.value && dir === 'asc' ? '' : key, dir })
-}
-const ariaSort = (key: string) =>
-  sortKey.value === key ? (state.value.dir === 'desc' ? 'descending' : 'ascending') : undefined
-
-const phoneSort = computed({
+const sortPick = computed({
   get: () => sortKey.value,
   set: (key: string) => update({ sort: key === defaultSort.value ? '' : key, dir: 'asc' }),
 })
@@ -156,20 +148,7 @@ const filtering = computed(() => activeFilters.value > 0)
 function clearFilters() {
   update({ picked: {} })
 }
-/** Phones fold the filters away behind a button, so the list starts near the top. */
-const filtersOpen = ref(false)
 const filtersId = computed(() => `${props.tab}-filters`)
-
-// --- Phones get cards ------------------------------------------------------------------
-const phone = ref(false)
-let media: MediaQueryList | undefined
-const onMedia = (e: MediaQueryListEvent | MediaQueryList) => (phone.value = e.matches)
-onMounted(() => {
-  media = window.matchMedia('(max-width: 640px)')
-  onMedia(media)
-  media.addEventListener('change', onMedia)
-})
-onBeforeUnmount(() => media?.removeEventListener('change', onMedia))
 
 // --- Reading an entry --------------------------------------------------------------
 const reading = computed<EntryView | null>(() => {
@@ -187,22 +166,12 @@ const readingOpen = computed({
   },
 })
 const html = (md: string) => loreHtml(md, { headingBase: 3 })
-
-const toolbarEl = ref<HTMLElement | null>(null)
-const toolbarStuck = useStuck(toolbarEl)
 </script>
 
 <template>
   <div class="entries">
-    <div ref="toolbarEl" class="toolbar sticky-bar" :class="{ 'is-stuck': toolbarStuck }">
-      <LibrarySystemPicker
-        :current="sys?.id"
-        :is-ready="isReady"
-        :what="noun.many"
-        hide-missing
-        @pick="pickSystem"
-      />
-      <div class="search">
+    <LibraryTools>
+      <template #search>
         <label :for="`${tab}-q`" class="sr-only">Search {{ sys?.label }} {{ noun.many }}</label>
         <input
           :id="`${tab}-q`"
@@ -211,58 +180,59 @@ const toolbarStuck = useStuck(toolbarEl)
           type="search"
           :placeholder="`Search ${sys?.label ?? ''} ${noun.many}`"
         />
-      </div>
-    </div>
-
-    <button
-      v-if="sys && phone && filters.length"
-      type="button"
-      class="btn btn--ghost filters__toggle"
-      :aria-expanded="filtersOpen"
-      :aria-controls="filtersId"
-      @click="filtersOpen = !filtersOpen"
-    >
-      Filters<template v-if="activeFilters"> ({{ activeFilters }})</template>
-      <span aria-hidden="true">{{ filtersOpen ? '▲' : '▼' }}</span>
-    </button>
-    <div
-      v-if="sys && list"
-      v-show="!phone || filtersOpen"
-      :id="filtersId"
-      class="filters"
-      role="group"
-      :aria-label="`Filter ${noun.many}`"
-    >
-      <template v-for="f in filters" :key="f.key">
-        <div v-if="f.kind === 'select'" class="field">
-          <label :for="`${tab}-${f.key}`">{{ f.label }}</label>
-          <select
-            :id="`${tab}-${f.key}`"
-            class="input"
-            :value="picked(f.key)[0] ?? ''"
-            @change="pick(f.key, [($event.target as HTMLSelectElement).value].filter(Boolean))"
-          >
-            <option value="">{{ f.any ?? 'Any' }}</option>
-            <option v-for="o in f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
-          </select>
-        </div>
-        <div v-else class="chips" role="group" :aria-label="f.label">
-          <button
-            v-for="o in f.options"
-            :key="o.value"
-            type="button"
-            class="chip"
-            :aria-pressed="picked(f.key).includes(o.value)"
-            @click="toggle(f.key, o.value)"
-          >
-            {{ o.label }}
-          </button>
+      </template>
+      <template #filters>
+        <LibrarySystemPicker
+          :current="sys?.id"
+          :is-ready="isReady"
+          :what="noun.many"
+          hide-missing
+          @pick="pickSystem"
+        />
+        <div
+          v-if="sys && list"
+          :id="filtersId"
+          class="filters"
+          role="group"
+          :aria-label="`Filter ${noun.many}`"
+        >
+          <template v-for="f in filters" :key="f.key">
+            <div v-if="f.kind === 'select'" class="field">
+              <label :for="`${tab}-${f.key}`">{{ f.label }}</label>
+              <select
+                :id="`${tab}-${f.key}`"
+                class="input"
+                :value="picked(f.key)[0] ?? ''"
+                @change="pick(f.key, [($event.target as HTMLSelectElement).value].filter(Boolean))"
+              >
+                <option value="">{{ f.any ?? 'Any' }}</option>
+                <option v-for="o in f.options" :key="o.value" :value="o.value">
+                  {{ o.label }}
+                </option>
+              </select>
+            </div>
+            <div v-else class="lfilter">
+              <span class="lfilter__cap" aria-hidden="true">{{ f.label }}</span>
+              <div class="chips" role="group" :aria-label="f.label">
+                <button
+                  v-for="o in f.options"
+                  :key="o.value"
+                  type="button"
+                  class="chip"
+                  :aria-pressed="picked(f.key).includes(o.value)"
+                  @click="toggle(f.key, o.value)"
+                >
+                  {{ o.label }}
+                </button>
+              </div>
+            </div>
+          </template>
+          <div class="filters__switches">
+            <UiSwitch v-model="full" label="Search the rules text too" small />
+          </div>
         </div>
       </template>
-      <div class="filters__switches">
-        <UiSwitch v-model="full" label="Search the rules text too" small />
-      </div>
-    </div>
+    </LibraryTools>
 
     <div class="summary">
       <p class="small muted" role="status">
@@ -281,9 +251,9 @@ const toolbarStuck = useStuck(toolbarEl)
         @expand="fold.expandAll"
         @collapse="fold.collapseAll"
       />
-      <div v-if="phone && columns.length" class="summary__sort">
+      <div v-if="columns.length" class="summary__sort">
         <label :for="`${tab}-sort`" class="sr-only">Sort by</label>
-        <select :id="`${tab}-sort`" v-model="phoneSort" class="input">
+        <select :id="`${tab}-sort`" v-model="sortPick" class="input">
           <option v-for="c in columns" :key="c.key" :value="c.key">Sort: {{ c.label }}</option>
         </select>
         <button
@@ -306,7 +276,7 @@ const toolbarStuck = useStuck(toolbarEl)
     <section v-else class="panel panel--flush" :aria-label="`${sys?.label ?? ''} ${label}`">
       <div v-if="loading" class="spinner" role="status" :aria-label="`Loading ${noun.many}`" />
 
-      <div v-else-if="phone">
+      <div v-else>
         <div v-for="sec in sections" :key="sec.key" class="group">
           <LibrarySectionHead
             v-if="grouped"
@@ -323,7 +293,12 @@ const toolbarStuck = useStuck(toolbarEl)
             :hidden="!fold.isOpen(sec.key)"
           >
             <li v-for="v in fold.isOpen(sec.key) ? fold.shown(sec) : []" :key="v.id">
-              <button type="button" class="card" aria-haspopup="dialog" @click="readEntry(v.id)">
+              <button
+                type="button"
+                class="card"
+                :aria-current="reading?.id === v.id ? 'true' : undefined"
+                @click="readEntry(v.id)"
+              >
                 <span class="card__head">
                   <strong>{{ v.name }}</strong>
                   <span v-if="v.glyph" class="glyph"
@@ -352,84 +327,6 @@ const toolbarStuck = useStuck(toolbarEl)
         </div>
       </div>
 
-      <div
-        v-else
-        class="table-wrap"
-        tabindex="0"
-        role="region"
-        :aria-label="`${label}, scroll sideways for more`"
-      >
-        <table class="table entry-table">
-          <thead>
-            <tr>
-              <th
-                v-for="c in columns"
-                :key="c.key"
-                scope="col"
-                :aria-sort="ariaSort(c.key)"
-                :class="`col-${c.key}`"
-              >
-                <button type="button" class="sort" @click="sortBy(c.key)">
-                  {{ c.label }}
-                  <span class="sort__arrow" aria-hidden="true">{{
-                    ariaSort(c.key) === 'descending' ? '▼' : ariaSort(c.key) ? '▲' : '↕'
-                  }}</span>
-                </button>
-              </th>
-            </tr>
-          </thead>
-          <tbody v-for="sec in sections" :id="sectionId(sec.key)" :key="sec.key">
-            <tr v-if="grouped" class="group-row">
-              <th :colspan="columns.length" scope="rowgroup">
-                <LibrarySectionHead
-                  :label="sec.label"
-                  :count="sec.rows.length"
-                  :open="fold.isOpen(sec.key)"
-                  :controls="sectionId(sec.key)"
-                  @toggle="fold.toggle(sec.key)"
-                />
-              </th>
-            </tr>
-            <tr
-              v-for="v in fold.isOpen(sec.key) ? fold.shown(sec) : []"
-              :key="v.id"
-              @click="readEntry(v.id)"
-            >
-              <td v-for="c in columns" :key="c.key" :class="`col-${c.key}`">
-                <template v-if="c.key === 'name'">
-                  <button type="button" class="name" aria-haspopup="dialog">
-                    <strong>{{ v.name }}</strong>
-                  </button>
-                  <span v-if="v.rarity" class="rarity">{{ v.rarity }}</span>
-                  <span v-if="v.tag" class="badge badge--outline tag">{{ v.tag }}</span>
-                  <span v-if="v.blurb" class="blurb" :title="v.blurb">{{ v.blurb }}</span>
-                </template>
-                <template v-else-if="c.key === 'actions' && v.glyph">
-                  <span class="glyph" :title="v.glyphWords"
-                    ><span aria-hidden="true">{{ v.glyph }}</span
-                    ><span class="sr-only">{{ v.glyphWords }}</span></span
-                  >
-                </template>
-                <template v-else>{{ v.cells[c.key] || '—' }}</template>
-              </td>
-            </tr>
-            <tr v-if="fold.isOpen(sec.key) && fold.hidden(sec)" class="more-row">
-              <td :colspan="columns.length">
-                <button
-                  type="button"
-                  class="btn btn--ghost btn--sm"
-                  @click="fold.showMore(sec.key)"
-                >
-                  Show {{ Math.min(SECTION_PAGE, fold.hidden(sec)) }} more<span class="sr-only">
-                    in {{ sec.label }}</span
-                  >
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
       <p v-if="!loading && !all.length" class="empty-list muted">
         {{
           q.trim() ? `No ${noun.many} match “${q.trim()}”.` : `No ${noun.many} match these filters.`
@@ -442,7 +339,7 @@ const toolbarStuck = useStuck(toolbarEl)
 
     <LibraryNotice v-if="sys" :text="sys.attribution" />
 
-    <UiDialog v-model="readingOpen" :title="reading?.name ?? ''" width="680px" sheet>
+    <LibraryDetail v-model="readingOpen" :title="reading?.name ?? ''">
       <template #eyebrow>
         <p v-if="reading" class="eyebrow read__eyebrow">
           <span v-if="reading.glyph" class="glyph"
@@ -481,10 +378,7 @@ const toolbarStuck = useStuck(toolbarEl)
         </section>
         <p v-if="reading.source" class="read__source">{{ reading.source }}</p>
       </template>
-      <template #actions>
-        <button type="button" class="btn btn--ghost" @click="readEntry()">Close</button>
-      </template>
-    </UiDialog>
+    </LibraryDetail>
   </div>
 </template>
 
@@ -495,40 +389,10 @@ const toolbarStuck = useStuck(toolbarEl)
   gap: 16px;
 }
 
-.toolbar {
-  --sticky-top: var(--subnav-h);
-  margin-block: -10px;
-  padding-block: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.search {
-  flex: 0 1 280px;
-}
-
 .filters {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 16px;
-
-  .field {
-    flex: 0 1 180px;
-    min-width: 140px;
-  }
-}
-
-.filters__toggle {
-  align-self: flex-start;
-  gap: 8px;
-
-  span {
-    font-size: 10px;
-  }
+  flex-direction: column;
+  gap: 14px;
 }
 
 .filters__switches {
@@ -559,111 +423,6 @@ const toolbarStuck = useStuck(toolbarEl)
   }
 }
 
-.entry-table {
-  min-width: 760px;
-  font-size: 14px;
-
-  th {
-    padding: 0;
-  }
-
-  td {
-    padding: 8px 14px;
-  }
-
-  td:first-child {
-    padding-left: 20px;
-  }
-
-  tbody tr:not(.group-row, .more-row) {
-    cursor: pointer;
-
-    &:hover td {
-      background: var(--accent-tint);
-    }
-  }
-
-  .group-row th {
-    padding: 0;
-    border-top: 1px solid var(--line);
-  }
-
-  tbody:first-of-type .group-row th {
-    border-top: 0;
-  }
-
-  .more-row td {
-    padding: 8px 20px 12px;
-  }
-
-  .col-name {
-    min-width: 200px;
-  }
-
-  .col-level,
-  .col-hp,
-  .col-speed,
-  .col-size,
-  .col-abilities {
-    white-space: nowrap;
-  }
-
-  td:not(.col-name) {
-    color: var(--page-soft);
-  }
-}
-
-.sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  text-align: left;
-  white-space: nowrap;
-
-  th:first-child & {
-    padding-left: 20px;
-  }
-
-  &:hover {
-    color: var(--page-text);
-  }
-}
-
-.sort__arrow {
-  font-size: 10px;
-  opacity: 0.55;
-
-  [aria-sort] & {
-    opacity: 1;
-    color: var(--accent-text);
-  }
-}
-
-.name {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--page-text);
-  font: inherit;
-  text-align: left;
-
-  &:hover strong {
-    color: var(--accent-text);
-  }
-}
-
 .rarity {
   margin-left: 8px;
   padding: 2px 6px;
@@ -674,10 +433,6 @@ const toolbarStuck = useStuck(toolbarEl)
   font-weight: 700;
   text-transform: capitalize;
   white-space: nowrap;
-}
-
-.tag {
-  margin-left: 8px;
 }
 
 .glyph {
@@ -713,6 +468,12 @@ const toolbarStuck = useStuck(toolbarEl)
   &:hover,
   &:focus-visible {
     background: var(--accent-tint);
+  }
+
+  // The entry open in the detail pane.
+  &[aria-current='true'] {
+    background: var(--accent-tint);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
 }
 
@@ -758,18 +519,6 @@ const toolbarStuck = useStuck(toolbarEl)
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-}
-
-.blurb {
-  display: block;
-  max-width: 52ch;
-  margin-top: -6px;
-  padding-bottom: 6px;
-  overflow: hidden;
-  font-size: 13px;
-  color: var(--page-muted);
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .empty-list {
@@ -923,17 +672,5 @@ const toolbarStuck = useStuck(toolbarEl)
   margin: 12px 0 0;
   font-size: 13px;
   color: var(--page-muted);
-}
-
-@media (max-width: 860px) {
-  .search {
-    flex: 1 1 100%;
-  }
-}
-
-@media (max-width: 640px) {
-  .filters .field {
-    flex: 1 1 140px;
-  }
 }
 </style>

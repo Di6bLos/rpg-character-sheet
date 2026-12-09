@@ -1,15 +1,20 @@
 <script setup lang="ts">
 // The battle board's action panel (centre column): every action of the player's hero as
 // a tile, filtered to Ready now (the default), All or a category, with a search box.
-// The tiles come from useBattleActions (Nimble) or useBattleDnd5eActions (5e) and the sections
+// The tiles come from useBattleActions (Nimble), useBattleDnd5eActions (5e) or
+// useBattlePf2eActions (PF2e: Strikes at the turn's MAP, abilities, basic and skill actions,
+// reactions, attack spells; a Damage / Critical row after a Strike lands, the sheet's Spells
+// panels folded under the tiles for slots, focus and other spells) and the sections
 // from sectionsFor, so Ready now, All and the sheet agree; clicking does what the sheet does
 // and posts to party chat. A Nimble hero gets the sheet's Target row and the Taunted /
 // Frightened chips with the Disadvantage / Advantage steppers (the same state the tiles roll
 // with). A 5e hero also gets the sheet's Target row and the next attack's
-// Advantage / Disadvantage above the tiles, a dice entry while a Manual dice roll waits, and
-// "Heal yourself" after a healing spell.
+// Advantage / Disadvantage above the tiles with the sheet's pre-roll buys (Luck Point, Tides of
+// Chaos), a dice entry while a Manual dice roll waits, and "Heal yourself" after a healing
+// spell. A PF2e hero gets the sheet's Target row, Fortune / Misfortune and its Attack (MAP) and
+// Circumstance steppers.
 import type { BattleTile } from '~/composables/useBattleActions'
-import type { AnySheet } from '~/types/sheets'
+import type { AnySheet, Pf2eSheet } from '~/types/sheets'
 import { readyNote, sectionsFor, type ActionFilter } from '~/utils/battleActions'
 
 defineProps<{
@@ -34,9 +39,15 @@ const battleResult = useBattleResult()
 // On touch (touch desktops too) the filter chips and search are touch-sized too.
 const { touch } = useBoardLayout()
 const announce = useAnnounce()
+/** The solo screen posts nowhere (useAnnounce goes to a chat that drops it). */
+const solo = useSoloBattle()
 
 /** The hero's system, fixed for this panel's life (HeroScope remounts it for a new hero). */
 const dnd5e = draft.value.system === 'dnd5e'
+const pf2e = draft.value.system === 'pf2e'
+const pfSheet = computed(() => draft.value.sheet as Pf2eSheet)
+/** PF2e: the Spells panels the board keeps (slots, focus, other spells; they fill the spell tiles). */
+const pfSpells = computed(() => !!(pfSheet.value.spellcasting || pfSheet.value.focusSpells?.length))
 
 /** Nimble's tiles with the note under Ready now. */
 function nimbleTiles() {
@@ -54,11 +65,12 @@ function nimbleTiles() {
 }
 
 const five = dnd5e ? useBattleDnd5eActions({ onResult: announce }) : null
+const pf = pf2e ? useBattlePf2eActions({ onResult: announce }) : null
 
 // A buff or healing spell just cast: the healing or buff for a seated ally (SheetAllyOffer),
 // as the sheet's spell card offers it.
 const casting5e = dnd5e ? useDnd5eCasting() : null
-const nimbleAlly = dnd5e ? null : useNimbleAllyOffer()
+const nimbleAlly = dnd5e || pf2e ? null : useNimbleAllyOffer()
 const allyNow = computed(() => {
   if (casting5e) {
     const h = casting5e.healed.value
@@ -83,7 +95,7 @@ function allySent(line: string, what: 'heal' | 'effect') {
 }
 
 /** Nimble: the GM's Advantage / Disadvantage calls, on the folded summary so they show. */
-const nimbleOdds = dnd5e ? null : useAttackOdds()
+const nimbleOdds = dnd5e || pf2e ? null : useAttackOdds()
 const oddsNote = computed(() => {
   const o = nimbleOdds?.value
   if (!o) return ''
@@ -98,7 +110,7 @@ const source: {
   note: ComputedRef<string>
   lastResult: Ref<string>
   lastDetail: Ref<string>
-} = five ?? nimbleTiles()
+} = five ?? pf ?? nimbleTiles()
 const { actions, onTurn, note, lastResult, lastDetail } = source
 
 function savedFilter(): ActionFilter {
@@ -165,6 +177,18 @@ const empty = computed(() =>
         :steppers="[]"
         @toggle="five.toggleMode"
       />
+      <Dnd5eAfterRoll pre />
+    </details>
+    <details v-else-if="pf" class="actions__target">
+      <summary>Target &amp; odds</summary>
+      <Pf2eTargetAc />
+      <SheetSituation
+        chips-label="Next attack"
+        :chips="pf.chips.value"
+        :steppers="pf.steppers.value"
+        @toggle="pf.toggleMode"
+        @step="pf.step"
+      />
     </details>
     <details v-else class="actions__target">
       <summary>
@@ -192,7 +216,51 @@ const empty = computed(() =>
         </div>
       </section>
       <p v-if="!sections.length" class="actions__empty">{{ empty }}</p>
+      <!-- PF2e: the sheet's Spells panels (slots, focus, every spell); mounted while folded,
+           since they fill the spell tiles above. -->
+      <details v-if="pf && (pfSpells || pfSheet.archetypeCasting?.length)" class="actions__spells">
+        <summary>Spells, slots &amp; focus</summary>
+        <Pf2eSheetSpells v-if="pfSpells" />
+        <Pf2eSheetSpells
+          v-for="c in pfSheet.archetypeCasting ?? []"
+          :key="c.archetype"
+          :archetype="c.archetype"
+        />
+      </details>
     </div>
+    <div
+      v-if="pf?.damage.value"
+      class="actions__damage"
+      role="group"
+      :aria-label="`${pf.damage.value.name} damage`"
+    >
+      <span>{{ pf.damage.value.name }}: roll damage</span>
+      <button
+        type="button"
+        class="btn btn--sm"
+        :class="{ 'btn--ghost': pf.damage.value.crit }"
+        :disabled="!canEdit"
+        @click="pf.damage.value.roll(false)"
+      >
+        Damage
+      </button>
+      <button
+        type="button"
+        class="btn btn--sm"
+        :class="{ 'btn--ghost': !pf.damage.value.crit }"
+        :disabled="!canEdit"
+        @click="pf.damage.value.roll(true)"
+      >
+        Critical
+      </button>
+    </div>
+    <NimbleDiceEntry
+      v-if="pf?.prompt.value"
+      :label="pf.prompt.value"
+      action="Roll"
+      :disabled="!canEdit"
+      @submit="pf.submitDice"
+    />
     <NimbleDiceEntry
       v-if="five?.prompt.value"
       :label="five.prompt.value"
@@ -223,9 +291,9 @@ const empty = computed(() =>
       v-if="!sheet"
       :text="lastResult"
       :detail="lastDetail"
-      note="Posted to party chat"
+      :note="solo ? '' : 'Posted to party chat'"
       :seq="battleResult.seq.value"
-      :hold="!!(draft.sheet as { ownDice?: boolean }).ownDice"
+      :hold="!!(draft.sheet as { ownDice?: boolean }).ownDice || !!pf?.prompt.value"
       :undo-label="undo?.label.value ?? ''"
       @undo="undo?.undo()"
     />
@@ -233,6 +301,36 @@ const empty = computed(() =>
 </template>
 
 <style scoped lang="scss">
+.actions__spells {
+  margin-top: 6px;
+
+  > summary {
+    cursor: pointer;
+    padding: 6px 0;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--panel-muted);
+  }
+
+  > :deep(.panel) {
+    margin-top: 8px;
+  }
+}
+
+.actions__damage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+
+  > span {
+    flex: 1 1 auto;
+  }
+}
+
 .actions__odds {
   color: var(--accent);
 }

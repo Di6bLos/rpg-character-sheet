@@ -1,5 +1,5 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ size?: number }>(), { size: 28 })
+withDefaults(defineProps<{ size?: number; word?: boolean }>(), { size: 28, word: true })
 </script>
 
 <template>
@@ -17,7 +17,7 @@ withDefaults(defineProps<{ size?: number }>(), { size: 28 })
       <path d="M16 3 28 10v12L16 29 4 22V10z" />
       <path d="M16 3v8M4 10l6 4M28 10l-6 4M10 14h12l-6 9zM16 23v6M10 14l-6 8M22 14l6 8" />
     </svg>
-    <span class="logo__word">Lantern</span>
+    <span v-if="word" class="logo__word">Lantern</span>
   </span>
 </template>
 

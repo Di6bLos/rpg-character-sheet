@@ -2,17 +2,19 @@
 // One action on the battle board: element dot, name, cost (action pips, mana), dice and
 // one detail, with the full text, costs and the reason it's greyed out in a tooltip.
 // A click does what the sheet's button does (through `guarded`, so a dimmed tile does
-// nothing); Opportunity Attack and Help open a picker of their choices instead, and
-// upcastable spells get a tier popover (NimbleUpcast), 5e spells a popover of how to cast
-// them (slot level, Pact slot, free cast, ritual), 5e weapons a popover of their grips and
-// Sneak Attack (BattleGrips; the corner button names what's on). A 5e tile shows its cost
+// nothing); Opportunity Attack, Help and Nimble spells with other costs (alternate costs, My
+// Blood, My Power) open a picker of their choices instead, and upcastable spells get a tier
+// popover (NimbleUpcast, with the spell's target checkbox), 5e spells a popover of how to cast
+// them (slot level, Pact slot, free cast, ritual), weapons a popover of their grips and toggles
+// (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4 and Zealot; the corner button
+// names what's on), and a Nimble spell needing a target status its checkbox. A 5e tile shows its cost
 // ("Bonus Action") where a Nimble one shows its action pips.
 // On touch a tap only opens the details (ActionDetails: a bottom sheet on a phone, a
 // popover elsewhere), which hold the picks, the upcast stepper, the grips and the Use button; the
 // tile then renders no tooltip, tier button or picker of its own.
 import type { FunctionalComponent } from 'vue'
 import type { BattleTile } from '~/composables/useBattleActions'
-import { guarded, tileSub } from '~/utils/battleActions'
+import { guarded, keyedText, oddsLine, tileSub } from '~/utils/battleActions'
 
 const props = defineProps<{
   action: BattleTile
@@ -40,11 +42,13 @@ const tone = computed(() => {
 const sub = computed(() => tileSub(a.value))
 
 const gripsOn = computed(() => a.value.grips?.filter((g) => g.on) ?? [])
-/** The grips button's label: the one toggle on ("2H"), how many, or "Grip". */
+/** What the toggles are called: a 5e weapon's grip, else options (+1d4, Zealot, a target status). */
+const gripWord = computed(() => (a.value.kind === 'weapon' && a.value.cost ? 'Grip' : 'Options'))
+/** The grips button's label: the one toggle on ("2H"), how many, or "Grip" / "Options". */
 const gripShort = computed(() => {
   const on = gripsOn.value
   if (on.length > 1) return `${on.length} on`
-  return on[0]?.short ?? 'Grip'
+  return on[0]?.short ?? gripWord.value
 })
 
 const keys = computed(() => {
@@ -52,7 +56,7 @@ const keys = computed(() => {
   return [
     a.value.cost ?? (n ? `${n} ${n === 1 ? 'action' : 'actions'}` : 'No action'),
     a.value.castWith?.options.find((o) => o.key === a.value.castWith?.at)?.label ?? '',
-    a.value.oddsText ?? '',
+    a.value.oddsText ?? oddsLine(a.value.odds),
     gripsOn.value.map((g) => g.label).join(', '),
     a.value.mana ? `${a.value.mana} mana` : '',
     a.value.unavailable ||
@@ -79,7 +83,19 @@ const Bare: FunctionalComponent = (_, { slots }) => slots.default?.()
 const Tooltip = resolveComponent('UiTooltip')
 const wrap = computed(() => (touch.value ? Bare : Tooltip))
 const tipProps = computed(() =>
-  touch.value ? {} : { title: a.value.name, sub: sub.value, text: a.value.desc, keys: keys.value },
+  touch.value
+    ? {}
+    : {
+        title: a.value.name,
+        sub: sub.value,
+        text: [
+          keyedText(a.value.desc, a.value.keyValue),
+          a.value.upgrades && `Upgraded by: ${a.value.upgrades.names.join(', ')}.`,
+        ]
+          .filter(Boolean)
+          .join(' '),
+        keys: keys.value,
+      },
 )
 
 function onClick() {
@@ -156,7 +172,7 @@ function onClick() {
       type="button"
       class="act__up"
       :class="{ 'act__up--on': gripsOn.length }"
-      :aria-label="`Grip for ${a.name}: ${gripsOn.map((g) => g.label).join(', ') || 'none'}`"
+      :aria-label="`${gripWord} for ${a.name}: ${gripsOn.map((g) => g.label).join(', ') || 'none'}`"
       :aria-expanded="upcasting"
       @click="upcasting = !upcasting"
     >
@@ -202,12 +218,13 @@ function onClick() {
         :disabled="readonly"
         @set="a.upcast.set"
       />
+      <BattleGrips v-if="a.grips?.length" :name="a.name" :grips="a.grips" :disabled="readonly" />
     </BattleActionPop>
     <BattleActionPop
       v-else-if="a.grips?.length && !touch"
       v-model="upcasting"
       :anchor="upBtn"
-      :label="`Grip for ${a.name}`"
+      :label="`${gripWord} for ${a.name}`"
     >
       <BattleGrips :name="a.name" :grips="a.grips" :disabled="readonly" />
     </BattleActionPop>

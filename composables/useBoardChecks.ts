@@ -1,5 +1,5 @@
 import { MAX_SKILL_BONUS } from '~/data/nimble/core'
-import type { AnySheet, Dnd5eSheet, NimbleSheet, NimbleStat } from '~/types/sheets'
+import type { AnySheet, Dnd5eSheet, NimbleSheet, NimbleStat, Pf2eSheet } from '~/types/sheets'
 import { showOutcome, sign } from '~/utils/dice'
 import {
   d20Mode,
@@ -10,6 +10,13 @@ import {
   type Dnd5eSkillRow,
 } from '~/utils/dnd5ePlay'
 import { saveCheck, skillCheck } from '~/utils/nimblePlay'
+import {
+  type Pf2eFortune,
+  type Pf2eStatContext,
+  SAVE_ATTR,
+  checkBreakdown,
+  rollPf2eCheck,
+} from '~/utils/pf2ePlay'
 import { statusStats } from '~/utils/nimbleConditions'
 
 /** One save or skill the battle board can roll: a hero column tile or a Skills tile. */
@@ -27,8 +34,8 @@ export interface BoardCheck {
 const NIMBLE_STATS: NimbleStat[] = ['STR', 'DEX', 'INT', 'WIL']
 
 /**
- * Saves and skill checks on the battle board (Nimble and 5e, the systems with the hero
- * editor), rolled with the sheet's own rules (`saveCheck` / `skillCheck`, `rollTest`): the
+ * Saves and skill checks on the battle board (every system's hero editor), rolled with the
+ * sheet's own rules (`saveCheck` / `skillCheck`, `rollTest`, `rollPf2eCheck`): the
  * result goes to the board's result bar and to party chat as an action row. Manual dice
  * players are told what to roll. Use inside the board's sheet editor.
  */
@@ -37,6 +44,8 @@ export function useBoardChecks() {
   const result = useBattleResult()
   const announce = useAnnounce()
   const nimble = draft.value.system === 'nimble'
+  const pf2e = draft.value.system === 'pf2e'
+  const auth = useAuthStore()
   const situation = nimble ? useAttackSituation() : null
 
   function report(message: string) {
@@ -87,11 +96,58 @@ export function useBoardChecks() {
       ? saveRows(fiveSheet(), draft.value.level)
       : skillRows(fiveSheet(), draft.value.level)
 
+  // --- PF2e -----------------------------------------------------------------------------
+  // Saves and Perception, then the skills, after conditions and effects (checkBreakdown), as
+  // the sheet's Skills panel rolls them (Player Core pp. 400–401).
+  const pfSheet = () => draft.value.sheet as Pf2eSheet
+  const RANK = { U: 'untrained', T: 'trained', E: 'expert', M: 'master', L: 'legendary' }
+  function pfSaves(): BoardCheck[] {
+    const s = pfSheet()
+    return s.saves
+      .filter((x) => x.label !== 'Class DC')
+      .map((x) => {
+        const ctx: Pf2eStatContext =
+          x.label === 'Perception'
+            ? { kind: 'perception', attr: 'WIS' }
+            : {
+                kind: 'save',
+                attr: SAVE_ATTR[x.label],
+                save: x.label as 'Fortitude' | 'Reflex' | 'Will',
+              }
+        const b = checkBreakdown(s, { ...x, attr: ctx.attr }, ctx, draft.value.level)
+        const short =
+          x.label === 'Perception' ? 'Perc' : x.label.slice(0, x.label === 'Will' ? 4 : 3)
+        return {
+          key: `save:${x.label}`,
+          kind: x.label === 'Perception' ? 'skill' : 'save',
+          name: x.label,
+          value: sign(b.value),
+          sub: short,
+          mode: '',
+        }
+      })
+  }
+  function pfSkills(): BoardCheck[] {
+    const s = pfSheet()
+    return s.skills.map((x) => {
+      const ctx: Pf2eStatContext = { kind: 'skill', attr: x.attr, skill: x.name }
+      const b = checkBreakdown(s, x, ctx, draft.value.level)
+      return {
+        key: `skill:${x.name}`,
+        kind: 'skill',
+        name: x.name,
+        value: sign(b.value),
+        sub: `${x.attr} · ${RANK[x.rank]}`,
+        mode: '',
+      }
+    })
+  }
+
   const saves = computed<BoardCheck[]>(() =>
-    nimble ? nimbleSaves() : fiveRows('save').map((r) => fiveRow(r, 'save')),
+    nimble ? nimbleSaves() : pf2e ? pfSaves() : fiveRows('save').map((r) => fiveRow(r, 'save')),
   )
   const skills = computed<BoardCheck[]>(() =>
-    nimble ? nimbleSkills() : fiveRows('skill').map((r) => fiveRow(r, 'skill')),
+    nimble ? nimbleSkills() : pf2e ? pfSkills() : fiveRows('skill').map((r) => fiveRow(r, 'skill')),
   )
 
   /** `odds`: the player's own Advantage / Disadvantage (−1 advantage, +2 2× disadvantage). */
@@ -105,6 +161,22 @@ export function useBoardChecks() {
           ? saveCheck(s, check.name as NimbleStat, opts)
           : skillCheck(s, check.name, opts)
       report(out.message)
+      return
+    }
+    if (pf2e) {
+      // The player's call is a fortune or misfortune effect (p. 400): one level, no stacking.
+      const fortune: Pf2eFortune = odds < 0 ? 'fortune' : odds > 0 ? 'misfortune' : 'normal'
+      const bonus = Number(check.value.replace('−', '-'))
+      const s = pfSheet()
+      if (auth.profile?.own_dice) {
+        const how =
+          fortune === 'normal'
+            ? ''
+            : ` twice and keep the ${fortune === 'fortune' ? 'higher' : 'lower'}`
+        report(`${check.name}: roll a d20${how} ${check.value} yourself.`)
+        return
+      }
+      report(rollPf2eCheck(s, check.name, bonus, { fortune }).line)
       return
     }
     const row = fiveRows(check.kind).find((r) => r.name === check.name)

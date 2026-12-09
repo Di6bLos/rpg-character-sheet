@@ -52,6 +52,8 @@ import {
 } from '~/utils/pf2eBuild'
 
 definePageMeta({ middleware: 'auth' })
+// A flow: its sticky footer owns the bottom, so the phone's app nav steps aside.
+useOwnChrome({ bottom: true })
 useHead({ title: 'New Pathfinder 2e hero · Lantern' })
 
 const auth = useAuthStore()
@@ -615,6 +617,43 @@ const built = computed(() => {
   return buildPf2eSheet(c.value, data.value)
 })
 
+// --- Flow rail and preview ---------------------------------------------------------
+const flowSteps = computed(() =>
+  STEPS.map((label, i) => ({
+    label,
+    done: !stepErrors.value[i],
+    note: [
+      cls.value?.name,
+      [ancestry.value?.name, picked.value?.heritage?.name].filter(Boolean).join(', '),
+      background.value?.name,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      name.value.trim(),
+    ][i],
+  })),
+)
+const previewLine = computed(
+  () =>
+    `Level 1 · ${[ancestry.value?.name, cls.value?.name].filter(Boolean).join(' ') || 'No class yet'}`,
+)
+const previewStats = computed(() =>
+  PF2E_ATTRS.map((k) => ({
+    k,
+    v: mods.value ? sign(mods.value[k]) : '—',
+    key: !!cls.value && c.value.keyAttribute === k,
+  })),
+)
+const previewNote = computed(() => {
+  if (!cls.value) return 'Pick a class to see where your boosts go.'
+  const hp = cls.value.hp + (ancestry.value?.hp ?? 0) + (mods.value?.CON ?? 0)
+  return `${hp} Hit Points at level 1${ancestry.value ? '' : ' before your ancestry'}. Key attribute: ${c.value.keyAttribute}.`
+})
+const previewGives = computed(() =>
+  cls.value ? levelOneFeatures(cls.value).map((name) => ({ name })) : [],
+)
+
 /** Smooth scrolling unless the reader asked for reduced motion. */
 const motion = (): ScrollBehavior =>
   import.meta.client && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
@@ -661,19 +700,13 @@ async function create() {
 </script>
 
 <template>
-  <div class="page">
+  <div v-if="auth.isSuspended || atCap || loadError || !data" class="page">
     <header class="page-head">
       <div>
         <NuxtLink to="/characters" class="back small">← Characters</NuxtLink>
         <h1>New Pathfinder 2e hero</h1>
-        <p>
-          Build a level 1 hero step by step from the Player Core rules, or
-          <NuxtLink to="/characters?blank=pf2e">start a blank sheet</NuxtLink> you fill in yourself.
-        </p>
       </div>
-      <span class="badge badge--pf2e">Pathfinder 2e</span>
     </header>
-
     <div v-if="auth.isSuspended" class="notice">
       <strong>Your account is suspended</strong>
       You can’t create characters right now.
@@ -683,93 +716,199 @@ async function create() {
       Delete a character to make room for a new hero.
     </div>
     <div v-else-if="loadError" class="notice notice--error" role="alert">{{ loadError }}</div>
-    <p v-else-if="!data" class="muted" aria-live="polite">Loading the Pathfinder rules…</p>
+    <p v-else class="muted" aria-live="polite">Loading the Pathfinder rules…</p>
+  </div>
 
-    <template v-else>
-      <nav aria-label="Hero builder steps">
-        <ol class="steps">
-          <li v-for="(s, i) in STEPS" :key="s">
-            <button
-              type="button"
-              :aria-current="i === step ? 'step' : undefined"
-              :class="{ done: i < step && !stepErrors[i] }"
-              :aria-label="`Step ${i + 1} of ${STEPS.length}: ${s}${i < step && !stepErrors[i] ? ', done' : ''}`"
-              @click="go(i)"
-            >
-              <span class="steps__n">{{ i + 1 }}</span>
-              <span class="steps__label">{{ s }}</span>
-            </button>
-          </li>
-        </ol>
-      </nav>
-      <p v-if="actionError" class="step-error" role="alert">{{ actionError }}</p>
+  <BuilderFlow
+    v-else
+    title="New Pathfinder 2e hero"
+    :steps="flowSteps"
+    :current="step"
+    :next-label="
+      step < STEPS.length - 1
+        ? `Continue to ${STEPS[step + 1]}`
+        : creating
+          ? 'Creating…'
+          : 'Create hero'
+    "
+    :busy="creating"
+    :status="selectionSummary"
+    :error="actionError"
+    :todo="stepErrors[step]"
+    :dirty="!!(c.class || c.ancestry || c.background)"
+    @go="go"
+    @back="go(step - 1)"
+    @next="step < STEPS.length - 1 ? go(step + 1) : create()"
+  >
+    <p v-if="step === 0" class="small muted flow-intro">
+      Prefer to fill it in yourself?
+      <NuxtLink to="/characters?blank=pf2e">Start a blank sheet</NuxtLink>.
+    </p>
 
-      <!-- 2 · Ancestry -------------------------------------------------- -->
-      <section v-if="step === 1" class="section stack" aria-labelledby="anc-h">
-        <div class="section-head">
-          <h2 id="anc-h">Choose your ancestry</h2>
+    <!-- 2 · Ancestry -------------------------------------------------- -->
+    <section v-if="step === 1" class="section stack" aria-labelledby="anc-h">
+      <div class="section-head">
+        <h2 id="anc-h">Choose your ancestry</h2>
+      </div>
+      <p v-if="ancestry" class="small muted">
+        {{ ancestry.name }} picked: its boosts and heritage are
+        <button type="button" class="jump" @click="jumpTo('anc-more')">below the list ↓</button>
+      </p>
+      <Pf2eOptionCards v-model="ancestryPick" :options="ancestryOptions" label="Ancestries" />
+      <template v-if="ancestry">
+        <div id="anc-more" class="panel stack">
+          <h3>Ancestry boosts</h3>
+          <UiSwitch
+            v-model="c.freeAncestryBoosts"
+            label="Take two free boosts instead of the listed boosts and flaw"
+          />
+          <p v-if="boostSummary" class="small muted">{{ boostSummary }}</p>
+          <Pf2eBoostPicker
+            v-if="boostPlan && boostPlan.free"
+            v-model="c.ancestryBoosts"
+            label="Free ancestry boosts"
+            :count="boostPlan.free"
+            :locked="boostPlan.fixed"
+            locked-label="from ancestry"
+          />
         </div>
-        <p v-if="ancestry" class="small muted">
-          {{ ancestry.name }} picked: its boosts and heritage are
-          <button type="button" class="jump" @click="jumpTo('anc-more')">below the list ↓</button>
-        </p>
-        <Pf2eOptionCards v-model="ancestryPick" :options="ancestryOptions" label="Ancestries" />
-        <template v-if="ancestry">
-          <div id="anc-more" class="panel stack">
-            <h3>Ancestry boosts</h3>
-            <UiSwitch
-              v-model="c.freeAncestryBoosts"
-              label="Take two free boosts instead of the listed boosts and flaw"
-            />
-            <p v-if="boostSummary" class="small muted">{{ boostSummary }}</p>
-            <Pf2eBoostPicker
-              v-if="boostPlan && boostPlan.free"
-              v-model="c.ancestryBoosts"
-              label="Free ancestry boosts"
-              :count="boostPlan.free"
-              :locked="boostPlan.fixed"
-              locked-label="from ancestry"
-            />
-          </div>
-          <div class="section-head">
-            <h3>{{ ancestry.name }} heritage</h3>
-            <UiSwitch v-model="showVersatile" label="Show versatile heritages" />
-          </div>
-          <Pf2eOptionCards v-model="heritagePick" :options="heritageOptions" label="Heritages" />
+        <div class="section-head">
+          <h3>{{ ancestry.name }} heritage</h3>
+          <UiSwitch v-model="showVersatile" label="Show versatile heritages" />
+        </div>
+        <Pf2eOptionCards v-model="heritagePick" :options="heritageOptions" label="Heritages" />
+      </template>
+    </section>
+
+    <!-- 3 · Background ------------------------------------------------ -->
+    <section v-else-if="step === 2" class="section stack" aria-labelledby="bg-h">
+      <div class="section-head">
+        <h2 id="bg-h">Choose your background</h2>
+      </div>
+      <p v-if="!background" class="panel small muted">
+        Pick a background below, then choose its two attribute boosts here.
+      </p>
+      <div v-else class="panel stack">
+        <h3>{{ background.name }} boosts</h3>
+        <template v-for="(slot, i) in bgSlots" :key="i">
+          <Pf2eBoostPicker
+            :model-value="bgSlotPick(i)"
+            :label="slot.label"
+            :count="1"
+            :allowed="i <= c.backgroundBoosts.length ? slot.allowed : []"
+            :taken="slotTaken(c.backgroundBoosts, bgSlots, i)"
+            @update:model-value="setBgSlot(i, $event)"
+          />
+          <p v-if="slot.note" class="small muted">{{ slot.note }}</p>
         </template>
-      </section>
-
-      <!-- 3 · Background ------------------------------------------------ -->
-      <section v-else-if="step === 2" class="section stack" aria-labelledby="bg-h">
-        <div class="section-head">
-          <h2 id="bg-h">Choose your background</h2>
-        </div>
-        <p v-if="!background" class="panel small muted">
-          Pick a background below, then choose its two attribute boosts here.
+      </div>
+      <Pf2eOptionCards v-model="backgroundPick" :options="backgroundOptions" label="Backgrounds" />
+      <template v-if="backgroundDeity && background">
+        <div class="section-head"><h3>Deity</h3></div>
+        <p class="small muted">
+          {{ background.name }} trains you in your deity’s skill and boosts its divine attribute.
         </p>
-        <div v-else class="panel stack">
-          <h3>{{ background.name }} boosts</h3>
-          <template v-for="(slot, i) in bgSlots" :key="i">
-            <Pf2eBoostPicker
-              :model-value="bgSlotPick(i)"
-              :label="slot.label"
-              :count="1"
-              :allowed="i <= c.backgroundBoosts.length ? slot.allowed : []"
-              :taken="slotTaken(c.backgroundBoosts, bgSlots, i)"
-              @update:model-value="setBgSlot(i, $event)"
-            />
-            <p v-if="slot.note" class="small muted">{{ slot.note }}</p>
-          </template>
-        </div>
-        <Pf2eOptionCards
-          v-model="backgroundPick"
-          :options="backgroundOptions"
-          label="Backgrounds"
-        />
-        <template v-if="backgroundDeity && background">
+        <Pf2eOptionCards v-model="deityPick" :options="deityCards" label="Deities" />
+        <p class="small muted cup">
+          Deities use trademarks and/or copyrights owned by Paizo Inc., used under Paizo's Community
+          Use Policy (paizo.com/licenses/communityuse). We are expressly prohibited from charging
+          you to use or access this content. Lantern is not published, endorsed, or specifically
+          approved by Paizo.
+        </p>
+      </template>
+    </section>
+
+    <!-- 1 · Class ---------------------------------------------------- -->
+    <section v-else-if="step === 0" class="section stack" aria-labelledby="cls-h">
+      <div class="section-head">
+        <h2 id="cls-h">Choose your class</h2>
+      </div>
+      <Pf2eOptionCards
+        v-model="classPick"
+        :options="classOptions"
+        label="Classes"
+        :search="false"
+      />
+      <template v-if="cls">
+        <article ref="classDetail" class="panel stack">
+          <h3>{{ cls.name }}</h3>
+          <dl class="facts">
+            <div>
+              <dt>Hit Points</dt>
+              <dd>{{ cls.hp }} + CON a level</dd>
+            </div>
+            <div>
+              <dt>Perception</dt>
+              <dd>{{ RANK[cls.perception] }}</dd>
+            </div>
+            <div>
+              <dt>Fortitude · Reflex · Will</dt>
+              <dd>
+                {{ RANK[cls.saves.fortitude] }} · {{ RANK[cls.saves.reflex] }} ·
+                {{ RANK[cls.saves.will] }}
+              </dd>
+            </div>
+            <div v-if="cls.traditions.length">
+              <dt>Spells</dt>
+              <dd>{{ cls.traditions.join(', ') }}</dd>
+            </div>
+          </dl>
+          <Pf2eBoostPicker
+            v-if="keyOptions.length > 1"
+            v-model="keyPick"
+            label="Key attribute"
+            :count="1"
+            :allowed="keyOptions"
+          />
+          <p v-else class="small">
+            Key attribute: <strong>{{ keyOptions[0] }}</strong> (+1)
+          </p>
+          <p class="small muted">Level 1: {{ levelOneFeatures(cls).join(', ') }}</p>
+          <UiSwitch
+            v-model="freeArchetype"
+            label="Free archetype: an archetype feat at every even level (GM Core p. 84)"
+          />
+        </article>
+
+        <template v-for="ch in choices" :key="ch.key">
+          <div class="section-head">
+            <h3>
+              {{ ch.label }}
+              <span class="small muted">
+                · choose
+                {{
+                  ch.count.min === ch.count.max ? ch.count.min : `${ch.count.min}–${ch.count.max}`
+                }}
+              </span>
+            </h3>
+          </div>
+          <p v-if="ch.note" class="small muted">{{ ch.note }}</p>
+          <Pf2eOptionCards
+            :model-value="c.subclasses[ch.key] ?? []"
+            :options="
+              ch.options.map((o) =>
+                opt(
+                  o,
+                  [
+                    o.skills.length ? `Trained in ${o.skills.join(', ')}` : '',
+                    o.level ? `Level ${o.level}` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
+                ),
+              )
+            "
+            :label="ch.label"
+            :multiple="ch.count.max > 1"
+            :max="ch.count.max"
+            @update:model-value="setSubclass(ch.key, $event)"
+          />
+        </template>
+
+        <template v-if="classDeity">
           <div class="section-head"><h3>Deity</h3></div>
-          <p class="small muted">
-            {{ background.name }} trains you in your deity’s skill and boosts its divine attribute.
+          <p v-if="background?.deitySkill" class="small muted">
+            {{ background.name }} trains you in your deity’s skill.
           </p>
           <Pf2eOptionCards v-model="deityPick" :options="deityCards" label="Deities" />
           <p class="small muted cup">
@@ -779,567 +918,462 @@ async function create() {
             specifically approved by Paizo.
           </p>
         </template>
-      </section>
+      </template>
+    </section>
 
-      <!-- 1 · Class ---------------------------------------------------- -->
-      <section v-else-if="step === 0" class="section stack" aria-labelledby="cls-h">
-        <div class="section-head">
-          <h2 id="cls-h">Choose your class</h2>
-        </div>
-        <Pf2eOptionCards
-          v-model="classPick"
-          :options="classOptions"
-          label="Classes"
-          :search="false"
-        />
-        <template v-if="cls">
-          <article ref="classDetail" class="panel stack">
-            <h3>{{ cls.name }}</h3>
-            <dl class="facts">
-              <div>
-                <dt>Hit Points</dt>
-                <dd>{{ cls.hp }} + CON a level</dd>
-              </div>
-              <div>
-                <dt>Perception</dt>
-                <dd>{{ RANK[cls.perception] }}</dd>
-              </div>
-              <div>
-                <dt>Fortitude · Reflex · Will</dt>
-                <dd>
-                  {{ RANK[cls.saves.fortitude] }} · {{ RANK[cls.saves.reflex] }} ·
-                  {{ RANK[cls.saves.will] }}
-                </dd>
-              </div>
-              <div v-if="cls.traditions.length">
-                <dt>Spells</dt>
-                <dd>{{ cls.traditions.join(', ') }}</dd>
-              </div>
-            </dl>
-            <Pf2eBoostPicker
-              v-if="keyOptions.length > 1"
-              v-model="keyPick"
-              label="Key attribute"
-              :count="1"
-              :allowed="keyOptions"
-            />
-            <p v-else class="small">
-              Key attribute: <strong>{{ keyOptions[0] }}</strong> (+1)
-            </p>
-            <p class="small muted">Level 1: {{ levelOneFeatures(cls).join(', ') }}</p>
-            <UiSwitch
-              v-model="freeArchetype"
-              label="Free archetype: an archetype feat at every even level (GM Core p. 84)"
-            />
-          </article>
-
-          <template v-for="ch in choices" :key="ch.key">
-            <div class="section-head">
-              <h3>
-                {{ ch.label }}
-                <span class="small muted">
-                  · choose
-                  {{
-                    ch.count.min === ch.count.max ? ch.count.min : `${ch.count.min}–${ch.count.max}`
-                  }}
-                </span>
-              </h3>
-            </div>
-            <p v-if="ch.note" class="small muted">{{ ch.note }}</p>
-            <Pf2eOptionCards
-              :model-value="c.subclasses[ch.key] ?? []"
-              :options="
-                ch.options.map((o) =>
-                  opt(
-                    o,
-                    [
-                      o.skills.length ? `Trained in ${o.skills.join(', ')}` : '',
-                      o.level ? `Level ${o.level}` : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · '),
-                  ),
-                )
-              "
-              :label="ch.label"
-              :multiple="ch.count.max > 1"
-              :max="ch.count.max"
-              @update:model-value="setSubclass(ch.key, $event)"
-            />
-          </template>
-
-          <template v-if="classDeity">
-            <div class="section-head"><h3>Deity</h3></div>
-            <p v-if="background?.deitySkill" class="small muted">
-              {{ background.name }} trains you in your deity’s skill.
-            </p>
-            <Pf2eOptionCards v-model="deityPick" :options="deityCards" label="Deities" />
-            <p class="small muted cup">
-              Deities use trademarks and/or copyrights owned by Paizo Inc., used under Paizo's
-              Community Use Policy (paizo.com/licenses/communityuse). We are expressly prohibited
-              from charging you to use or access this content. Lantern is not published, endorsed,
-              or specifically approved by Paizo.
-            </p>
-          </template>
-        </template>
-      </section>
-
-      <!-- 4 · Attributes ------------------------------------------------ -->
-      <section v-else-if="step === 3" class="section stack" aria-labelledby="attr-h">
-        <div class="section-head">
-          <h2 id="attr-h">Attribute modifiers</h2>
-        </div>
-        <p class="small muted">
-          Each boost adds 1, each flaw takes 1 away. Your four free boosts must go to four different
-          attributes, and nothing can be higher than +4 at 1st level.
-        </p>
-        <div class="panel stack">
-          <Pf2eBoostPicker v-model="c.freeBoosts" label="Four free boosts" :count="4" />
-          <div class="attrs-scroll">
-            <table class="table attrs">
-              <thead>
-                <tr>
-                  <th scope="col">Attribute</th>
-                  <th scope="col">Modifier</th>
-                  <th scope="col" class="attrs__src">Ancestry</th>
-                  <th scope="col" class="attrs__src">Background</th>
-                  <th scope="col" class="attrs__src">Class</th>
-                  <th scope="col" class="attrs__src">Free</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="r in breakdown" :key="r.a">
-                  <th scope="row">
-                    {{ r.a }}
-                    <!-- Phones show the sources as one line under the attribute. -->
-                    <span v-if="sourceLine(r)" class="attrs__line">{{ sourceLine(r) }}</span>
-                  </th>
-                  <td>
-                    <strong>{{ sign(r.total) }}</strong>
-                  </td>
-                  <td class="attrs__src">{{ r.ancestry ? sign(r.ancestry) : '' }}</td>
-                  <td class="attrs__src">{{ r.background ? sign(r.background) : '' }}</td>
-                  <td class="attrs__src">{{ r.cls ? '+1' : '' }}</td>
-                  <td class="attrs__src">{{ r.free ? '+1' : '' }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- 5 · Skills & feats -------------------------------------------- -->
-      <section v-else-if="step === 4" class="section stack" aria-labelledby="sk-h">
-        <div class="section-head">
-          <h2 id="sk-h">Skills &amp; feats</h2>
-        </div>
-        <div v-if="plan" class="panel stack">
-          <h3>Trained skills</h3>
-          <p class="small">
-            <span class="muted">From your background, class and choices:</span>
-            {{ plan.fixed.join(', ') }}
-          </p>
-          <fieldset v-for="(g, gi) in plan.groups" :key="gi" class="skill-group">
-            <legend class="small">
-              {{ g.count > 1 ? `Choose ${g.count}` : 'Choose one' }}: {{ listOr(g.options) }}
-            </legend>
-            <button
-              v-for="o in g.options"
-              :key="o"
-              type="button"
-              class="chip"
-              :class="{ 'chip--on': groupPicks.includes(o) }"
-              :aria-pressed="groupPicks.includes(o)"
-              :disabled="plan.fixed.includes(o)"
-              @click="pickGroup(g, o)"
-            >
-              {{ o }}
-            </button>
-          </fieldset>
-          <div v-for="(l, li) in plan.lores" :key="`lore-${li}`" class="field lore-name">
-            <label :for="`lore-${li}`">Name your background’s Lore skill</label>
-            <p :id="`lore-hint-${li}`" class="small muted">{{ l.hint }}</p>
-            <div class="lore-name__row">
-              <input
-                :id="`lore-${li}`"
-                class="input"
-                maxlength="40"
-                placeholder="e.g. Desert"
-                :aria-describedby="`lore-hint-${li}`"
-                :value="c.lores?.[li] ?? ''"
-                @input="setLore(li, ($event.target as HTMLInputElement).value)"
-              />
-              <span>Lore</span>
-            </div>
-          </div>
-          <p class="small">
-            <strong>Free skills</strong>: {{ freePicks.length }} of {{ plan.free }} chosen
-          </p>
-          <div class="skill-grid" role="group" aria-label="Free trained skills">
-            <label v-for="s in PF2E_SKILL_NAMES" :key="s" class="skill-pick">
-              <input
-                type="checkbox"
-                :checked="plan.fixed.includes(s) || c.skills.includes(s)"
-                :disabled="
-                  plan.fixed.includes(s) ||
-                  groupPicks.includes(s) ||
-                  (!c.skills.includes(s) && freePicks.length >= plan.free)
-                "
-                @change="toggleFree(s)"
-              />
-              <span>
-                {{ s }}
-                <span v-if="skillSource(s)" class="skill-pick__from">{{ skillSource(s) }}</span>
-              </span>
-            </label>
-          </div>
-        </div>
-        <template v-for="s in slots" :key="s">
-          <div class="section-head">
-            <h3>{{ featLabel(s) }}</h3>
-          </div>
-          <Pf2eOptionCards
-            :model-value="featPick(s)"
-            :options="featCards[s]"
-            :label="`${FEAT_LABEL[s]}s`"
-            @update:model-value="setFeat(s, $event)"
-          />
-        </template>
-      </section>
-
-      <!-- 6 · Spells ---------------------------------------------------- -->
-      <section v-else-if="step === 5" class="section stack" aria-labelledby="sp-h">
-        <div class="section-head">
-          <h2 id="sp-h">Spells</h2>
-          <span v-if="casting?.tradition" class="small muted">
-            {{ casting.tradition }} · {{ casting.kind }}
-          </span>
-        </div>
-        <p v-if="!casting && !focusCards.length" class="panel small muted">
-          {{ cls?.name }}s don’t cast spells at 1st level. Next: gear.
-        </p>
-        <div v-else-if="casting?.traditionChoice" class="panel stack">
-          <h3>Tradition</h3>
-          <p class="small muted">
-            Your {{ subclassPicks.map((p) => p.name).join(', ') }} choice leaves the tradition to
-            you (the kind of dragon behind it): pick it here.
-          </p>
-          <div class="row" role="group" aria-label="Tradition" style="gap: 8px; flex-wrap: wrap">
-            <button
-              v-for="t in PF2E_TRADITIONS"
-              :key="t"
-              type="button"
-              class="chip"
-              :class="{ 'chip--on': c.tradition === t }"
-              :aria-pressed="c.tradition === t"
-              @click="c.tradition = t"
-            >
-              {{ t }}
-            </button>
-          </div>
-        </div>
-        <p v-else-if="casting && !casting.tradition" class="panel small muted">
-          Your tradition comes from your class choice (a bloodline, patron or eidolon): pick it in
-          the Class step first.
-        </p>
-        <template v-if="casting?.tradition">
-          <p class="small muted">
-            {{
-              casting.kind === 'spontaneous'
-                ? 'These go in your spell repertoire: you can cast any of them with your slots.'
-                : casting.rank1 > (casting.slots[0] ?? 0)
-                  ? 'These are the spells you know (your spellbook, familiar or dirge); you prepare from them each day on the sheet.'
-                  : 'These are the spells you prepare today; you can prepare others on the sheet.'
-            }}
-          </p>
-          <div class="section-head">
-            <h3>
-              Cantrips <span class="small muted">· choose {{ casting.cantrips }}</span>
-            </h3>
-          </div>
-          <Pf2eOptionCards
-            :model-value="c.spells?.cantrips ?? []"
-            :options="cantripCards"
-            label="Cantrips"
-            multiple
-            :max="casting.cantrips"
-            @update:model-value="setSpells('cantrips', $event)"
-          />
-          <div class="section-head">
-            <h3>
-              1st-rank spells <span class="small muted">· choose {{ casting.rank1 }}</span>
-            </h3>
-          </div>
-          <Pf2eOptionCards
-            :model-value="c.spells?.rank1 ?? []"
-            :options="rank1Cards"
-            label="1st-rank spells"
-            multiple
-            :max="casting.rank1"
-            @update:model-value="setSpells('rank1', $event)"
-          />
-          <template v-if="casting.curriculum">
-            <div class="section-head">
-              <h3>
-                Curriculum spells
-                <span class="small muted">· choose {{ casting.curriculum.count }}</span>
-              </h3>
-            </div>
-            <p class="small muted">
-              Your arcane school adds {{ casting.curriculum.count }} 1st-rank spells from its
-              curriculum to your spellbook, and gives you a curriculum slot of each rank you can
-              cast<template v-if="casting.curriculumCantrips">
-                and a curriculum cantrip ({{ casting.curriculumCantrips.join(' or ') }})</template
-              >.
-            </p>
-            <Pf2eOptionCards
-              :model-value="c.spells?.curriculum ?? []"
-              :options="curriculumCards"
-              label="Curriculum spells"
-              multiple
-              :max="casting.curriculum.count"
-              @update:model-value="setSpells('curriculum', $event)"
-            />
-          </template>
-          <p v-if="casting.granted.length" class="small">
-            <strong>Also known</strong>:
-            {{ casting.granted.map((s) => s.name).join(', ') }}
-            <span class="muted">(from your class and choices)</span>
-          </p>
-          <div v-if="casting.fonts.length > 1" class="panel stack">
-            <h3>Divine font</h3>
-            <div class="row" role="group" aria-label="Divine font" style="gap: 8px">
-              <button
-                v-for="f in casting.fonts"
-                :key="f"
-                type="button"
-                class="chip"
-                :class="{ 'chip--on': c.font === f }"
-                :aria-pressed="c.font === f"
-                @click="c.font = f"
-              >
-                {{ f }}
-              </button>
-            </div>
-          </div>
-        </template>
-        <template v-if="focusCards.length">
-          <div class="section-head">
-            <h3>Focus spells &amp; class cantrips</h3>
-          </div>
-          <p class="small muted">
-            Picked from what your class and choices name; check them against the rules text.
-          </p>
-          <p v-if="devotion" class="small">
-            <strong>Choose one</strong>:
-            {{ devotion.options.map((o) => o.name).join(' or ') }}
-          </p>
-          <Pf2eOptionCards
-            :model-value="focusPicks"
-            :options="focusCards"
-            label="Focus spells"
-            multiple
-            @update:model-value="c.focus = $event"
-          />
-        </template>
-      </section>
-
-      <!-- 7 · Gear ------------------------------------------------------ -->
-      <section v-else-if="step === 6" class="section stack" aria-labelledby="gear-h">
-        <div class="section-head">
-          <h2 id="gear-h">Gear</h2>
-          <span class="small" :class="{ over: spent > STARTING_CP }" aria-live="polite">
-            {{ price(Math.max(0, STARTING_CP - spent)) }} left of 15 gp
-          </span>
-        </div>
-        <p class="small muted">
-          Pick armor, a shield, weapons and other gear with your starting 15 gp; anything else can
-          be added on the sheet.
-        </p>
-        <h3>Armor</h3>
-        <Pf2eOptionCards v-model="armorPick" :options="armorCards" label="Armor" />
-        <h3>Shield</h3>
-        <Pf2eOptionCards
-          v-model="shieldPick"
-          :options="shieldCards"
-          label="Shields"
-          :search="false"
-        />
-        <h3>Weapons</h3>
-        <Pf2eOptionCards
-          v-model="weaponPick"
-          :options="weaponCards"
-          label="Weapons"
-          multiple
-          :max="4"
-        />
-        <h3>Gear and consumables</h3>
-        <Pf2eOptionCards
-          v-model="itemPick"
-          :options="itemCards"
-          label="Gear and consumables"
-          multiple
-        />
-        <ul v-if="pickedItems.length" class="counts" aria-label="How many of each">
-          <li v-for="p in pickedItems" :key="p.id">
-            <span
-              >{{ p.name }} <span class="small muted">{{ price(p.price * p.count) }}</span></span
-            >
-            <span class="row" style="gap: 6px; flex-wrap: nowrap">
-              <button
-                type="button"
-                class="step step--sm"
-                :aria-label="`One fewer ${p.name}`"
-                :disabled="p.count <= 1"
-                @click="stepItem(p.id, -1)"
-              >
-                −
-              </button>
-              <strong aria-live="polite">{{ p.count }}</strong>
-              <button
-                type="button"
-                class="step step--sm"
-                :aria-label="`One more ${p.name}`"
-                @click="stepItem(p.id, 1)"
-              >
-                +
-              </button>
-            </span>
-          </li>
-        </ul>
-      </section>
-
-      <!-- 8 · Review ---------------------------------------------------- -->
-      <section v-else class="section stack" aria-labelledby="rev-h">
-        <div class="section-head">
-          <h2 id="rev-h">Name &amp; review</h2>
-        </div>
-        <div class="panel field">
-          <label for="hero-name">Hero name</label>
-          <input
-            id="hero-name"
-            v-model="name"
-            class="input"
-            maxlength="80"
-            required
-            aria-required="true"
-            placeholder="Required, e.g. Kessa Ironvale"
-          />
-        </div>
-        <article v-if="built" class="panel stack">
-          <div>
-            <h3 class="hero-name">{{ name || 'Your hero' }}</h3>
-            <p class="small muted">
-              Level 1 {{ built.heritage }} {{ built.class }} · {{ built.background
-              }}{{ built.subclass ? ` · ${built.subclass}` : ''
-              }}{{ built.deity ? ` · ${built.deity}` : '' }}
-            </p>
-          </div>
-          <div class="tiles">
-            <div v-for="a in PF2E_ATTRS" :key="a" class="tile">
-              <span class="tile__label">{{ a }}{{ built.keyAttr === a ? ' ★' : '' }}</span>
-              <span class="tile__value">{{ sign(built.attrs[a]) }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">HP</span><span class="tile__value">{{ built.hpMax }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">AC</span><span class="tile__value">{{ built.ac }}</span>
-            </div>
-            <div v-for="s in built.saves" :key="s.label" class="tile">
-              <span class="tile__label">{{ s.label }}</span>
-              <span class="tile__value">{{
-                s.label === 'Class DC' ? s.value : sign(s.value)
-              }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Speed</span
-              ><span class="tile__value">{{ built.speed }}</span>
-            </div>
-          </div>
-          <div class="cols">
-            <div class="stack" style="gap: 8px">
-              <h4 class="caps">Strikes</h4>
-              <p v-for="(s, i) in built.strikes" :key="i" class="small">
-                <strong>{{ s.name }}</strong> {{ sign(s.bonus) }} · {{ s.dmg }}
-                {{ s.type.toLowerCase() }}
-              </p>
-              <h4 class="caps">Trained skills</h4>
-              <p class="small">
-                {{
-                  built.skills
-                    .filter((s) => s.rank !== 'U')
-                    .map((s) => `${s.name} ${sign(s.value)}`)
-                    .join(', ')
-                }}
-              </p>
-              <h4 class="caps">Gear</h4>
-              <p class="small">
-                {{
-                  built.inventory
-                    .map((i) =>
-                      (i.pf2e?.count ?? 1) > 1 ? `${i.pf2e!.count} × ${i.name}` : i.name,
-                    )
-                    .join(', ') || 'None yet'
-                }}
-                ·
-                {{ built.coins.gp }} gp {{ built.coins.sp }} sp {{ built.coins.cp }} cp left
-              </p>
-              <p v-for="(n, i) in built.notes.split('\n')" :key="i" class="small">{{ n }}</p>
-              <template v-if="built.spellcasting">
-                <h4 class="caps">Spells · {{ built.spellcasting.tradition }}</h4>
-                <p class="small">
-                  Cantrips: {{ built.spellcasting.cantrips.map((x) => x.name).join(', ') }}
-                </p>
-                <p class="small">
-                  1st rank ({{ built.spellcasting.slots[0]?.max }} slots):
-                  {{ built.spellcasting.spells.map((x) => x.name).join(', ') }}
-                </p>
-                <p v-if="built.spellcasting.font" class="small">
-                  Divine font: {{ built.spellcasting.font.max }} ×
-                  {{ built.spellcasting.font.spell }}
-                </p>
-              </template>
-              <template v-if="built.focusSpells?.length">
-                <h4 class="caps">
-                  Focus · {{ built.focus.max }} point{{ built.focus.max === 1 ? '' : 's' }}
-                </h4>
-                <p class="small">{{ built.focusSpells.map((x) => x.name).join(', ') }}</p>
-              </template>
-            </div>
-            <div class="stack" style="gap: 8px">
-              <h4 class="caps">Feats &amp; features</h4>
-              <p v-for="(f, i) in built.feats" :key="i" class="small">
-                <strong>{{ f.name }}</strong>
-                <template v-if="f.action">
-                  <span aria-hidden="true">{{ ` ${f.action}` }}</span>
-                  <span class="sr-only">({{ glyphWords(f.action) }})</span>
-                </template>
-                <span class="muted">{{ ` · ${f.type}` }}</span>
-              </p>
-            </div>
-          </div>
-          <p class="small muted">Extra languages aren’t chosen here yet: add them on the sheet.</p>
-        </article>
-      </section>
-
-      <div class="actions">
-        <button v-if="step > 0" type="button" class="btn btn--ghost" @click="go(step - 1)">
-          Back
-        </button>
-        <div class="grow actions__status" aria-live="polite">
-          <span v-if="actionError" class="actions__error">{{ actionError }}</span>
-          <span v-else-if="selectionSummary" class="actions__summary">{{ selectionSummary }}</span>
-        </div>
-        <button v-if="step < STEPS.length - 1" type="button" class="btn" @click="go(step + 1)">
-          Next: {{ STEPS[step + 1] }}
-        </button>
-        <button v-else type="button" class="btn" :disabled="creating" @click="create">
-          {{ creating ? 'Creating…' : 'Create hero' }}
-        </button>
+    <!-- 4 · Attributes ------------------------------------------------ -->
+    <section v-else-if="step === 3" class="section stack" aria-labelledby="attr-h">
+      <div class="section-head">
+        <h2 id="attr-h">Attribute modifiers</h2>
       </div>
+      <p class="small muted">
+        Each boost adds 1, each flaw takes 1 away. Your four free boosts must go to four different
+        attributes, and nothing can be higher than +4 at 1st level.
+      </p>
+      <div class="panel stack">
+        <Pf2eBoostPicker v-model="c.freeBoosts" label="Four free boosts" :count="4" />
+        <div class="attrs-scroll">
+          <table class="table attrs">
+            <thead>
+              <tr>
+                <th scope="col">Attribute</th>
+                <th scope="col">Modifier</th>
+                <th scope="col" class="attrs__src">Ancestry</th>
+                <th scope="col" class="attrs__src">Background</th>
+                <th scope="col" class="attrs__src">Class</th>
+                <th scope="col" class="attrs__src">Free</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in breakdown" :key="r.a">
+                <th scope="row">
+                  {{ r.a }}
+                  <!-- Phones show the sources as one line under the attribute. -->
+                  <span v-if="sourceLine(r)" class="attrs__line">{{ sourceLine(r) }}</span>
+                </th>
+                <td>
+                  <strong>{{ sign(r.total) }}</strong>
+                </td>
+                <td class="attrs__src">{{ r.ancestry ? sign(r.ancestry) : '' }}</td>
+                <td class="attrs__src">{{ r.background ? sign(r.background) : '' }}</td>
+                <td class="attrs__src">{{ r.cls ? '+1' : '' }}</td>
+                <td class="attrs__src">{{ r.free ? '+1' : '' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 · Skills & feats -------------------------------------------- -->
+    <section v-else-if="step === 4" class="section stack" aria-labelledby="sk-h">
+      <div class="section-head">
+        <h2 id="sk-h">Skills &amp; feats</h2>
+      </div>
+      <div v-if="plan" class="panel stack">
+        <h3>Trained skills</h3>
+        <p class="small">
+          <span class="muted">From your background, class and choices:</span>
+          {{ plan.fixed.join(', ') }}
+        </p>
+        <fieldset v-for="(g, gi) in plan.groups" :key="gi" class="skill-group">
+          <legend class="small">
+            {{ g.count > 1 ? `Choose ${g.count}` : 'Choose one' }}: {{ listOr(g.options) }}
+          </legend>
+          <button
+            v-for="o in g.options"
+            :key="o"
+            type="button"
+            class="chip"
+            :class="{ 'chip--on': groupPicks.includes(o) }"
+            :aria-pressed="groupPicks.includes(o)"
+            :disabled="plan.fixed.includes(o)"
+            @click="pickGroup(g, o)"
+          >
+            {{ o }}
+          </button>
+        </fieldset>
+        <div v-for="(l, li) in plan.lores" :key="`lore-${li}`" class="field lore-name">
+          <label :for="`lore-${li}`">Name your background’s Lore skill</label>
+          <p :id="`lore-hint-${li}`" class="small muted">{{ l.hint }}</p>
+          <div class="lore-name__row">
+            <input
+              :id="`lore-${li}`"
+              class="input"
+              maxlength="40"
+              placeholder="e.g. Desert"
+              :aria-describedby="`lore-hint-${li}`"
+              :value="c.lores?.[li] ?? ''"
+              @input="setLore(li, ($event.target as HTMLInputElement).value)"
+            />
+            <span>Lore</span>
+          </div>
+        </div>
+        <p class="small">
+          <strong>Free skills</strong>: {{ freePicks.length }} of {{ plan.free }} chosen
+        </p>
+        <div class="skill-grid" role="group" aria-label="Free trained skills">
+          <label v-for="s in PF2E_SKILL_NAMES" :key="s" class="skill-pick">
+            <input
+              type="checkbox"
+              :checked="plan.fixed.includes(s) || c.skills.includes(s)"
+              :disabled="
+                plan.fixed.includes(s) ||
+                groupPicks.includes(s) ||
+                (!c.skills.includes(s) && freePicks.length >= plan.free)
+              "
+              @change="toggleFree(s)"
+            />
+            <span>
+              {{ s }}
+              <span v-if="skillSource(s)" class="skill-pick__from">{{ skillSource(s) }}</span>
+            </span>
+          </label>
+        </div>
+      </div>
+      <template v-for="s in slots" :key="s">
+        <div class="section-head">
+          <h3>{{ featLabel(s) }}</h3>
+        </div>
+        <Pf2eOptionCards
+          :model-value="featPick(s)"
+          :options="featCards[s]"
+          :label="`${FEAT_LABEL[s]}s`"
+          @update:model-value="setFeat(s, $event)"
+        />
+      </template>
+    </section>
+
+    <!-- 6 · Spells ---------------------------------------------------- -->
+    <section v-else-if="step === 5" class="section stack" aria-labelledby="sp-h">
+      <div class="section-head">
+        <h2 id="sp-h">Spells</h2>
+        <span v-if="casting?.tradition" class="small muted">
+          {{ casting.tradition }} · {{ casting.kind }}
+        </span>
+      </div>
+      <p v-if="!casting && !focusCards.length" class="panel small muted">
+        {{ cls?.name }}s don’t cast spells at 1st level. Next: gear.
+      </p>
+      <div v-else-if="casting?.traditionChoice" class="panel stack">
+        <h3>Tradition</h3>
+        <p class="small muted">
+          Your {{ subclassPicks.map((p) => p.name).join(', ') }} choice leaves the tradition to you
+          (the kind of dragon behind it): pick it here.
+        </p>
+        <div class="row" role="group" aria-label="Tradition" style="gap: 8px; flex-wrap: wrap">
+          <button
+            v-for="t in PF2E_TRADITIONS"
+            :key="t"
+            type="button"
+            class="chip"
+            :class="{ 'chip--on': c.tradition === t }"
+            :aria-pressed="c.tradition === t"
+            @click="c.tradition = t"
+          >
+            {{ t }}
+          </button>
+        </div>
+      </div>
+      <p v-else-if="casting && !casting.tradition" class="panel small muted">
+        Your tradition comes from your class choice (a bloodline, patron or eidolon): pick it in the
+        Class step first.
+      </p>
+      <template v-if="casting?.tradition">
+        <p class="small muted">
+          {{
+            casting.kind === 'spontaneous'
+              ? 'These go in your spell repertoire: you can cast any of them with your slots.'
+              : casting.rank1 > (casting.slots[0] ?? 0)
+                ? 'These are the spells you know (your spellbook, familiar or dirge); you prepare from them each day on the sheet.'
+                : 'These are the spells you prepare today; you can prepare others on the sheet.'
+          }}
+        </p>
+        <div class="section-head">
+          <h3>
+            Cantrips <span class="small muted">· choose {{ casting.cantrips }}</span>
+          </h3>
+        </div>
+        <Pf2eOptionCards
+          :model-value="c.spells?.cantrips ?? []"
+          :options="cantripCards"
+          label="Cantrips"
+          multiple
+          :max="casting.cantrips"
+          @update:model-value="setSpells('cantrips', $event)"
+        />
+        <div class="section-head">
+          <h3>
+            1st-rank spells <span class="small muted">· choose {{ casting.rank1 }}</span>
+          </h3>
+        </div>
+        <Pf2eOptionCards
+          :model-value="c.spells?.rank1 ?? []"
+          :options="rank1Cards"
+          label="1st-rank spells"
+          multiple
+          :max="casting.rank1"
+          @update:model-value="setSpells('rank1', $event)"
+        />
+        <template v-if="casting.curriculum">
+          <div class="section-head">
+            <h3>
+              Curriculum spells
+              <span class="small muted">· choose {{ casting.curriculum.count }}</span>
+            </h3>
+          </div>
+          <p class="small muted">
+            Your arcane school adds {{ casting.curriculum.count }} 1st-rank spells from its
+            curriculum to your spellbook, and gives you a curriculum slot of each rank you can
+            cast<template v-if="casting.curriculumCantrips">
+              and a curriculum cantrip ({{ casting.curriculumCantrips.join(' or ') }})</template
+            >.
+          </p>
+          <Pf2eOptionCards
+            :model-value="c.spells?.curriculum ?? []"
+            :options="curriculumCards"
+            label="Curriculum spells"
+            multiple
+            :max="casting.curriculum.count"
+            @update:model-value="setSpells('curriculum', $event)"
+          />
+        </template>
+        <p v-if="casting.granted.length" class="small">
+          <strong>Also known</strong>:
+          {{ casting.granted.map((s) => s.name).join(', ') }}
+          <span class="muted">(from your class and choices)</span>
+        </p>
+        <div v-if="casting.fonts.length > 1" class="panel stack">
+          <h3>Divine font</h3>
+          <div class="row" role="group" aria-label="Divine font" style="gap: 8px">
+            <button
+              v-for="f in casting.fonts"
+              :key="f"
+              type="button"
+              class="chip"
+              :class="{ 'chip--on': c.font === f }"
+              :aria-pressed="c.font === f"
+              @click="c.font = f"
+            >
+              {{ f }}
+            </button>
+          </div>
+        </div>
+      </template>
+      <template v-if="focusCards.length">
+        <div class="section-head">
+          <h3>Focus spells &amp; class cantrips</h3>
+        </div>
+        <p class="small muted">
+          Picked from what your class and choices name; check them against the rules text.
+        </p>
+        <p v-if="devotion" class="small">
+          <strong>Choose one</strong>:
+          {{ devotion.options.map((o) => o.name).join(' or ') }}
+        </p>
+        <Pf2eOptionCards
+          :model-value="focusPicks"
+          :options="focusCards"
+          label="Focus spells"
+          multiple
+          @update:model-value="c.focus = $event"
+        />
+      </template>
+    </section>
+
+    <!-- 7 · Gear ------------------------------------------------------ -->
+    <section v-else-if="step === 6" class="section stack" aria-labelledby="gear-h">
+      <div class="section-head">
+        <h2 id="gear-h">Gear</h2>
+        <span class="small" :class="{ over: spent > STARTING_CP }" aria-live="polite">
+          {{ price(Math.max(0, STARTING_CP - spent)) }} left of 15 gp
+        </span>
+      </div>
+      <p class="small muted">
+        Pick armor, a shield, weapons and other gear with your starting 15 gp; anything else can be
+        added on the sheet.
+      </p>
+      <h3>Armor</h3>
+      <Pf2eOptionCards v-model="armorPick" :options="armorCards" label="Armor" />
+      <h3>Shield</h3>
+      <Pf2eOptionCards
+        v-model="shieldPick"
+        :options="shieldCards"
+        label="Shields"
+        :search="false"
+      />
+      <h3>Weapons</h3>
+      <Pf2eOptionCards
+        v-model="weaponPick"
+        :options="weaponCards"
+        label="Weapons"
+        multiple
+        :max="4"
+      />
+      <h3>Gear and consumables</h3>
+      <Pf2eOptionCards
+        v-model="itemPick"
+        :options="itemCards"
+        label="Gear and consumables"
+        multiple
+      />
+      <ul v-if="pickedItems.length" class="counts" aria-label="How many of each">
+        <li v-for="p in pickedItems" :key="p.id">
+          <span
+            >{{ p.name }} <span class="small muted">{{ price(p.price * p.count) }}</span></span
+          >
+          <span class="row" style="gap: 6px; flex-wrap: nowrap">
+            <button
+              type="button"
+              class="step step--sm"
+              :aria-label="`One fewer ${p.name}`"
+              :disabled="p.count <= 1"
+              @click="stepItem(p.id, -1)"
+            >
+              −
+            </button>
+            <strong aria-live="polite">{{ p.count }}</strong>
+            <button
+              type="button"
+              class="step step--sm"
+              :aria-label="`One more ${p.name}`"
+              @click="stepItem(p.id, 1)"
+            >
+              +
+            </button>
+          </span>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 8 · Review ---------------------------------------------------- -->
+    <section v-else class="section stack" aria-labelledby="rev-h">
+      <div class="section-head">
+        <h2 id="rev-h">Name &amp; review</h2>
+      </div>
+      <div class="panel field">
+        <label for="hero-name">Hero name</label>
+        <input
+          id="hero-name"
+          v-model="name"
+          class="input"
+          maxlength="80"
+          required
+          aria-required="true"
+          placeholder="Required, e.g. Kessa Ironvale"
+        />
+      </div>
+      <article v-if="built" class="panel stack">
+        <div>
+          <h3 class="hero-name">{{ name || 'Your hero' }}</h3>
+          <p class="small muted">
+            Level 1 {{ built.heritage }} {{ built.class }} · {{ built.background
+            }}{{ built.subclass ? ` · ${built.subclass}` : ''
+            }}{{ built.deity ? ` · ${built.deity}` : '' }}
+          </p>
+        </div>
+        <div class="tiles">
+          <div v-for="a in PF2E_ATTRS" :key="a" class="tile">
+            <span class="tile__label">{{ a }}{{ built.keyAttr === a ? ' ★' : '' }}</span>
+            <span class="tile__value">{{ sign(built.attrs[a]) }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">HP</span><span class="tile__value">{{ built.hpMax }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">AC</span><span class="tile__value">{{ built.ac }}</span>
+          </div>
+          <div v-for="s in built.saves" :key="s.label" class="tile">
+            <span class="tile__label">{{ s.label }}</span>
+            <span class="tile__value">{{ s.label === 'Class DC' ? s.value : sign(s.value) }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">Speed</span><span class="tile__value">{{ built.speed }}</span>
+          </div>
+        </div>
+        <div class="cols">
+          <div class="stack" style="gap: 8px">
+            <h4 class="caps">Strikes</h4>
+            <p v-for="(s, i) in built.strikes" :key="i" class="small">
+              <strong>{{ s.name }}</strong> {{ sign(s.bonus) }} · {{ s.dmg }}
+              {{ s.type.toLowerCase() }}
+            </p>
+            <h4 class="caps">Trained skills</h4>
+            <p class="small">
+              {{
+                built.skills
+                  .filter((s) => s.rank !== 'U')
+                  .map((s) => `${s.name} ${sign(s.value)}`)
+                  .join(', ')
+              }}
+            </p>
+            <h4 class="caps">Gear</h4>
+            <p class="small">
+              {{
+                built.inventory
+                  .map((i) => ((i.pf2e?.count ?? 1) > 1 ? `${i.pf2e!.count} × ${i.name}` : i.name))
+                  .join(', ') || 'None yet'
+              }}
+              ·
+              {{ built.coins.gp }} gp {{ built.coins.sp }} sp {{ built.coins.cp }} cp left
+            </p>
+            <p v-for="(n, i) in built.notes.split('\n')" :key="i" class="small">{{ n }}</p>
+            <template v-if="built.spellcasting">
+              <h4 class="caps">Spells · {{ built.spellcasting.tradition }}</h4>
+              <p class="small">
+                Cantrips: {{ built.spellcasting.cantrips.map((x) => x.name).join(', ') }}
+              </p>
+              <p class="small">
+                1st rank ({{ built.spellcasting.slots[0]?.max }} slots):
+                {{ built.spellcasting.spells.map((x) => x.name).join(', ') }}
+              </p>
+              <p v-if="built.spellcasting.font" class="small">
+                Divine font: {{ built.spellcasting.font.max }} ×
+                {{ built.spellcasting.font.spell }}
+              </p>
+            </template>
+            <template v-if="built.focusSpells?.length">
+              <h4 class="caps">
+                Focus · {{ built.focus.max }} point{{ built.focus.max === 1 ? '' : 's' }}
+              </h4>
+              <p class="small">{{ built.focusSpells.map((x) => x.name).join(', ') }}</p>
+            </template>
+          </div>
+          <div class="stack" style="gap: 8px">
+            <h4 class="caps">Feats &amp; features</h4>
+            <p v-for="(f, i) in built.feats" :key="i" class="small">
+              <strong>{{ f.name }}</strong>
+              <template v-if="f.action">
+                <span aria-hidden="true">{{ ` ${f.action}` }}</span>
+                <span class="sr-only">({{ glyphWords(f.action) }})</span>
+              </template>
+              <span class="muted">{{ ` · ${f.type}` }}</span>
+            </p>
+          </div>
+        </div>
+        <p class="small muted">Extra languages aren’t chosen here yet: add them on the sheet.</p>
+      </article>
+    </section>
+
+    <template #preview>
+      <BuilderHeroPreview
+        :name="name.trim()"
+        :line="previewLine"
+        :stats="previewStats"
+        :note="previewNote"
+        :gives-title="cls ? `${cls.name} at level 1` : undefined"
+        :gives="previewGives"
+        :link="
+          cls
+            ? {
+                to: `/library?tab=classes&system=pf2e&class=${cls.slug}`,
+                label: `Read the ${cls.name} in the Library ›`,
+              }
+            : undefined
+        "
+      />
     </template>
-  </div>
+  </BuilderFlow>
 </template>
 
 <style scoped lang="scss">
@@ -1351,81 +1385,9 @@ async function create() {
   font-weight: 600;
 }
 
-.steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-
-  button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 14px 0 6px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--page-soft);
-    font-weight: 600;
-    font-size: 14px;
-
-    &[aria-current='step'] {
-      border-color: var(--accent);
-      color: var(--page-text);
-      background: var(--accent-tint);
-
-      .steps__n {
-        background: var(--accent);
-        color: var(--on-accent);
-        border-color: var(--accent);
-      }
-    }
-
-    &.done .steps__n {
-      border-color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 22%, transparent);
-      color: var(--accent-text);
-    }
-  }
-}
-
-.steps__n {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--line-strong);
-  font-size: 13px;
-}
-
 @media (max-width: 720px) {
-  // Number chips (two rows on a phone: seven steps don't fit one); only the current step
-  // shows its label.
-  .steps {
-    gap: 6px;
-
-    button {
-      min-width: 44px;
-      justify-content: center;
-      padding: 0 6px;
-    }
-
-    button[aria-current='step'] {
-      padding-right: 12px;
-    }
-  }
-
   .steps__label {
     display: none;
-  }
-
-  .steps button[aria-current='step'] .steps__label {
-    display: inline;
   }
 }
 
@@ -1610,47 +1572,5 @@ async function create() {
   h4:not(:first-child) {
     margin-top: 10px;
   }
-}
-
-.actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  // Solid, full-bleed bar so content never shows through behind the buttons.
-  margin: 0 calc(-1 * clamp(16px, 4vw, 48px));
-  padding: 12px clamp(16px, 4vw, 48px) calc(12px + env(safe-area-inset-bottom));
-  background: var(--page-base);
-  border-top: 1px solid var(--line);
-}
-
-.actions__status {
-  min-width: 0;
-  font-size: 14px;
-}
-
-.actions__error {
-  color: var(--danger-text);
-  font-weight: 600;
-  white-space: normal;
-}
-
-.step-error {
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: min(var(--radius-panel), 10px);
-  border: 1px solid var(--danger-text);
-  color: var(--danger-text);
-  font-weight: 600;
-}
-
-.actions__summary {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--page-soft);
 }
 </style>

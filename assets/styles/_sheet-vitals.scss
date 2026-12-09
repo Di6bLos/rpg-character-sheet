@@ -34,10 +34,21 @@
 }
 
 .vit-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: stretch;
+
+  // The HP block keeps room for − value +; in a narrow column (the battle board's hero
+  // column) the AC badge wraps under it instead of covering the + button.
+  > :first-child {
+    flex: 1 1 230px;
+    min-width: 0;
+  }
+
+  > .armor {
+    flex: 0 0 auto;
+  }
 }
 
 .armor {

@@ -36,7 +36,7 @@ const store = useNotificationsStore()
 <style scoped lang="scss">
 .notices {
   position: fixed;
-  top: 76px;
+  top: calc(var(--bar-h, 48px) + 8px);
   right: 16px;
   z-index: 210;
   display: flex;

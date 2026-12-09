@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import type { GameSystem, PendingInvite } from '~/types'
-import { MAX_CAMPAIGNS } from '~/stores/campaign'
-import { plural, sessionDate } from '~/utils/format'
-import { SYSTEMS, systemLabel } from '~/utils/systems'
+// Campaigns (design/screens/redesign Camps, CampsTablet, CampsPhone): the tables you sit at,
+// each with its board, journal and a ⋯ menu; a rail with Join a table (paste an invite link),
+// Invites and, for a GM, Seats to fill. New campaign opens `CampaignCreateDialog`.
+import type { PendingInvite } from '~/types'
+import { inviteToken, seatsToFill } from '~/utils/campaigns'
+import { sessionDate } from '~/utils/format'
+import { systemLabel } from '~/utils/systems'
 
 definePageMeta({ middleware: 'auth' })
 useHead({ title: 'Campaigns · Lantern' })
@@ -10,71 +13,57 @@ useHead({ title: 'Campaigns · Lantern' })
 const auth = useAuthStore()
 const store = useCampaignStore()
 const snackbar = useSnackbarStore()
+const { layout } = useBoardLayout()
+const phone = computed(() => layout.value === 'phone')
+const { tables, party, rosters, loading, load, boardLink, journalLink } = useTables()
 
-const name = ref('')
-const system = ref<GameSystem>('nimble')
-const pitch = ref('')
-const cover = ref<File | null>(null)
-const draft = ref('')
-const invitees = ref<string[]>([])
-const copyLink = ref(false)
-const creating = ref(false)
+const createOpen = ref(false)
 const responding = ref<string | null>(null)
-const createdLink = ref('')
-
-const permitted = computed(() => auth.can('can_create_campaigns'))
-const atLimit = computed(() => store.ownedCount >= MAX_CAMPAIGNS)
-const blocked = computed(() => !permitted.value || atLimit.value)
 
 onMounted(async () => {
   try {
-    await store.fetchMine(true)
+    await load()
   } catch (err) {
     snackbar.error(err, 'Could not load your campaigns')
   }
 })
 
-function campaignInitials(campaignName: string) {
-  return campaignName
-    .replace(/^The /i, '')
-    .split(/\s+/)
-    .map((w) => w[0] ?? '')
-    .slice(0, 2)
-    .join('')
-    .toUpperCase()
+const summary = computed(() => {
+  const n = tables.value.length
+  const gm = tables.value.filter((t) => t.gm).length
+  if (!n) return 'No tables yet'
+  return [`${n} active`, gm ? `you run ${gm}` : ''].filter(Boolean).join(' · ')
+})
+
+function nextSession(id: string) {
+  const at = store.byId(id)?.next_session_at
+  return at ? `next session ${sessionDate(at)}` : undefined
 }
 
-function meta(c: (typeof store.campaigns)[number]) {
-  const parts = [
-    c.myRole === 'gm' ? 'You run this' : `GM ${c.gmName}`,
-    plural(c.playerCount, 'player'),
-  ]
-  if (c.myRole === 'gm' && c.pendingInvites)
-    parts.push(`${plural(c.pendingInvites, 'invite')} pending`)
-  if (c.next_session_at) parts.push(`next session ${sessionDate(c.next_session_at)}`)
-  return parts.join(' · ')
-}
+// --- Join a table ---------------------------------------------------------------------------
+const joinText = ref('')
+const joinError = ref('')
 
-function inviteMeta(invite: PendingInvite) {
-  const when = invite.campaign.next_session_at
-  return [systemLabel(invite.campaign.system), when ? `starts ${sessionDate(when)}` : '']
-    .filter(Boolean)
-    .join(' · ')
-}
-
-function addInvite() {
-  const value = draft.value.trim()
-  if (value && !invitees.value.includes(value)) invitees.value.push(value)
-  draft.value = ''
-}
-
-function onCover(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0] ?? null
-  if (file && !file.type.startsWith('image/')) {
-    snackbar.show('Cover must be an image file', 'error')
+function join() {
+  const token = inviteToken(joinText.value)
+  if (!token) {
+    joinError.value = 'That doesn’t look like an invite link. Paste the whole link your GM sent.'
     return
   }
-  cover.value = file
+  joinError.value = ''
+  void navigateTo(`/join/${token}`)
+}
+
+// --- Invites --------------------------------------------------------------------------------
+function inviteMeta(invite: PendingInvite) {
+  const when = invite.campaign.next_session_at
+  return [
+    `${invite.inviterName} invited you`,
+    systemLabel(invite.campaign.system),
+    when ? `starts ${sessionDate(when)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 async function respond(invite: PendingInvite, accept: boolean) {
@@ -82,6 +71,7 @@ async function respond(invite: PendingInvite, accept: boolean) {
   try {
     await store.respond(invite.id, accept)
     snackbar.show(accept ? `You joined ${invite.campaign.name}` : 'Invite declined')
+    if (accept) await load()
   } catch (err) {
     snackbar.error(err, 'Could not answer the invite')
   } finally {
@@ -89,482 +79,449 @@ async function respond(invite: PendingInvite, accept: boolean) {
   }
 }
 
-async function create() {
-  if (blocked.value) return
-  addInvite()
-  creating.value = true
-  createdLink.value = ''
+// --- Seats to fill (GM) ---------------------------------------------------------------------
+const seats = computed(() =>
+  seatsToFill(
+    store.campaigns
+      .filter((c) => c.myRole === 'gm' && rosters.value[c.id])
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        players: party(c.id).map((p) => ({ seated: !!p.character_id })),
+        pendingInvites: c.pendingInvites,
+      })),
+  ),
+)
+
+async function copyInvite(campaignId: string) {
   try {
-    const { campaign, failed, coverFailed } = await store.create({
-      name: name.value.trim() || 'Untitled campaign',
-      system: system.value,
-      pitch: pitch.value.trim(),
-      cover: cover.value,
-      invitees: invitees.value,
-    })
-    const sent = invitees.value.length - failed.length
-    if (copyLink.value) {
-      createdLink.value = await store.inviteLink(campaign.id)
-      try {
-        await navigator.clipboard.writeText(createdLink.value)
-      } catch {
-        // Clipboard can be blocked; the link is shown on the page instead.
-      }
+    const link = await store.inviteLink(campaignId)
+    try {
+      await navigator.clipboard.writeText(link)
+      snackbar.show('Invite link copied')
+    } catch {
+      // Clipboard can be blocked: show the link so it can be copied by hand.
+      snackbar.show(link, 'info', 10000)
     }
-    const problems = [
-      coverFailed ? 'the cover image couldn’t be uploaded' : '',
-      failed.length ? `no player matched ${failed.map((f) => f.who).join(', ')}` : '',
-    ].filter(Boolean)
-    if (problems.length) {
-      snackbar.show(`${campaign.name} created, but ${problems.join(' and ')}.`, 'info', 7000)
-    } else {
-      snackbar.show(`${campaign.name} created${sent ? ` · ${plural(sent, 'invite')} sent` : ''}`)
-    }
-    name.value = ''
-    pitch.value = ''
-    cover.value = null
-    invitees.value = []
-    copyLink.value = false
   } catch (err) {
-    snackbar.error(err, 'Could not create the campaign')
-  } finally {
-    creating.value = false
+    snackbar.error(err, 'Could not get the invite link')
   }
 }
 </script>
 
 <template>
-  <div class="page" style="gap: 28px; max-width: 1240px">
-    <header class="page-head">
-      <div>
-        <h1>Campaigns</h1>
-        <p>Run your own table or join a friend’s. Whoever creates a campaign is its Game Master.</p>
-      </div>
+  <div class="camps" :class="`camps--${layout}`">
+    <AppBarSection v-if="layout !== 'desktop'">
+      <button type="button" class="btn btn--sm camps__barbtn" @click="createOpen = true">
+        {{ phone ? 'New' : 'New campaign' }}
+      </button>
+    </AppBarSection>
+
+    <header class="camps__head">
+      <h1>Campaigns</h1>
+      <span class="camps__meta">{{ summary }}</span>
+      <button
+        v-if="layout === 'desktop'"
+        type="button"
+        class="btn btn--sm camps__new"
+        @click="createOpen = true"
+      >
+        New campaign
+      </button>
     </header>
 
-    <section
-      v-for="invite in store.invites"
-      :key="invite.id"
-      class="invite"
-      aria-label="Invitation"
-    >
-      <div class="row" style="gap: 14px; flex-wrap: nowrap">
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="3" y="5" width="18" height="14" rx="2" />
-          <path d="M3 7l9 6 9-6" />
-        </svg>
-        <div class="stack" style="gap: 2px">
-          <span style="font-size: 15px; font-weight: 600">
-            {{ invite.inviterName }} invited you to <strong>{{ invite.campaign.name }}</strong>
-          </span>
-          <span class="invite__meta">{{ inviteMeta(invite) }}</span>
-        </div>
-      </div>
-      <div class="row" style="gap: 8px">
-        <button
-          type="button"
-          class="btn btn--ghost"
-          :disabled="responding === invite.id"
-          @click="respond(invite, false)"
-        >
-          Decline
-        </button>
-        <button
-          type="button"
-          class="btn invite__join"
-          :disabled="responding === invite.id || auth.isSuspended"
-          @click="respond(invite, true)"
-        >
-          Join campaign
-        </button>
-      </div>
-    </section>
-
-    <div class="layout">
-      <section class="mine" aria-labelledby="mine-h">
-        <h2 id="mine-h">Your campaigns</h2>
+    <div class="camps__grid">
+      <section class="camps__list" aria-labelledby="active-h">
+        <h2 id="active-h" class="cap">Active</h2>
         <div
-          v-if="store.loading && !store.loaded"
+          v-if="loading && !tables.length"
           class="spinner"
           role="status"
           aria-label="Loading campaigns"
         />
-        <p v-else-if="!store.campaigns.length" class="empty">
-          You aren’t in a campaign yet. Create one here, or ask a GM for an invite.
-        </p>
-        <article v-for="c in store.campaigns" :key="c.id" class="panel campaign">
-          <div class="campaign__tile">{{ campaignInitials(c.name) }}</div>
-          <div class="campaign__body">
-            <div class="row" style="gap: 8px">
-              <span class="campaign__name">{{ c.name }}</span>
-              <span class="badge" :class="`badge--${c.system}`">{{ systemLabel(c.system) }}</span>
-              <span class="role" :class="{ 'role--gm': c.myRole === 'gm' }">
-                {{ c.myRole === 'gm' ? 'Game Master' : 'Player' }}
-              </span>
-            </div>
-            <span class="small muted" style="font-size: 13px">{{ meta(c) }}</span>
-          </div>
-          <!-- GMs land on the console's Battle tab (turn controls); players on the board's. -->
+        <div v-else-if="!tables.length" class="panel camps__empty">
+          <h3>No campaigns yet</h3>
+          <p>Start one and invite your players, or paste an invite link to join a friend’s.</p>
+          <button type="button" class="btn btn--sm" @click="createOpen = true">New campaign</button>
+        </div>
+        <CampaignTableCard
+          v-for="t in tables"
+          :key="t.id"
+          :table="t"
+          :party="party(t.id)"
+          :compact="phone"
+          :touch="layout !== 'desktop'"
+          :extra="nextSession(t.id)"
+          class="camps__row"
+        >
           <NuxtLink
-            :to="`/campaigns/${c.id}/${c.myRole === 'gm' ? 'gm' : 'board'}`"
-            class="btn"
-            :aria-label="`Enter ${c.name}`"
-            >Enter</NuxtLink
+            :to="boardLink(t.id)"
+            class="btn btn--sm"
+            :class="{ 'btn--ghost': !(t.fighting || t.myTurn) }"
+            >{{ t.gm ? 'GM console' : 'Open board' }}</NuxtLink
           >
-        </article>
+          <NuxtLink :to="journalLink(t.id)" class="btn btn--ghost btn--sm">Journal</NuxtLink>
+          <UiMenu
+            v-if="t.gm || t.heroId"
+            v-slot="{ close }"
+            :label="`More for ${t.name}`"
+            class="camps__more"
+          >
+            <button
+              v-if="t.gm"
+              type="button"
+              role="menuitem"
+              class="umenu__item"
+              @click="(close(), copyInvite(t.id))"
+            >
+              Copy invite link
+            </button>
+            <NuxtLink
+              v-if="t.heroId"
+              :to="`/character/${t.heroId}`"
+              role="menuitem"
+              class="umenu__item"
+              >Open {{ t.heroName ?? 'your hero' }}</NuxtLink
+            >
+          </UiMenu>
+        </CampaignTableCard>
       </section>
 
-      <section class="panel create" aria-labelledby="new-h">
-        <h2 id="new-h">Create a campaign</h2>
-
-        <RestrictedNotice
-          v-if="!permitted"
-          title="Campaign creation is turned off for your account"
-        >
-          You can still join campaigns you’re invited to.
-        </RestrictedNotice>
-        <div v-else-if="atLimit" class="notice" role="status">
-          <strong>Campaign limit reached</strong>
-          <span>
-            You’ve created {{ MAX_CAMPAIGNS }} of {{ MAX_CAMPAIGNS }} campaigns. Delete one from its
-            GM console to start another.
-          </span>
-        </div>
-
-        <div v-if="createdLink" class="notice notice--ok">
-          <strong>Invite link copied</strong>
-          <span style="overflow-wrap: anywhere">{{ createdLink }}</span>
-        </div>
-
-        <form @submit.prevent="create">
-          <fieldset
-            :disabled="blocked || creating"
-            class="create__form"
-            :class="{ 'is-blocked': blocked }"
-          >
-            <div class="field">
-              <label for="cp-name">Campaign name</label>
-              <input
-                id="cp-name"
-                v-model="name"
-                class="input"
-                maxlength="80"
-                placeholder="e.g. The Drowned Crown"
-              />
+      <aside class="camps__rail" aria-label="Join and invites">
+        <section v-if="store.invites.length" class="panel rail-card" aria-labelledby="inv-h">
+          <div class="rail-card__head">
+            <h2 id="inv-h">Invites</h2>
+            <span class="rail-card__count">{{ store.invites.length }}</span>
+          </div>
+          <div v-for="invite in store.invites" :key="invite.id" class="invite">
+            <div class="invite__title">
+              <b>{{ invite.campaign.name }}</b>
+              <span class="badge" :class="`badge--${invite.campaign.system}`">{{
+                systemLabel(invite.campaign.system)
+              }}</span>
             </div>
-            <div class="field">
-              <div id="cp-sys" class="label">Game system</div>
-              <div role="radiogroup" aria-labelledby="cp-sys" class="systems">
-                <button
-                  v-for="s in SYSTEMS"
-                  :key="s.id"
-                  type="button"
-                  role="radio"
-                  :aria-checked="system === s.id"
-                  @click="system = s.id"
-                >
-                  {{ s.label }}
-                </button>
-              </div>
-            </div>
-            <div class="field">
-              <label for="cp-desc">Pitch (optional)</label>
-              <textarea
-                id="cp-desc"
-                v-model="pitch"
-                class="input"
-                rows="3"
-                style="min-height: 0"
-                placeholder="What’s the hook? Tone, schedule, house rules…"
-              />
-            </div>
-            <label v-if="auth.can('can_upload_documents')" class="btn-dashed upload">
-              <input type="file" accept="image/*" @change="onCover" />
-              {{ cover ? `Cover: ${cover.name}` : 'Upload cover image' }}
-            </label>
-            <div class="invites">
-              <label for="cp-invite" class="label">Invite players</label>
-              <div class="row" style="gap: 8px; flex-wrap: nowrap">
-                <input
-                  id="cp-invite"
-                  v-model="draft"
-                  class="input"
-                  placeholder="Email or username"
-                  autocapitalize="none"
-                  @keydown.enter.prevent="addInvite"
-                />
-                <button type="button" class="btn btn--ghost" @click="addInvite">Add</button>
-              </div>
-              <div v-if="invitees.length" class="chips">
-                <span v-for="(who, i) in invitees" :key="who" class="invitee">
-                  {{ who }}
-                  <button
-                    type="button"
-                    :aria-label="`Remove ${who}`"
-                    @click="invitees.splice(i, 1)"
-                  >
-                    ×
-                  </button>
-                </span>
-              </div>
+            <p>{{ inviteMeta(invite) }}</p>
+            <div class="invite__actions">
               <button
                 type="button"
-                class="btn btn--quiet btn--sm"
-                style="align-self: flex-start"
-                :aria-pressed="copyLink"
-                @click="copyLink = !copyLink"
+                class="btn btn--sm"
+                :disabled="responding === invite.id || auth.isSuspended"
+                @click="respond(invite, true)"
               >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
-                  />
-                </svg>
-                {{ copyLink ? 'Invite link will be copied on create' : 'Copy invite link' }}
+                Accept
+              </button>
+              <button
+                type="button"
+                class="btn btn--ghost btn--sm"
+                :disabled="responding === invite.id"
+                @click="respond(invite, false)"
+              >
+                Decline
               </button>
             </div>
-            <button type="submit" class="btn btn--block" style="min-height: 48px">
-              {{ creating ? 'Creating…' : 'Create campaign & send invites' }}
+          </div>
+        </section>
+
+        <section class="panel rail-card" aria-labelledby="join-h">
+          <h2 id="join-h" class="rail-card__title">Join a table</h2>
+          <p class="rail-card__note">Paste the invite link your GM sent you.</p>
+          <form class="join" @submit.prevent="join">
+            <label for="join-link" class="sr-only">Invite link</label>
+            <input
+              id="join-link"
+              v-model="joinText"
+              class="input"
+              type="text"
+              inputmode="url"
+              autocapitalize="none"
+              autocomplete="off"
+              placeholder="https://…/join/…"
+              :aria-invalid="!!joinError || undefined"
+              :aria-describedby="joinError ? 'join-err' : undefined"
+              @input="joinError = ''"
+            />
+            <p v-if="joinError" id="join-err" class="join__err" role="alert">{{ joinError }}</p>
+            <button type="submit" class="btn btn--ghost btn--sm" :disabled="!joinText.trim()">
+              Join
             </button>
-          </fieldset>
-        </form>
-      </section>
+          </form>
+        </section>
+
+        <section v-if="seats.length" class="panel rail-card" aria-labelledby="seats-h">
+          <h2 id="seats-h" class="rail-card__title">Seats to fill</h2>
+          <div v-for="s in seats" :key="s.id" class="seat">
+            <span class="seat__text">
+              <b>{{ s.name }}</b>
+              <span>{{ s.line }}</span>
+            </span>
+            <button type="button" class="btn btn--ghost btn--sm" @click="copyInvite(s.id)">
+              Copy invite link<span class="sr-only"> for {{ s.name }}</span>
+            </button>
+          </div>
+        </section>
+      </aside>
     </div>
+
+    <CampaignCreateDialog v-model="createOpen" @created="load()" />
   </div>
 </template>
 
 <style scoped lang="scss">
-.invite {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 18px 20px;
-  border-radius: min(var(--radius-panel), 12px);
-  background: var(--ok-bg);
-  border: 1px solid color-mix(in srgb, var(--ok-text) 28%, transparent);
-  color: #efe6d4;
-
-  svg {
-    flex: none;
-    color: var(--ok-text);
-  }
-
-  .btn--ghost {
-    color: #efe6d4;
-    border-color: color-mix(in srgb, var(--ok-text) 28%, transparent);
-  }
-}
-
-.invite__meta {
-  font-size: 13px;
-  color: var(--ok-text);
-}
-
-.invite__join {
-  background: #6fc2b4;
-  color: #0e1f1c;
-}
-
-.layout {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 28px;
-  align-items: flex-start;
-}
-
-.mine {
-  flex: 999 1 520px;
-  min-width: 0;
+.camps {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px 20px 32px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-
-  h2 {
-    font-size: 22px;
-  }
-}
-
-.campaign {
-  display: flex;
-  flex-wrap: wrap;
   gap: 18px;
-  align-items: center;
-  padding: 18px 20px;
 }
 
-.campaign__tile {
-  flex: 0 0 72px;
-  height: 72px;
-  border-radius: min(var(--radius-panel), 10px);
+.camps__head {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-heading);
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--accent-text);
-  background: repeating-linear-gradient(
-    135deg,
-    var(--inset) 0 10px,
-    color-mix(in srgb, var(--inset) 82%, #000) 10px 20px
-  );
-  border: 1px solid var(--line-strong);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+
+  h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 24px;
+    letter-spacing: var(--display-spacing, 0.06em);
+  }
 }
 
-.campaign__body {
-  flex: 1 1 240px;
+.camps__meta {
+  font-size: 13px;
+  color: var(--page-muted);
+}
+
+.camps__new {
+  margin-left: auto;
+  align-self: center;
+}
+
+.camps__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 18px 20px;
+  align-items: start;
+}
+
+.camps__list,
+.camps__rail {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
 }
 
-.campaign__name {
-  font-size: 17px;
+.cap {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--page-muted);
+}
+
+// The row's actions sit in a line on desktop (CTA, Journal, ⋯) as in the artboard.
+.camps--desktop .camps__row :deep(.table__actions),
+.camps--tablet .camps__row :deep(.table__actions) {
+  flex-direction: row;
+  align-items: center;
+}
+
+.camps__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 18px;
+
+  h3 {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-size: 18px;
+  }
+
+  p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--panel-soft);
+  }
+}
+
+// --- Rail ---
+.rail-card {
+  --accent-text: var(--accent-ink);
+
+  padding: 14px 16px;
+}
+
+.rail-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.rail-card__head h2,
+.rail-card__title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 15px;
   font-weight: 600;
 }
 
-.role {
+.rail-card__count {
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: var(--track);
-  color: var(--page-soft);
-
-  &--gm {
-    background: var(--warn-bg);
-    color: var(--warn-text);
-  }
+  color: var(--on-accent);
+  background: var(--accent);
+  border-radius: 999px;
+  padding: 2px 8px;
 }
 
-.create {
-  flex: 1 1 380px;
-  min-width: 0;
-  padding: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-
-  h2 {
-    font-size: 22px;
-  }
+.rail-card__note {
+  margin: 5px 0 11px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--panel-muted);
 }
 
-.create__form {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+.invite {
+  padding-top: 10px;
+  border-top: 1px solid var(--panel-line);
 
-  &.is-blocked {
-    opacity: 0.45;
+  & + & {
+    margin-top: 12px;
   }
 
-  .label,
-  label:not(.upload) {
+  p {
+    margin: 4px 0 10px;
     font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--page-muted);
+    line-height: 1.45;
+    color: var(--panel-muted);
   }
 }
 
-.systems {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+.invite__title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
 
-  button {
-    min-height: 44px;
-    border-radius: min(var(--radius-control), 8px);
-    font-weight: 600;
-    font-size: 13px;
-    background: var(--field);
-    color: var(--page-soft);
-    border: 1px solid var(--line);
+  b {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
-    &[aria-checked='true'] {
-      background: var(--accent-tint);
-      color: var(--page-text);
-      border: 1.5px solid var(--accent);
-    }
+  .badge {
+    flex: none;
   }
 }
 
-.upload {
-  position: relative;
-  justify-content: center;
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.invite__actions {
+  display: flex;
+  gap: 8px;
 
-  input {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    cursor: pointer;
-  }
-
-  &:focus-within {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 3px;
+  .btn {
+    flex: 1 1 0;
+    justify-content: center;
   }
 }
 
-.invites {
+.join {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+
+  .btn {
+    justify-content: center;
+  }
+}
+
+.join__err {
+  margin: 0;
+  font-size: 12px;
+  color: var(--panel-danger-ink, var(--danger-text));
+}
+
+.seat {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  border-top: 1px solid var(--panel-line);
+
+  &:first-of-type {
+    margin-top: 9px;
+  }
+
+  .btn {
+    justify-content: center;
+  }
 }
 
-.invitee {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 4px 0 12px;
-  border-radius: 999px;
-  background: var(--track);
-  border: 1px solid var(--line);
-  font-size: 13px;
+.seat__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 
-  button {
-    width: 32px;
-    height: 32px;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--page-muted);
-    font-size: 16px;
+  span {
+    font-size: 12px;
+    color: var(--panel-soft);
+  }
+}
+
+// The bar's New campaign is teleported out of the page, so it's sized by its own class
+// (it only renders on tablet and phone).
+.camps__barbtn {
+  min-height: 44px;
+}
+
+// --- Tablet and phone ---
+.camps--tablet,
+.camps--phone {
+  .btn,
+  .input {
+    min-height: 44px;
+  }
+
+  :deep(.umenu__btn) {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+
+// Tablet: the list full width, the rail's cards in a row beneath it (CampsTablet).
+.camps--tablet {
+  .camps__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .camps__rail {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    align-items: start;
+  }
+}
+
+.camps--phone {
+  padding: 14px 14px 24px;
+  gap: 14px;
+
+  .camps__head h1 {
+    font-size: 20px;
+  }
+
+  .camps__grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

@@ -2,6 +2,8 @@
 // The draggable HP bar of the Nimble and PF2e sheets and the battle board: a drag of 4px or
 // more, or the arrow keys, previews the change (temp HP and the system's `takes` rule
 // included, utils/hpPreview.ts); release or Enter applies it, Esc cancels, a tap does nothing.
+// Temp HP shows as its own segment after the HP, in the temp HP colour; while there is any,
+// the bar's scale grows to fit max HP plus temp HP.
 import { type HpTakes, hpPreview } from '~/utils/hpPreview'
 
 const props = defineProps<{
@@ -30,13 +32,23 @@ const view = computed(() =>
 const delta = computed(() => view.value.delta)
 const result = computed(() => view.value.result)
 const label = computed(() => view.value.label)
-const pct = (n: number) => (props.max > 0 ? Math.round((n / props.max) * 100) : 0)
+const temp = computed(() => Math.max(0, props.temp ?? 0))
+/**
+ * The bar's full width in HP: max HP, plus room for temp HP when there is any, so a heal to
+ * full still leaves the temp HP segment inside the bar. It doesn't change while dragging, so
+ * the same spot always means the same HP.
+ */
+const scale = computed(() => Math.max(props.max, props.hp) + temp.value)
+const pct = (n: number) => (scale.value > 0 ? Math.round((n / scale.value) * 100) : 0)
+/** Temp HP left after the previewed hit, and where its segment starts. */
+const tempLeft = computed(() => temp.value - view.value.absorbed)
+const tempFrom = computed(() => Math.max(result.value, props.hp))
 
 function valueAt(x: number): number {
   const rect = track.value?.getBoundingClientRect()
   if (!rect || rect.width <= 0) return props.hp
   const ratio = Math.max(0, Math.min(1, (x - rect.left) / rect.width))
-  return Math.round(ratio * props.max)
+  return Math.min(props.max, Math.round(ratio * scale.value))
 }
 
 function start(event: PointerEvent) {
@@ -117,6 +129,16 @@ function key(event: KeyboardEvent) {
         :style="{ left: pct(result) + '%', width: pct(hp - result) + '%' }"
       />
       <i
+        v-if="tempLeft > 0"
+        class="hpbar__temp"
+        :style="{ left: pct(tempFrom) + '%', width: pct(tempLeft) + '%' }"
+      />
+      <i
+        v-if="view.absorbed > 0"
+        class="hpbar__loss"
+        :style="{ left: pct(tempFrom + tempLeft) + '%', width: pct(view.absorbed) + '%' }"
+      />
+      <i
         v-if="delta > 0"
         class="hpbar__gain"
         :style="{ left: pct(hp) + '%', width: pct(delta) + '%' }"
@@ -172,7 +194,8 @@ function key(event: KeyboardEvent) {
 }
 
 .hpbar__loss,
-.hpbar__gain {
+.hpbar__gain,
+.hpbar__temp {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -184,6 +207,10 @@ function key(event: KeyboardEvent) {
     color-mix(in srgb, var(--danger) 70%, transparent) 0 6px,
     color-mix(in srgb, var(--danger) 40%, transparent) 6px 12px
   );
+}
+
+.hpbar__temp {
+  background: var(--temp-hp, #86b4e6);
 }
 
 .hpbar__gain {

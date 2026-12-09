@@ -53,7 +53,8 @@ function go(next: PhoneTab) {
 /** The open tab and `go`, for the GM's selection toast (View). */
 defineExpose({ tab, go })
 
-// The app layout hides its nav while this frame is mounted.
+// The app layout hides its bar and bottom nav while this frame is mounted.
+useOwnChrome({ bar: true, bottom: true })
 const mounted = usePhoneFrameMounted()
 onMounted(() => (mounted.value = true))
 onBeforeUnmount(() => (mounted.value = false))

@@ -1,15 +1,28 @@
 <script setup lang="ts">
 import type { NimbleSheet } from '~/types/sheets'
 
+/**
+ * `limitedOnly`: the character sheet's copy, only the limited-use counters (adjusted by hand there;
+ * every one of them, since the sheet has no Attacks panel), with no Use buttons. Play is on the
+ * battle board.
+ */
+const props = defineProps<{ limitedOnly?: boolean }>()
+
 const { canEdit } = useSheet<NimbleSheet>()
 const { abilities, inventions, abilityActions, attackAbilityKeys } = useNimbleActions()
 const { unclaimed } = useResultOwner()
 
 const mine = computed(() =>
-  abilities.value.filter((a) => !a.linked && !a.companion && !attackAbilityKeys.value.has(a.key)),
+  abilities.value.filter(
+    (a) => !a.linked && !a.companion && (props.limitedOnly || !attackAbilityKeys.value.has(a.key)),
+  ),
 )
-const otherActions = computed(() => abilityActions.value.filter((a) => !a.attack))
-const hasInventionActions = computed(() => inventions.value.some((i) => !i.attack))
+const otherActions = computed(() =>
+  props.limitedOnly ? [] : abilityActions.value.filter((a) => !a.attack),
+)
+const hasInventionActions = computed(
+  () => !props.limitedOnly && inventions.value.some((i) => !i.attack),
+)
 </script>
 
 <template>
@@ -19,9 +32,9 @@ const hasInventionActions = computed(() => inventions.value.some((i) => !i.attac
     style="gap: 18px"
     aria-labelledby="act-h"
   >
-    <UiFold name="Actions" />
+    <UiFold :name="limitedOnly ? 'Limited uses' : 'Actions'" />
     <div class="title-help">
-      <h2 id="act-h">Actions</h2>
+      <h2 id="act-h">{{ limitedOnly ? 'Limited uses' : 'Actions' }}</h2>
       <UiHelp
         label="About actions"
         text="Abilities you spend actions on, and the limited-use ones with their uses per turn, encounter or Safe Rest; tap one for its details."
@@ -57,10 +70,10 @@ const hasInventionActions = computed(() => inventions.value.some((i) => !i.attac
     </div>
 
     <div v-if="mine.length" class="stack" style="gap: 8px">
-      <div class="caps">Limited-use abilities</div>
-      <NimbleAbilityCounters :items="mine" />
+      <div v-if="!limitedOnly" class="caps">Limited-use abilities</div>
+      <NimbleAbilityCounters :items="mine" :count-only="limitedOnly" />
     </div>
-    <p v-if="unclaimed" class="roll-status" role="status">{{ unclaimed }}</p>
+    <p v-if="unclaimed && !limitedOnly" class="roll-status" role="status">{{ unclaimed }}</p>
   </section>
 </template>
 

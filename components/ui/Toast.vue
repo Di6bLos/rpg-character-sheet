@@ -31,7 +31,7 @@ const snackbar = useSnackbarStore()
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 24px;
+  bottom: calc(24px + var(--bottom-ui, 0px));
   display: flex;
   justify-content: center;
   padding: 0 16px;

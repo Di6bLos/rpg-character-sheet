@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The player's hero on the battle board (left column), top to bottom: who they are,
-// HP and Wounds, Armor / Speed / Init / Hit dice, mana or the class resource (with its
-// controls from the sheet's resource panel: Rage, Fury and Judgment dice, Power dice, moves),
-// conditions, summons, stats with save marks, and rests. Runs inside HeroScope's
+// HP and Wounds, Armor / Speed / Init / Hit dice, stats with save marks, mana or the class
+// resource (with its controls from the sheet's resource panel: Rage, Fury and Judgment dice,
+// Power dice, moves), the spell held in Concentration with End (as the 5e Hero), conditions,
+// summons, and rests. Runs inside HeroScope's
 // sheet editor and uses the sheet's own rules (composables and utils); read-only
 // when the player can't edit. On touch every one-tap control here and in its parts is a
 // 44px target with 8px between neighbours (the phone's Hero tab, tablets). Compact
@@ -10,11 +11,11 @@
 // has no room for.
 import type { NimbleSheet, NimbleStat } from '~/types/sheets'
 import { sign } from '~/utils/dice'
-import { isDead } from '~/utils/nimblePlay'
+import { endConcentration, isDead } from '~/utils/nimblePlay'
 
 defineProps<{ compact?: boolean }>()
 
-const { draft, canEdit, portrait } = useSheet<NimbleSheet>()
+const { draft, canEdit, portrait, say } = useSheet<NimbleSheet>()
 const { touch } = useBoardLayout()
 // Statuses other heroes give and the GM's changes are applied by HeroScope (HeroLive).
 const sheet = computed(() => draft.value.sheet)
@@ -59,6 +60,14 @@ function setMana(value: number) {
   if (!canEdit.value) return
   const m = sheet.value.mana
   m.current = Math.max(0, Math.min(m.max, value))
+}
+
+// --- Concentration: the spell held, ended as the sheet's Spells panel does ---------
+const concentrating = computed(() => sheet.value.concentration.trim())
+function stopConcentrating() {
+  if (!canEdit.value) return
+  const ended = endConcentration(sheet.value).trim()
+  if (ended) say(ended)
 }
 
 // --- Actions (compact): the turn bar's +1, from the same turn steps ------------------
@@ -117,6 +126,26 @@ const stats = computed(() =>
       </div>
     </div>
 
+    <div class="hero__block">
+      <span class="sect">Stats &amp; saves</span>
+      <div class="hero__stats">
+        <button
+          v-for="s in stats"
+          :key="s.k"
+          type="button"
+          class="hero__stat"
+          :class="s.mode && `hero__stat--${s.mode}`"
+          :title="s.title"
+          :aria-label="`${s.title}, ${s.v}`"
+          :disabled="!canEdit"
+          @click="rollSave(s.k)"
+        >
+          <b>{{ s.v }}</b>
+          <span>{{ s.label }}</span>
+        </button>
+      </div>
+    </div>
+
     <div v-if="hasMana" class="hero__mana">
       <BoardManaGauge class="hero__gauge" :mana="sheet.mana" :name="draft.name" />
       <button
@@ -147,6 +176,20 @@ const stats = computed(() =>
     </div>
     <NimbleSheetResources v-if="resource" only="resource" />
 
+    <div v-if="concentrating" class="hero__conc">
+      <span
+        >Concentrating on <strong>{{ concentrating }}</strong></span
+      >
+      <button
+        type="button"
+        class="btn btn--ghost btn--sm"
+        :disabled="!canEdit"
+        @click="stopConcentrating"
+      >
+        End
+      </button>
+    </div>
+
     <div v-if="compact" class="hero__acts">
       <span class="sect">Actions</span>
       <span class="hero__acts-left" role="status">{{ actionsText }}</span>
@@ -164,32 +207,24 @@ const stats = computed(() =>
     <BattleHeroConditions />
     <BattleHeroSummons />
 
-    <div class="hero__block">
-      <span class="sect">Stats &amp; saves</span>
-      <div class="hero__stats">
-        <button
-          v-for="s in stats"
-          :key="s.k"
-          type="button"
-          class="hero__stat"
-          :class="s.mode && `hero__stat--${s.mode}`"
-          :title="s.title"
-          :aria-label="`${s.title}, ${s.v}`"
-          :disabled="!canEdit"
-          @click="rollSave(s.k)"
-        >
-          <b>{{ s.v }}</b>
-          <span>{{ s.label }}</span>
-        </button>
-      </div>
-    </div>
-
     <BattleHeroRest />
   </section>
 </template>
 
 <style scoped lang="scss">
 @use '../../assets/styles/battle-hero';
+
+.hero__conc {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: min(var(--radius-control), 8px);
+  border: 1px solid var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 12%, transparent);
+}
 
 .hero__mana {
   display: flex;
@@ -283,6 +318,7 @@ const stats = computed(() =>
 
   :deep(.hp__crit),
   :deep(.hp__notice .btn),
+  .hero__conc .btn,
   :deep(.cond__add),
   :deep(.cond__chip),
   :deep(.rest__btns .btn) {

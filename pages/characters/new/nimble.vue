@@ -20,6 +20,8 @@ import {
 } from '~/utils/nimbleBuild'
 
 definePageMeta({ middleware: 'auth' })
+// A flow: its sticky footer owns the bottom, so the phone's app nav steps aside.
+useOwnChrome({ bottom: true })
 useHead({ title: 'New Nimble hero · Lantern' })
 
 const auth = useAuthStore()
@@ -146,6 +148,43 @@ const built = computed(() => {
 
 const spells = computed(() => (built.value ? knownSpells(built.value) : []))
 
+// --- Flow rail and preview ---------------------------------------------------------
+const flowSteps = computed(() =>
+  STEPS.map((label, i) => ({
+    label,
+    done: !stepErrors.value[i],
+    note: [
+      cls.value?.name,
+      ancestry.value?.name,
+      cls.value && !pointsLeft.value ? `${statArray.value.name} array` : undefined,
+      background.value?.name,
+      name.value.trim() || undefined,
+    ][i],
+  })),
+)
+const previewLine = computed(
+  () =>
+    `Level 1 · ${[ancestry.value?.name, cls.value?.name].filter(Boolean).join(' ') || 'No class yet'}`,
+)
+const previewStats = computed(() =>
+  STATS.map((k) => ({
+    k,
+    v: cls.value ? fmt(stats.value[k]) : '—',
+    key: !!cls.value?.keyStats.includes(k),
+  })),
+)
+const previewNote = computed(() =>
+  cls.value
+    ? `${cls.value.keyStats.join(' and ')} are your key stats as a ${cls.value.name}.`
+    : 'Pick a class to see your stats.',
+)
+const previewGives = computed(() =>
+  (cls.value?.highlights ?? []).map((h) => {
+    const [head, ...rest] = h.split(': ')
+    return rest.length ? { name: head!, note: rest.join(': ') } : { name: h }
+  }),
+)
+
 function go(to: number) {
   // Only move forward past steps that are complete.
   for (let i = 0; i < to; i++)
@@ -156,7 +195,6 @@ function go(to: number) {
     }
   showErrors.value = false
   step.value = to
-  if (import.meta.client) window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 async function create() {
@@ -183,331 +221,335 @@ const schoolNames = (schools: string[]) =>
 </script>
 
 <template>
-  <div class="page">
+  <div v-if="auth.isSuspended || atCap" class="page">
     <header class="page-head">
       <div>
         <NuxtLink to="/characters" class="back small">← Characters</NuxtLink>
         <h1>New Nimble hero</h1>
-        <p>Pick a class, ancestry and background. Your level 1 sheet is filled in for you.</p>
       </div>
-      <span class="badge badge--nimble">Nimble</span>
     </header>
-
     <div v-if="auth.isSuspended" class="notice">
       <strong>Your account is suspended</strong>
       You can’t create characters right now.
     </div>
-    <div v-else-if="atCap" class="notice">
+    <div v-else class="notice">
       <strong>All {{ MAX_CHARACTERS }} slots are in use</strong>
       Delete a character to make room for a new hero.
     </div>
+  </div>
 
-    <template v-else>
-      <nav aria-label="Hero builder steps">
-        <ol class="steps">
-          <li v-for="(s, i) in STEPS" :key="s">
-            <button
-              type="button"
-              :aria-current="i === step ? 'step' : undefined"
-              :class="{ done: i < step && !stepErrors[i] }"
-              :aria-label="`Step ${i + 1} of ${STEPS.length}: ${s}${i < step && !stepErrors[i] ? ', done' : ''}`"
-              @click="go(i)"
-            >
-              <span class="steps__n">{{ i < step && !stepErrors[i] ? '✓' : i + 1 }}</span>
-              <span class="steps__label">{{ s }}</span>
-            </button>
-          </li>
-        </ol>
-      </nav>
-
-      <!-- 1 · Hero -------------------------------------------------------- -->
-      <section v-if="step === 0" class="section" aria-labelledby="hero-h">
-        <div class="section-head">
-          <h2 id="hero-h">Choose your hero</h2>
-          <span class="small muted">Complexity: ◆ simple to ◆◆◆ advanced</span>
-        </div>
-        <div class="heroes">
-          <NimbleHeroCard
-            v-for="c in NIMBLE_CLASSES"
-            :key="c.slug"
-            :slug="c.slug"
-            :name="c.name"
-            :tagline="c.tagline"
-            :complexity="c.complexity"
-            :selected="c.slug === classSlug"
-            @select="chooseClass(c.slug)"
-          />
-        </div>
-
-        <article v-if="cls" ref="detailEl" class="panel detail" aria-live="polite">
-          <div class="detail__head">
-            <div class="detail__sigil"><NimbleSigil :slug="cls.slug" :size="70" /></div>
-            <div>
-              <h3 class="detail__name">{{ cls.name }}</h3>
-              <p class="small muted">{{ cls.tagline }}</p>
-            </div>
-          </div>
-          <p>{{ cls.description }}</p>
-          <ul class="detail__highlights">
-            <li v-for="h in cls.highlights" :key="h">{{ h }}</li>
-          </ul>
-          <dl class="facts">
-            <div>
-              <dt>Key stats</dt>
-              <dd>{{ cls.keyStats.join(', ') }}</dd>
-            </div>
-            <div>
-              <dt>Hit die</dt>
-              <dd>d{{ cls.hitDie }}</dd>
-            </div>
-            <div>
-              <dt>Starting HP</dt>
-              <dd>{{ cls.startingHp }}</dd>
-            </div>
-            <div>
-              <dt>Saves</dt>
-              <dd>{{ cls.saveAdv }}+ · {{ cls.saveDis }}–</dd>
-            </div>
-            <div>
-              <dt>Armor</dt>
-              <dd>{{ cls.armor }}</dd>
-            </div>
-            <div>
-              <dt>Weapons</dt>
-              <dd>{{ cls.weapons }}</dd>
-            </div>
-          </dl>
-          <div class="detail__cols">
-            <div class="stack" style="gap: 10px">
-              <h4 class="caps">Level 1</h4>
-              <div v-for="a in cls.levels[1]?.abilities ?? []" :key="a.name" class="ability">
-                <strong>{{ a.name }}</strong>
-                <NimbleRulesText :text="a.desc" :key-value="keyValue" />
-              </div>
-              <h4 class="caps">Starting gear</h4>
-              <p class="small">
-                {{
-                  cls.startingGear
-                    .map((g) => (g.qty !== '1' ? `${g.name} (${g.qty})` : g.name))
-                    .join(', ')
-                }}
-              </p>
-            </div>
-            <div class="stack" style="gap: 10px">
-              <h4 class="caps">Subclasses · chosen at level 3</h4>
-              <div v-for="s in cls.subclasses" :key="s.slug" class="sub">
-                <strong>{{ s.name }}</strong>
-                <span class="sub__tag">— {{ s.tagline }} —</span>
-                <span v-if="s.story" class="small muted">
-                  Story subclass: taken later with your GM’s approval, replacing your subclass.
-                </span>
-              </div>
-            </div>
-          </div>
-        </article>
-      </section>
-
-      <!-- 2 · Ancestry ---------------------------------------------------- -->
-      <section v-else-if="step === 1" class="section" aria-labelledby="anc-h">
-        <div class="section-head">
-          <h2 id="anc-h">Choose your ancestry</h2>
-          <UiSwitch v-model="showExotic" label="Show exotic ancestries (check with your GM)" />
-        </div>
-        <div class="cards" role="radiogroup" aria-labelledby="anc-h">
-          <button
-            v-for="a in ancestries"
-            :key="a.slug"
-            type="button"
-            role="radio"
-            class="card"
-            :aria-checked="a.slug === ancestrySlug"
-            @click="ancestrySlug = a.slug"
-          >
-            <span class="card__head">
-              <strong>{{ a.name }}</strong>
-              <span class="small muted">{{ a.size }}</span>
-            </span>
-            <span class="card__desc">{{ a.description }}</span>
-            <span class="card__trait"
-              ><b>{{ a.trait.name }}.</b>{{ ' '
-              }}<NimbleRulesText :text="a.trait.desc" :key-value="keyValue"
-            /></span>
-          </button>
-        </div>
-      </section>
-
-      <!-- 3 · Stats & skills --------------------------------------------- -->
-      <section v-else-if="step === 2" class="section" aria-labelledby="stats-h">
-        <div class="section-head">
-          <h2 id="stats-h">Stats &amp; skills</h2>
-          <button type="button" class="btn btn--ghost btn--sm" @click="applyRecommended">
-            Use recommended
-          </button>
-        </div>
-        <NimbleStatsSkills
-          v-model:array-id="arrayId"
-          v-model:stats="stats"
-          v-model:skill-points="skillPoints"
-          :cls="cls"
-          :ancestry="ancestry"
+  <BuilderFlow
+    v-else
+    title="New Nimble hero"
+    :steps="flowSteps"
+    :current="step"
+    :next-label="
+      step < STEPS.length - 1
+        ? `Continue to ${STEPS[step + 1]}`
+        : creating
+          ? 'Creating…'
+          : 'Create hero'
+    "
+    :busy="creating"
+    :status="selectionSummary"
+    :error="actionError"
+    :todo="stepErrors[step]"
+    :dirty="!!classSlug"
+    @go="go"
+    @back="go(step - 1)"
+    @next="step < STEPS.length - 1 ? go(step + 1) : create()"
+  >
+    <!-- 1 · Hero -------------------------------------------------------- -->
+    <section v-if="step === 0" class="section" aria-labelledby="hero-h">
+      <div class="section-head">
+        <h2 id="hero-h">Choose your hero</h2>
+        <span class="small muted">Complexity: ◆ simple to ◆◆◆ advanced</span>
+      </div>
+      <div class="heroes">
+        <NimbleHeroCard
+          v-for="c in NIMBLE_CLASSES"
+          :key="c.slug"
+          :slug="c.slug"
+          :name="c.name"
+          :tagline="c.tagline"
+          :complexity="c.complexity"
+          :selected="c.slug === classSlug"
+          @select="chooseClass(c.slug)"
         />
-      </section>
+      </div>
 
-      <!-- 4 · Background -------------------------------------------------- -->
-      <section v-else-if="step === 3" class="section" aria-labelledby="bg-h">
-        <div class="section-head">
-          <h2 id="bg-h">Choose your background</h2>
+      <article v-if="cls" ref="detailEl" class="panel detail" aria-live="polite">
+        <div class="detail__head">
+          <div class="detail__sigil"><NimbleSigil :slug="cls.slug" :size="70" /></div>
+          <div>
+            <h3 class="detail__name">{{ cls.name }}</h3>
+            <p class="small muted">{{ cls.tagline }}</p>
+          </div>
         </div>
-        <div class="cards" role="radiogroup" aria-labelledby="bg-h">
-          <button
-            v-for="b in BACKGROUNDS"
-            :key="b.slug"
-            type="button"
-            role="radio"
-            class="card"
-            :aria-checked="b.slug === backgroundSlug"
-            :aria-disabled="backgroundLocked(b)"
-            :class="{ locked: backgroundLocked(b) }"
-            @click="pickBackground(b)"
-          >
-            <span class="card__head">
-              <strong>{{ b.name }}</strong>
-              <span
-                v-if="b.requires"
-                class="small"
-                :class="backgroundLocked(b) ? 'req--locked' : 'muted'"
-              >
-                {{ backgroundLocked(b) ? '🔒 ' : '' }}Needs {{ b.requires.stat }} ≤ 0 (yours
-                {{ fmt(stats[b.requires.stat]) }})
+        <p>{{ cls.description }}</p>
+        <ul class="detail__highlights">
+          <li v-for="h in cls.highlights" :key="h">{{ h }}</li>
+        </ul>
+        <dl class="facts">
+          <div>
+            <dt>Key stats</dt>
+            <dd>{{ cls.keyStats.join(', ') }}</dd>
+          </div>
+          <div>
+            <dt>Hit die</dt>
+            <dd>d{{ cls.hitDie }}</dd>
+          </div>
+          <div>
+            <dt>Starting HP</dt>
+            <dd>{{ cls.startingHp }}</dd>
+          </div>
+          <div>
+            <dt>Saves</dt>
+            <dd>{{ cls.saveAdv }}+ · {{ cls.saveDis }}–</dd>
+          </div>
+          <div>
+            <dt>Armor</dt>
+            <dd>{{ cls.armor }}</dd>
+          </div>
+          <div>
+            <dt>Weapons</dt>
+            <dd>{{ cls.weapons }}</dd>
+          </div>
+        </dl>
+        <div class="detail__cols">
+          <div class="stack" style="gap: 10px">
+            <h4 class="caps">Level 1</h4>
+            <div v-for="a in cls.levels[1]?.abilities ?? []" :key="a.name" class="ability">
+              <strong>{{ a.name }}</strong>
+              <NimbleRulesText :text="a.desc" :key-value="keyValue" />
+            </div>
+            <h4 class="caps">Starting gear</h4>
+            <p class="small">
+              {{
+                cls.startingGear
+                  .map((g) => (g.qty !== '1' ? `${g.name} (${g.qty})` : g.name))
+                  .join(', ')
+              }}
+            </p>
+          </div>
+          <div class="stack" style="gap: 10px">
+            <h4 class="caps">Subclasses · chosen at level 3</h4>
+            <div v-for="s in cls.subclasses" :key="s.slug" class="sub">
+              <strong>{{ s.name }}</strong>
+              <span class="sub__tag">— {{ s.tagline }} —</span>
+              <span v-if="s.story" class="small muted">
+                Story subclass: taken later with your GM’s approval, replacing your subclass.
               </span>
-            </span>
-            <span class="card__desc">{{ b.desc }}</span>
-          </button>
-        </div>
-      </section>
-
-      <!-- 5 · Review ------------------------------------------------------ -->
-      <section v-else class="section" aria-labelledby="rev-h">
-        <div class="section-head">
-          <h2 id="rev-h">Name &amp; review</h2>
-        </div>
-
-        <div class="panel stack">
-          <div class="field">
-            <label for="hero-name">Hero name</label>
-            <input
-              id="hero-name"
-              v-model="name"
-              class="input"
-              maxlength="80"
-              required
-              aria-required="true"
-              placeholder="Required, e.g. Brannoc Stonevow"
-            />
-          </div>
-          <NimbleChoicePicker
-            v-for="c in choices"
-            :key="c.key"
-            v-model="picks[c.key]"
-            :choice="c"
-            :show-errors="showErrors"
-            :key-value="keyValue"
-          />
-        </div>
-
-        <article v-if="built && cls" class="panel preview">
-          <div class="detail__head">
-            <div class="detail__sigil"><NimbleSigil :slug="cls.slug" :size="70" /></div>
-            <div>
-              <h3 class="detail__name">{{ name || 'Your hero' }}</h3>
-              <p class="small muted">
-                Level 1 {{ built.lineage }} {{ built.class }} · {{ built.background }}
-              </p>
             </div>
           </div>
-          <div class="preview__tiles">
-            <div v-for="s in STATS" :key="s" class="tile">
-              <span class="tile__label"
-                >{{ s }}{{ built.saveAdv === s ? ' ▲' : built.saveDis === s ? ' ▼' : '' }}</span
-              >
-              <span class="tile__value">{{ sign(built.stats[s]) }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">HP</span><span class="tile__value">{{ built.hpMax }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Armor</span><span class="tile__value">{{ built.ac }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Speed</span
-              ><span class="tile__value">{{ built.speed }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Initiative</span
-              ><span class="tile__value">{{ sign(built.initMod) }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Hit dice</span
-              ><span class="tile__value">{{ built.hitDice }}d{{ built.hitDie }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Wounds</span
-              ><span class="tile__value">{{ built.woundsMax }}</span>
-            </div>
-          </div>
-          <div class="detail__cols">
-            <div class="stack" style="gap: 10px">
-              <h4 class="caps">Abilities</h4>
-              <div v-for="a in built.abilities" :key="a.name" class="ability">
-                <strong
-                  >{{ a.name }} <small>{{ a.src }}</small></strong
-                >
-                <NimbleRulesText :text="a.desc" :key-value="keyValue" />
-              </div>
-            </div>
-            <div class="stack" style="gap: 10px">
-              <h4 class="caps">Attacks</h4>
-              <p v-for="a in built.attacks" :key="a.name" class="small">
-                <strong>{{ a.name }}</strong> · {{ a.dmg }} · {{ a.props }}
-              </p>
-              <h4 class="caps">Inventory</h4>
-              <p class="small">
-                {{
-                  built.inventory
-                    .map((g) => (g.qty !== '1' ? `${g.name} (${g.qty})` : g.name))
-                    .join(', ')
-                }}
-              </p>
-              <template v-if="spells.length">
-                <h4 class="caps">Spells · {{ schoolNames(built.spells.schools) || 'Pact' }}</h4>
-                <p class="small">{{ spells.map((s) => s.name).join(', ') }}</p>
-              </template>
-              <template v-if="built.spells.utility.length">
-                <h4 class="caps">Utility spells</h4>
-                <p class="small">{{ built.spells.utility.join(', ') }}</p>
-              </template>
-            </div>
-          </div>
-        </article>
-      </section>
-
-      <div class="actions">
-        <button v-if="step > 0" type="button" class="btn btn--ghost" @click="go(step - 1)">
-          Back
-        </button>
-        <div class="grow actions__status" aria-live="polite">
-          <span v-if="actionError" class="actions__error" role="alert">{{ actionError }}</span>
-          <span v-else-if="selectionSummary" class="actions__summary">{{ selectionSummary }}</span>
         </div>
-        <button v-if="step < STEPS.length - 1" type="button" class="btn" @click="go(step + 1)">
-          Next: {{ STEPS[step + 1] }}
-        </button>
-        <button v-else type="button" class="btn" :disabled="creating" @click="create">
-          {{ creating ? 'Creating…' : 'Create hero' }}
+      </article>
+    </section>
+
+    <!-- 2 · Ancestry ---------------------------------------------------- -->
+    <section v-else-if="step === 1" class="section" aria-labelledby="anc-h">
+      <div class="section-head">
+        <h2 id="anc-h">Choose your ancestry</h2>
+        <UiSwitch v-model="showExotic" label="Show exotic ancestries (check with your GM)" />
+      </div>
+      <div class="cards" role="radiogroup" aria-labelledby="anc-h">
+        <button
+          v-for="a in ancestries"
+          :key="a.slug"
+          type="button"
+          role="radio"
+          class="card"
+          :aria-checked="a.slug === ancestrySlug"
+          @click="ancestrySlug = a.slug"
+        >
+          <span class="card__head">
+            <strong>{{ a.name }}</strong>
+            <span class="small muted">{{ a.size }}</span>
+          </span>
+          <span class="card__desc">{{ a.description }}</span>
+          <span class="card__trait"
+            ><b>{{ a.trait.name }}.</b>{{ ' '
+            }}<NimbleRulesText :text="a.trait.desc" :key-value="keyValue"
+          /></span>
         </button>
       </div>
+    </section>
+
+    <!-- 3 · Stats & skills --------------------------------------------- -->
+    <section v-else-if="step === 2" class="section" aria-labelledby="stats-h">
+      <div class="section-head">
+        <h2 id="stats-h">Stats &amp; skills</h2>
+        <button type="button" class="btn btn--ghost btn--sm" @click="applyRecommended">
+          Use recommended
+        </button>
+      </div>
+      <NimbleStatsSkills
+        v-model:array-id="arrayId"
+        v-model:stats="stats"
+        v-model:skill-points="skillPoints"
+        :cls="cls"
+        :ancestry="ancestry"
+      />
+    </section>
+
+    <!-- 4 · Background -------------------------------------------------- -->
+    <section v-else-if="step === 3" class="section" aria-labelledby="bg-h">
+      <div class="section-head">
+        <h2 id="bg-h">Choose your background</h2>
+      </div>
+      <div class="cards" role="radiogroup" aria-labelledby="bg-h">
+        <button
+          v-for="b in BACKGROUNDS"
+          :key="b.slug"
+          type="button"
+          role="radio"
+          class="card"
+          :aria-checked="b.slug === backgroundSlug"
+          :aria-disabled="backgroundLocked(b)"
+          :class="{ locked: backgroundLocked(b) }"
+          @click="pickBackground(b)"
+        >
+          <span class="card__head">
+            <strong>{{ b.name }}</strong>
+            <span
+              v-if="b.requires"
+              class="small"
+              :class="backgroundLocked(b) ? 'req--locked' : 'muted'"
+            >
+              {{ backgroundLocked(b) ? '🔒 ' : '' }}Needs {{ b.requires.stat }} ≤ 0 (yours
+              {{ fmt(stats[b.requires.stat]) }})
+            </span>
+          </span>
+          <span class="card__desc">{{ b.desc }}</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 5 · Review ------------------------------------------------------ -->
+    <section v-else class="section" aria-labelledby="rev-h">
+      <div class="section-head">
+        <h2 id="rev-h">Name &amp; review</h2>
+      </div>
+
+      <div class="panel stack">
+        <div class="field">
+          <label for="hero-name">Hero name</label>
+          <input
+            id="hero-name"
+            v-model="name"
+            class="input"
+            maxlength="80"
+            required
+            aria-required="true"
+            placeholder="Required, e.g. Brannoc Stonevow"
+          />
+        </div>
+        <NimbleChoicePicker
+          v-for="c in choices"
+          :key="c.key"
+          v-model="picks[c.key]"
+          :choice="c"
+          :show-errors="showErrors"
+          :key-value="keyValue"
+        />
+      </div>
+
+      <article v-if="built && cls" class="panel preview">
+        <div class="detail__head">
+          <div class="detail__sigil"><NimbleSigil :slug="cls.slug" :size="70" /></div>
+          <div>
+            <h3 class="detail__name">{{ name || 'Your hero' }}</h3>
+            <p class="small muted">
+              Level 1 {{ built.lineage }} {{ built.class }} · {{ built.background }}
+            </p>
+          </div>
+        </div>
+        <div class="preview__tiles">
+          <div v-for="s in STATS" :key="s" class="tile">
+            <span class="tile__label"
+              >{{ s }}{{ built.saveAdv === s ? ' ▲' : built.saveDis === s ? ' ▼' : '' }}</span
+            >
+            <span class="tile__value">{{ sign(built.stats[s]) }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">HP</span><span class="tile__value">{{ built.hpMax }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">Armor</span><span class="tile__value">{{ built.ac }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">Speed</span><span class="tile__value">{{ built.speed }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">Initiative</span
+            ><span class="tile__value">{{ sign(built.initMod) }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">Hit dice</span
+            ><span class="tile__value">{{ built.hitDice }}d{{ built.hitDie }}</span>
+          </div>
+          <div class="tile">
+            <span class="tile__label">Wounds</span
+            ><span class="tile__value">{{ built.woundsMax }}</span>
+          </div>
+        </div>
+        <div class="detail__cols">
+          <div class="stack" style="gap: 10px">
+            <h4 class="caps">Abilities</h4>
+            <div v-for="a in built.abilities" :key="a.name" class="ability">
+              <strong
+                >{{ a.name }} <small>{{ a.src }}</small></strong
+              >
+              <NimbleRulesText :text="a.desc" :key-value="keyValue" />
+            </div>
+          </div>
+          <div class="stack" style="gap: 10px">
+            <h4 class="caps">Attacks</h4>
+            <p v-for="a in built.attacks" :key="a.name" class="small">
+              <strong>{{ a.name }}</strong> · {{ a.dmg }} · {{ a.props }}
+            </p>
+            <h4 class="caps">Inventory</h4>
+            <p class="small">
+              {{
+                built.inventory
+                  .map((g) => (g.qty !== '1' ? `${g.name} (${g.qty})` : g.name))
+                  .join(', ')
+              }}
+            </p>
+            <template v-if="spells.length">
+              <h4 class="caps">Spells · {{ schoolNames(built.spells.schools) || 'Pact' }}</h4>
+              <p class="small">{{ spells.map((s) => s.name).join(', ') }}</p>
+            </template>
+            <template v-if="built.spells.utility.length">
+              <h4 class="caps">Utility spells</h4>
+              <p class="small">{{ built.spells.utility.join(', ') }}</p>
+            </template>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <template #preview>
+      <BuilderHeroPreview
+        :name="name.trim()"
+        :line="previewLine"
+        :stats="previewStats"
+        :note="previewNote"
+        :gives-title="cls ? `${cls.name} gives you` : undefined"
+        :gives="previewGives"
+        :link="
+          cls
+            ? {
+                to: `/library?tab=classes&system=nimble&class=${cls.slug}`,
+                label: `Read the ${cls.name} in the Library ›`,
+              }
+            : undefined
+        "
+      >
+        <template v-if="cls" #portrait><NimbleSigil :slug="cls.slug" :size="56" /></template>
+      </BuilderHeroPreview>
     </template>
-  </div>
+  </BuilderFlow>
 </template>
 
 <style scoped lang="scss">
@@ -519,79 +561,9 @@ const schoolNames = (schools: string[]) =>
   font-weight: 600;
 }
 
-.steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-
-  button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 14px 0 6px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--page-soft);
-    font-weight: 600;
-    font-size: 14px;
-
-    &[aria-current='step'] {
-      border-color: var(--accent);
-      color: var(--page-text);
-      background: var(--accent-tint);
-
-      .steps__n {
-        background: var(--accent);
-        color: var(--on-accent);
-        border-color: var(--accent);
-      }
-    }
-
-    &.done .steps__n {
-      border-color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 22%, transparent);
-      color: var(--accent-text);
-    }
-  }
-}
-
-.steps__n {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--line-strong);
-  font-size: 13px;
-}
-
 @media (max-width: 560px) {
-  // One row of number chips; only the current step shows its label.
-  .steps {
-    flex-wrap: nowrap;
-    gap: 6px;
-
-    button {
-      padding: 0 6px;
-    }
-
-    button[aria-current='step'] {
-      padding-right: 12px;
-    }
-  }
-
   .steps__label {
     display: none;
-  }
-
-  .steps button[aria-current='step'] .steps__label {
-    display: inline;
   }
 }
 
@@ -774,38 +746,6 @@ const schoolNames = (schools: string[]) =>
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(110px, 100%), 1fr));
   gap: 10px;
-}
-
-.actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  // Solid, full-bleed bar so content never shows through behind the buttons.
-  margin: 0 calc(-1 * clamp(16px, 4vw, 48px));
-  padding: 12px clamp(16px, 4vw, 48px) calc(12px + env(safe-area-inset-bottom));
-  background: var(--page-base);
-  border-top: 1px solid var(--line);
-}
-
-.actions__status {
-  min-width: 0;
-  font-size: 14px;
-}
-
-.actions__error {
-  color: var(--danger-text);
-  font-weight: 600;
-}
-
-.actions__summary {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--page-soft);
 }
 
 .req--locked {

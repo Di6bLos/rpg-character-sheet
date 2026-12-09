@@ -235,6 +235,15 @@ export function provideCampaignChat(campaignId: Ref<string>): CampaignChat {
   return chat
 }
 
+/**
+ * The solo battle screen's chat: there is no party, so what the board would post (rolls, casts,
+ * undos) goes nowhere; the result bar still shows it.
+ */
+export function provideNoChat(): void {
+  const none = { send: async () => true } as unknown as CampaignChat
+  provide(CHAT_KEY, none)
+}
+
 export function useBoardChat(): CampaignChat {
   const chat = inject(CHAT_KEY)
   if (!chat) throw new Error('useBoardChat() must be used inside a campaign board page')

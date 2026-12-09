@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Nimble sheet: identity, then the play panels (components/nimble/Sheet*.vue).
+// Nimble sheet for reference (SheetLayout): identity, then the panels the battle board can't
+// reach in full, and compact copies of what it can (components/nimble/Sheet*.vue). Play is there.
 import { ancestryBySlug } from '~/data/nimble/ancestries'
 import { classBySlug } from '~/data/nimble/classes'
 import { MAX_SKILL_BONUS, SKILL_USES } from '~/data/nimble/core'
@@ -114,74 +115,68 @@ const skills = computed(() =>
 </script>
 
 <template>
-  <section class="identity" aria-label="Identity">
-    <SheetPortrait placeholder="Portrait" class="id-portrait">
-      <template v-if="cls" #empty>
-        <NimbleSigil :slug="cls.slug" :size="140" class="nb-sigil" />
-      </template>
-      <template v-if="dead" #overlay>
-        <SheetDeadOverlay :name="draft.name" />
-      </template>
-    </SheetPortrait>
-    <div class="identity__body">
-      <div class="stack" style="gap: 8px">
-        <div class="row" style="gap: 10px">
-          <span class="badge badge--nimble">Nimble</span>
-          <span class="small muted"><SheetCampaignLink /></span>
-        </div>
-        <h1>{{ draft.name }}<span v-if="dead" class="dead-tag"> (dead)</span></h1>
-        <div class="identity__line">
-          <span
-            >Level <strong>{{ draft.level }}</strong></span
-          >
-          <template v-for="bit in identityBits" :key="bit">
-            <span aria-hidden="true">·</span><span>{{ bit }}</span>
+  <SheetLayout :has-spells="hasSpells || hasSummons || hasForms">
+    <template #band>
+      <section class="identity" aria-label="Identity">
+        <SheetPortrait placeholder="Portrait" class="id-portrait">
+          <template v-if="cls" #empty>
+            <NimbleSigil :slug="cls.slug" :size="140" class="nb-sigil" />
           </template>
+          <template v-if="dead" #overlay>
+            <SheetDeadOverlay :name="draft.name" />
+          </template>
+        </SheetPortrait>
+        <div class="identity__body">
+          <div class="stack" style="gap: 8px">
+            <div class="row" style="gap: 10px">
+              <span class="badge badge--nimble">Nimble</span>
+              <span class="small muted"><SheetCampaignLink /></span>
+            </div>
+            <h1>{{ draft.name }}<span v-if="dead" class="dead-tag"> (dead)</span></h1>
+            <div class="identity__line">
+              <span
+                >Level <strong>{{ draft.level }}</strong></span
+              >
+              <template v-for="bit in identityBits" :key="bit">
+                <span aria-hidden="true">·</span><span>{{ bit }}</span>
+              </template>
+            </div>
+            <div v-if="details.length" class="identity__details">
+              <span v-for="d in details" :key="d.label"
+                >{{ d.label }} <strong>{{ d.value }}</strong></span
+              >
+            </div>
+          </div>
+          <div class="stats">
+            <button
+              v-for="s in stats"
+              :key="s.k"
+              type="button"
+              class="stat stat--roll"
+              :class="[s.mode && `stat--${s.mode}`, { 'stat--key': s.key }]"
+              :disabled="!canEdit"
+              :aria-label="`Roll a ${s.k} save, ${s.v}${s.mode === 'adv' ? ', with advantage' : s.mode === 'dis' ? ', with disadvantage' : ''}`"
+              :title="`Roll a ${s.k} save`"
+              @click="rollSave(s.k)"
+            >
+              <span class="stat__k">
+                {{ s.k }}<template v-if="s.key"> · <abbr title="Key Stat">KEY</abbr></template>
+              </span>
+              <span class="stat__v">{{ s.v }}</span>
+              <span class="stat__save">{{ s.save }}</span>
+            </button>
+          </div>
+          <p v-if="resultIn('save:')" class="roll-status" role="status">{{ resultIn('save:') }}</p>
         </div>
-        <div v-if="details.length" class="identity__details">
-          <span v-for="d in details" :key="d.label"
-            >{{ d.label }} <strong>{{ d.value }}</strong></span
-          >
-        </div>
-      </div>
-      <div class="stats">
-        <button
-          v-for="s in stats"
-          :key="s.k"
-          type="button"
-          class="stat stat--roll"
-          :class="[s.mode && `stat--${s.mode}`, { 'stat--key': s.key }]"
-          :disabled="!canEdit"
-          :aria-label="`Roll a ${s.k} save, ${s.v}${s.mode === 'adv' ? ', with advantage' : s.mode === 'dis' ? ', with disadvantage' : ''}`"
-          :title="`Roll a ${s.k} save`"
-          @click="rollSave(s.k)"
-        >
-          <span class="stat__k">
-            {{ s.k }}<template v-if="s.key"> · <abbr title="Key Stat">KEY</abbr></template>
-          </span>
-          <span class="stat__v">{{ s.v }}</span>
-          <span class="stat__save">{{ s.save }}</span>
-        </button>
-      </div>
-      <p v-if="resultIn('save:')" class="roll-status" role="status">{{ resultIn('save:') }}</p>
-    </div>
-  </section>
-
-  <div class="play">
-    <div class="play__col">
-      <NimbleSheetVitals style="order: 1" />
-      <NimbleSheetSummons v-if="hasSummons" style="order: 7" />
-      <NimbleSheetSpells v-if="hasSpells" style="order: 8" />
-      <NimbleSheetInventory style="order: 12" />
-    </div>
-    <div class="play__col">
-      <NimbleSheetTurn style="order: 2" />
-      <NimbleSheetAttacks :style="{ order: sheet.turnActive ? 3 : 4 }" />
-      <NimbleSheetReactions :style="{ order: sheet.turnActive ? 4 : 3 }" />
-      <NimbleSheetResources style="order: 5" />
-      <NimbleSheetActions style="order: 6" />
-      <NimbleSheetForms v-if="hasForms" style="order: 9" />
-      <section class="panel stack" style="gap: 6px; order: 11" aria-labelledby="sk-h">
+      </section>
+    </template>
+    <template #vitals>
+      <NimbleSheetVitals />
+      <NimbleSheetResources />
+      <NimbleSheetActions limited-only />
+    </template>
+    <template #skills>
+      <section class="panel stack" style="gap: 6px" aria-labelledby="sk-h">
         <UiFold name="Skills" />
         <div class="title-help" style="margin: 0 0 6px">
           <h2 id="sk-h">Skills</h2>
@@ -224,12 +219,22 @@ const skills = computed(() =>
         </SheetSkillRow>
         <p v-if="resultIn('skill:')" class="roll-status" role="status">{{ resultIn('skill:') }}</p>
       </section>
-    </div>
-  </div>
-
-  <NimbleSheetAbilities />
-
-  <NimbleSheetStory />
+    </template>
+    <template #items>
+      <NimbleSheetInventory />
+    </template>
+    <template #abilities>
+      <NimbleSheetAbilities />
+    </template>
+    <template #spells>
+      <NimbleSheetSpells v-if="hasSpells" />
+      <NimbleSheetSummons v-if="hasSummons" />
+      <NimbleSheetForms v-if="hasForms" />
+    </template>
+    <template #story>
+      <NimbleSheetStory />
+    </template>
+  </SheetLayout>
 </template>
 
 <style scoped lang="scss">

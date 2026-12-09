@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // An NPC or bestiary entry in the party journal. Any member writes the notes;
-// the GM reveals stat-block facts one at a time and can hide the entry.
+// the GM reveals stat-block facts one at a time and can hide the entry. A Nimble creature's
+// Armor always shows on a bestiary entry (`armor`, from `campaign_creature_armor`).
 import type { CampaignNpc, JournalEntry, JournalFact } from '~/types'
 import type { useJournal } from '~/composables/useJournal'
 import { revealableFacts, toggleFact } from '~/utils/npcJournal'
@@ -11,12 +12,19 @@ const props = defineProps<{
   /** The campaign NPC behind the entry (GM only; players never load it). */
   npc: Pick<CampaignNpc, 'id' | 'stat_block' | 'level' | 'gm_notes'> | null
   gm: boolean
+  /** A Nimble creature's Armor line, shown to everyone; '' when unknown or off Nimble. */
+  armor?: string
 }>()
 
 const auth = useAuthStore()
 const bestiary = computed(() => props.entry.section === 'bestiary')
+/** Armor shown on its own: always on a bestiary entry, so it's never a fact to reveal. */
+const armorLine = computed(() => (bestiary.value ? (props.armor ?? '') : ''))
+const notArmor = (f: JournalFact) => !armorLine.value || f.k.trim().toLowerCase() !== 'armor'
 const facts = computed<JournalFact[]>(() => props.entry.fields?.facts ?? [])
+const shownFacts = computed(() => facts.value.filter(notArmor))
 const allFacts = computed(() => (props.npc ? revealableFacts(props.npc.stat_block) : []))
+const revealList = computed(() => allFacts.value.filter(notArmor))
 const factKey = (f: JournalFact) => `${f.k}\u0000${f.v}`
 const revealed = computed(() => new Set(facts.value.map(factKey)))
 const image = computed(() => npcImageUrl(props.entry.image_path))
@@ -108,10 +116,14 @@ async function confirmRemove() {
         <span v-if="gm && npc?.level" class="npc__lvl">Level {{ npc.level }}</span>
       </div>
 
-      <dl v-if="facts.length || (gm && revealOpen)" class="facts">
+      <dl v-if="armorLine || shownFacts.length || (gm && revealOpen)" class="facts">
+        <div v-if="armorLine" class="fact">
+          <dt>Armor</dt>
+          <dd>{{ armorLine }}</dd>
+        </div>
         <template v-if="gm && revealOpen">
           <div
-            v-for="f in allFacts"
+            v-for="f in revealList"
             :key="factKey(f)"
             class="fact"
             :class="{ 'fact--off': !revealed.has(factKey(f)) }"
@@ -129,7 +141,7 @@ async function confirmRemove() {
           </div>
         </template>
         <template v-else>
-          <div v-for="f in facts" :key="factKey(f)" class="fact">
+          <div v-for="f in shownFacts" :key="factKey(f)" class="fact">
             <dt>{{ f.k }}</dt>
             <dd>{{ f.v }}</dd>
           </div>
@@ -202,14 +214,16 @@ async function confirmRemove() {
         </button>
         <template v-if="gm">
           <button
-            v-if="allFacts.length"
+            v-if="revealList.length"
             type="button"
             class="btn btn--ghost btn--sm"
             :aria-expanded="revealOpen"
             @click="revealOpen = !revealOpen"
           >
             {{
-              revealOpen ? 'Done revealing' : `Reveal facts (${facts.length}/${allFacts.length})`
+              revealOpen
+                ? 'Done revealing'
+                : `Reveal facts (${shownFacts.length}/${revealList.length})`
             }}
           </button>
           <template v-if="revealOpen">

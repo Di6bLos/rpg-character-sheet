@@ -19,6 +19,8 @@ import { loreHtml } from '~/utils/loreText'
 import { tipText } from '~/utils/ruleTips'
 
 const { draft, canEdit } = useSheet<Dnd5eSheet>()
+/** On the character sheet the list is for reference and preparing: casting is on the battle board. */
+const reference = useSheetReference()
 const { resultFor } = useResultOwner()
 const casting = useDnd5eCasting()
 const sheet = computed(() => draft.value.sheet)
@@ -282,6 +284,7 @@ const components = (r: Dnd5eSpellRef) => {
                   </option>
                 </select>
                 <button
+                  v-if="!reference"
                   type="button"
                   class="btn btn--sm"
                   :disabled="!canEdit || !!casting.why(r)"
@@ -302,7 +305,7 @@ const components = (r: Dnd5eSpellRef) => {
                 {{ resultFor(`spell:${r.slug}`) }}
               </p>
               <button
-                v-if="casting.healed.value?.key === `spell:${r.slug}`"
+                v-if="!reference && casting.healed.value?.key === `spell:${r.slug}`"
                 type="button"
                 class="btn btn--ghost btn--sm"
                 :disabled="!canEdit"
@@ -359,7 +362,7 @@ const components = (r: Dnd5eSpellRef) => {
               v-html="loreHtml(casting.defOf(r.slug)?.text ?? casting.defOf(r.slug)?.summary ?? '')"
             />
             <button
-              v-if="casting.options(r).length"
+              v-if="!reference && casting.options(r).length"
               type="button"
               class="btn btn--sm"
               :disabled="!canEdit || !!casting.why(r)"

@@ -40,6 +40,11 @@ const emit = defineEmits<{
 const auth = useAuthStore()
 const { touch } = useBoardLayout()
 const features = useBattleFeatures()
+const { campaignId } = useCampaignBoard()
+// A Nimble creature's Armor, shown to everyone in its tooltip (empty off Nimble).
+const { armorOf } = useCreatureArmor(campaignId, () =>
+  props.init.rows.value.map((r) => r.campaign_npc_id),
+)
 
 function rosterFor(c: TurnRow) {
   return c.character_id ? props.roster.find((r) => r.character_id === c.character_id) : undefined
@@ -104,6 +109,12 @@ function hpLabel(c: TurnRow): string {
   if (isDown(c)) return c.kind === 'summon' ? 'Slain' : deadPc(c) ? 'Dead' : 'Down'
   const t = hpText(c)
   return t ? `HP ${t}` : ''
+}
+
+/** The tooltip's line under the name: a creature's Armor (Nimble), then its HP or state. */
+function tokenSub(c: TurnRow): string {
+  const armor = c.kind === 'npc' || c.kind === 'monster' ? armorOf(c.campaign_npc_id) : ''
+  return [armor && `Armor ${armor}`, hpLabel(c)].filter(Boolean).join(' · ')
 }
 
 function tokenTitle(c: TurnRow): string {
@@ -516,7 +527,7 @@ function onFocus(slot: Slot, e: FocusEvent) {
                   ? `${summonLabel(c)}${countOf(c) > 1 ? ` ×${countOf(c)}` : ''} (summon, acts on its summoner's turn)`
                   : tokenTitle(c)
               "
-              :sub="countOf(c) > 1 ? `${countOf(c)} still standing` : hpLabel(c)"
+              :sub="countOf(c) > 1 ? `${countOf(c)} still standing` : tokenSub(c)"
               :text="conditions(c).join(', ')"
             >
               <button
@@ -529,7 +540,7 @@ function onFocus(slot: Slot, e: FocusEvent) {
                     ? countOf(c) > 1
                       ? `${countOf(c)} ${summonLabel(c)}, summons, act on their summoner's turn`
                       : `${summonName(c)}, summon, acts on its summoner's turn${hpLabel(c) ? `, ${hpLabel(c)}` : ''}`
-                    : `${c.name}${isAway(c) ? ', left the encounter' : ''}, ${c.initiative_rolled ? `initiative ${c.initiative}` : 'waiting for Initiative'}${hpLabel(c) ? `, ${hpLabel(c)}` : ''}`
+                    : `${c.name}${isAway(c) ? ', left the encounter' : ''}, ${c.initiative_rolled ? `initiative ${c.initiative}` : 'waiting for Initiative'}${tokenSub(c) ? `, ${tokenSub(c)}` : ''}`
                 "
                 @click="onToken(c)"
                 @contextmenu="onContextMenu(slot, $event)"
