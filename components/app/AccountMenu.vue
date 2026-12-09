@@ -21,6 +21,36 @@ function close(refocus = false) {
 function onDocClick(event: MouseEvent) {
   if (el.value && !el.value.contains(event.target as Node)) close()
 }
+const ITEMS = '[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)'
+const KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End']
+/** Up / Down move through the items (wrapping), Home / End jump to the first or last. */
+function onKey(event: KeyboardEvent) {
+  if (!open.value || !KEYS.includes(event.key)) return
+  const items = [...(el.value?.querySelectorAll<HTMLElement>(ITEMS) ?? [])]
+  if (!items.length) return
+  event.preventDefault()
+  const at = items.indexOf(document.activeElement as HTMLElement)
+  const next =
+    event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? items.length - 1
+        : (at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+  items[next]?.focus()
+}
+/** Tabbing out of the menu closes it. */
+function onFocusOut(event: FocusEvent) {
+  const to = event.relatedTarget as Node | null
+  if (to && el.value && !el.value.contains(to)) close()
+}
+/** Opening moves focus to the first item, as a menu button should. */
+async function toggle() {
+  open.value = !open.value
+  if (open.value) {
+    await nextTick()
+    el.value?.querySelector<HTMLElement>(ITEMS)?.focus()
+  }
+}
 onMounted(() => document.addEventListener('click', onDocClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 watch(
@@ -30,7 +60,7 @@ watch(
 </script>
 
 <template>
-  <div ref="el" class="amenu" @keydown.esc="close(true)">
+  <div ref="el" class="amenu" @keydown.esc="close(true)" @keydown="onKey" @focusout="onFocusOut">
     <button
       ref="btn"
       type="button"
@@ -40,7 +70,7 @@ watch(
       :aria-expanded="open"
       :aria-controls="menuId"
       :aria-label="`Account menu, signed in as ${auth.profile?.display_name ?? 'player'}`"
-      @click="open = !open"
+      @click="toggle"
     >
       {{ initial }}
     </button>
