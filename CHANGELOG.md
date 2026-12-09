@@ -53,8 +53,9 @@ against later work.
       (`gemini-2.5-flash-image`, `GEMINI_API_KEY` from the environment or `.env.local`), saved as 256×256 WebP in
       `public/monsters/<slug>.webp` with `public/monsters/manifest.json` (name → path). Existing
       files are skipped so a stopped run resumes; `--only <text>` and `--force` redo some. Optional
-      style references go in the gitignored `style-refs/` (never the books' art). Not wired into the
-      app yet.
+      style references go in the gitignored `style-refs/` (never the books' art).
+- [x] Node.js 22.12 or later is required (`engines`, README, CLAUDE.md): Node 20 reached its end
+      of life in April 2026, Vercel already builds on 26.x, and `@google/genai` 3.x needs 22.
 - [x] The portrait prompt describes the classic creatures it got wrong (roc, basilisk, glabrezu,
       worg, umber hulk, ettercap, oozes, kobolds…), reads weapon and magic hints from ability
       names only, never puts the names themselves or the armor rating in the prompt (they came

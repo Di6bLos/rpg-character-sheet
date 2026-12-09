@@ -12,7 +12,7 @@ Built with Nuxt 3 (SPA), Vue 3, TypeScript, Pinia and Supabase. Hosted on Vercel
 
 ## Getting started
 
-Requires Node.js `^20.19.0 || >=22.12.0`.
+Requires Node.js `>=22.12.0`.
 
 ```bash
 npm install

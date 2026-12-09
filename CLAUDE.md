@@ -23,7 +23,7 @@ npm run test         # Vitest: utils, Nimble data integrity, golden level tables
 npm run preview      # Preview production build locally
 ```
 
-> Requires Node.js `^20.19.0 || >=22.12.0`. Use `nvm use 22.18.0` if needed.
+> Requires Node.js `>=22.12.0`. Use `nvm use 22.18.0` if needed.
 
 ## Stack
 
