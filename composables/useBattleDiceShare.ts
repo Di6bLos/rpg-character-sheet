@@ -52,22 +52,30 @@ export function useBattleDiceShare() {
   const shareOn = ref(campaign.value?.share_dice ?? true)
   const saving = ref(false)
 
+  /** Bumped by each read and each save; a read whose turn has passed is thrown away. */
+  let revision = 0
+
   async function readSetting() {
+    // While the GM's own change saves, a read could still see the old value and undo the switch.
+    if (saving.value) return
+    const mine = ++revision
     const id = campaignId.value
     const { data, error } = await supabase
       .from('campaigns')
       .select('share_dice')
       .eq('id', id)
       .maybeSingle()
+    if (mine !== revision) return
     if (error) return snackbar.error(error, 'Could not read the table dice setting')
-    // While the GM's own change saves, a read could still see the old value and undo the switch.
-    if (data && id === campaignId.value && !saving.value) shareOn.value = data.share_dice !== false
+    if (data && id === campaignId.value) shareOn.value = data.share_dice !== false
   }
 
   async function set(on: boolean) {
     // One save at a time, so the saved setting and the other boards end where the switch does.
     if (saving.value) return
     saving.value = true
+    // Any read still in flight started before this change: its answer is out of date.
+    revision++
     const before = shareOn.value
     shareOn.value = on
     try {
