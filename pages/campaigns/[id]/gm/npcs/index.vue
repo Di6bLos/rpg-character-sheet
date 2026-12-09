@@ -93,12 +93,15 @@ const kindCounts = computed(() => ({
 const pool = ref<PoolNpc[]>([])
 const poolLoading = ref(false)
 let poolTimer: ReturnType<typeof setTimeout> | undefined
+/** Each search's number; only the latest one's answer, error or loading state counts. */
+let poolRequest = 0
 
 async function loadPool() {
   if (where.value !== 'pool' || !campaign.value) return
+  const mine = ++poolRequest
   poolLoading.value = true
   try {
-    pool.value = await npcs.searchPool({
+    const found = await npcs.searchPool({
       system: campaign.value.system,
       kind: kind.value,
       creatureType: creatureType.value,
@@ -107,10 +110,11 @@ async function loadPool() {
       q: q.value,
       sort: sort.value,
     })
+    if (mine === poolRequest) pool.value = found
   } catch (err) {
-    snackbar.error(err, 'Could not search the library')
+    if (mine === poolRequest) snackbar.error(err, 'Could not search the library')
   } finally {
-    poolLoading.value = false
+    if (mine === poolRequest) poolLoading.value = false
   }
 }
 watch([where, kind, source, creatureType, sort], () => void loadPool(), { immediate: true })
