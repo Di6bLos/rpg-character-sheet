@@ -12,8 +12,16 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BESTIARY_PORTRAITS } from '../data/bestiaryPortraits'
-import { type Pf2eCreature, pf2eBestiaryRow, plain } from '../utils/pf2eBestiary'
-import { type AonDoc, cleanMarkdown, loadAon, openSource, page, settingName } from './lib/aon'
+import { type Pf2eCreature, pf2eBestiaryRow, plain, strikeNames } from '../utils/pf2eBestiary'
+import {
+  type AonDoc,
+  actionGlyph,
+  cleanMarkdown,
+  loadAon,
+  openSource,
+  page,
+  settingName,
+} from './lib/aon'
 import { migrationTimestamp, npcSeedSql } from './lib/npcSeed'
 
 const ROOT = join(import.meta.dirname, '..')
@@ -39,9 +47,11 @@ const creatures = all.filter(
 /**
  * The universal monster abilities a stat block names without rules text (Reactive Strike, Grab,
  * Troop Defenses), from their open printing: Monster Core first, then NPC Core and Rage of Elements.
+ * A shared entry ("Improved Grab, Improved Knockdown, or Improved Push") files under each name.
  */
 const RANK = ['Monster Core', 'NPC Core', 'Rage of Elements']
 const UNIVERSAL: Record<string, string> = {}
+const UNIVERSAL_ACTIONS: Record<string, string> = {}
 for (const d of all
   .filter((x) => x.category === 'creature-ability' && RANK.includes(openSource(x) ?? ''))
   .sort((a, b) => RANK.indexOf(openSource(b)!) - RANK.indexOf(openSource(a)!))) {
@@ -49,7 +59,21 @@ for (const d of all
     .split('\n')
     .filter((l) => l.trim() && !/^#|^\*\*Source\*\*/.test(l))
     .join('\n')
-  UNIVERSAL[d.name.trim()] = plain(text)
+  for (const name of d.name.trim().split(/,? or |, /)) {
+    UNIVERSAL[name] = plain(text)
+    UNIVERSAL_ACTIONS[name] = actionGlyph((d.actions as string | undefined) ?? '')
+  }
+}
+
+/** Universal abilities a Strike names in its damage or effect: "plus 2d6 fire and Grab". */
+function strikeAbilities(md: string): Record<string, string> {
+  const riders = md.split('\n').filter((l) => /\*\*(Damage|Effect)\*\*/.test(l))
+  const own = [...md.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!.trim())
+  return Object.fromEntries(
+    Object.entries(UNIVERSAL_ACTIONS).filter(
+      ([name]) => !own.includes(name) && riders.some((l) => strikeNames(l, name, own)),
+    ),
+  )
 }
 
 /** "**Drain Soul Cage** ◇ **Frequency** once per day; …" lines of an open family entry. */
@@ -64,7 +88,10 @@ function familyAbilities(d: AonDoc, md: string): Record<string, string> {
       if (m) out[m[1]!.trim()] = plain(m[2]!.replace(/^[◆◇↺]+\s*/, ''))
     }
   }
-  return Object.fromEntries(Object.entries(out).filter(([name]) => md.includes(`**${name}**`)))
+  const riders = strikeAbilities(md)
+  return Object.fromEntries(
+    Object.entries(out).filter(([name]) => md.includes(`**${name}**`) || name in riders),
+  )
 }
 
 function creature(d: AonDoc): Pf2eCreature {
@@ -82,6 +109,7 @@ function creature(d: AonDoc): Pf2eCreature {
     page: at < 9999 ? at : undefined,
     markdown,
     familyAbilities: familyAbilities(d, markdown),
+    abilityActions: strikeAbilities(markdown),
   }
 }
 

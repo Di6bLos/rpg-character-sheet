@@ -9,6 +9,7 @@ import {
   type Pf2eCreature,
   pf2eBestiaryRow,
   pf2eCreatureType,
+  strikeNames,
   withMap,
 } from '../utils/pf2eBestiary'
 import { findDice } from '../utils/dice'
@@ -109,10 +110,41 @@ describe('pf2e bestiary rows', () => {
     })
   })
 
+  it('fills an ability given only traits, range and DC with the universal rules', () => {
+    const presence = section(row('Adult Diabolic Dragon'), 'Abilities').find(
+      (e) => e.n === 'Frightful Presence',
+    )
+    expect(presence?.t).toMatch(
+      /^\(aura, emotion, fear, mental\) 90 feet, DC 34\. A creature that first enters the area must attempt a Will save\..* Critical Failure The creature is frightened 4\.$/,
+    )
+  })
+
+  it('adds the universal abilities a Strike names in its damage, once each, with their action', () => {
+    const actions = section(row('Adult Diabolic Dragon'), 'Actions')
+    const riders = actions.filter((e) => /^(Grab|Knockdown|Improved Knockdown)\b/.test(e.n))
+    expect(riders.map((e) => e.n).sort()).toEqual(['Grab ◆', 'Improved Knockdown ◇', 'Knockdown ◆'])
+    expect(riders.find((e) => e.n === 'Grab ◆')?.t).toMatch(/^Requirements /)
+    expect(section(row('Lovelorn'), 'Actions').filter((e) => e.n === 'Grab ◆')).toHaveLength(1)
+    expect(section(row('Giant Mantis'), 'Actions').some((e) => e.n.startsWith('Grab'))).toBe(false)
+    expect(strikeNames('plus Poison Tooth', 'Poison', ['Poison Tooth'])).toBe(false)
+    expect(strikeNames('plus 2d6 fire and Grab', 'Grab', ['Capturing Grab'])).toBe(true)
+  })
+
+  it('keeps a save’s outcomes with their ability even when the bold label has spaces', () => {
+    const lovelorn = row('Lovelorn')
+    const all = lovelorn.stat_block.sections!.flatMap((s) => s.items)
+    expect(all.some((e) => e.n.trim() === 'Critical Failure')).toBe(false)
+    expect(all.find((e) => e.n === "Cynic's Curse")?.t).toMatch(
+      /Critical Failure As failure, but the curse’s effects are permanent\.$/,
+    )
+  })
+
   it('works out the multiple attack penalty, agile or not', () => {
     expect(withMap('fangs +16 (reach 10 feet),')).toBe('fangs +16 [+11/+6] (reach 10 feet)')
     expect(withMap('claw +6 (Agile, Finesse),')).toBe('claw +6 [+2/−2] (agile, finesse)')
     expect(withMap('jaws +3')).toBe('jaws +3 [−2/−7]')
+    expect(withMap('mandibles + 12,')).toBe('mandibles +12 [+7/+2]')
+    expect(section(row('Giant Mantis'), 'Strikes')[1]?.n).toBe('Melee ◆ mandibles +12 [+7/+2]')
   })
 
   it('maps PF2e type traits to the pool’s creature types', () => {

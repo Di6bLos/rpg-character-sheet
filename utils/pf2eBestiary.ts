@@ -22,6 +22,8 @@ export interface Pf2eCreature {
   markdown: string
   /** Rules text for abilities the stat block only names: its family entry's (Drain Soul Cage), or a universal one's (Reactive Strike). */
   familyAbilities?: Record<string, string>
+  /** The universal abilities a Strike names in its damage ("plus Grab") and their action glyphs (Grab ◆), rules in `familyAbilities`. */
+  abilityActions?: Record<string, string>
 }
 
 /** An official `npcs` row (see `scripts/pf2e-bestiary-seed.ts`). */
@@ -100,7 +102,8 @@ function items(lines: string[]): Item[] {
   const out: Item[] = []
   for (const line of lines) {
     const m = /^\*\*(.+?)\*\*\s*(.*)$/.exec(line)
-    if (m && !CONTINUES.test(m[1]!)) out.push({ label: m[1]!.trim(), body: m[2]! })
+    const label = m?.[1]!.trim()
+    if (m && !CONTINUES.test(label!)) out.push({ label: label!, body: m[2]! })
     else if (out.length) out.at(-1)!.body += `\n${line}`
   }
   return out
@@ -127,7 +130,9 @@ const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`)
 
 /** "dogslicer +7 (Agile, Finesse)" → "dogslicer +7 [+3/−1] (agile, finesse)": the multiple attack penalty. */
 export function withMap(attack: string): string {
-  const m = /^(.*?)([+-]\d+)(\s*\(([^)]*)\))?\s*,?\s*$/.exec(attack)
+  const m = /^(.*?)([+-]\d+)(\s*\(([^)]*)\))?\s*,?\s*$/.exec(
+    attack.replace(/([+-])\s+(\d)/g, '$1$2'),
+  )
   if (!m) return attack
   const bonus = Number(m[2])
   const traits = (m[4] ?? '').toLowerCase()
@@ -152,16 +157,48 @@ function spells(body: string): string {
   return plain(body.replace(/\n- \*\*(.+?)\*\*\s*/g, '; $1: '))
 }
 
+const TRAIT_LIST = /^\([\w-]+(?:, [\w-]+)*\)\s*/
+const PARAMETERS = /^(?:(?:DC |range )?\d+(?: feet)?[\s,;]*)+$/i
+
+/** "(aura, emotion, fear, mental) 90 feet, DC 34": traits, range and DC, no rules of its own. */
+function parametersOnly(t: string): boolean {
+  const rest = t.replace(TRAIT_LIST, '')
+  return rest ? PARAMETERS.test(rest) : TRAIT_LIST.test(t)
+}
+
 /** An ability: the action glyph joins its name; the family's text fills one the block only names. */
 function ability(it: Item, family: Record<string, string> | undefined): StatEntry {
   const glyph = ACTION.exec(it.body)?.[1]
   const t = plain(it.body.replace(ACTION, ''))
   const extra = family?.[it.label]
+  const n = glyph ? `${it.label} ${glyph}` : it.label
   const named = !/[a-z]{3,}.*[a-z]{3,}/.test(t) || t.length < 20
-  return {
-    n: glyph ? `${it.label} ${glyph}` : it.label,
-    t: extra && named ? plain(`${t} ${extra}`) : t,
-  }
+  if (!extra || named) return { n, t: extra ? plain(`${t} ${extra}`) : t }
+  if (!parametersOnly(t)) return { n, t }
+  const rules = TRAIT_LIST.test(t) ? extra.replace(TRAIT_LIST, '').replace(/^[;,.]\s*/, '') : extra
+  return { n, t: plain(`${t}. ${rules}`) }
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const word = (name: string) => new RegExp(`(^|[^\\w])${escapeRe(name)}(?![\\w])`, 'g')
+
+/** Whether a Strike's damage names an ability, not as part of the creature's own (Poison Tooth is not Poison). */
+export function strikeNames(text: string, name: string, own: Iterable<string>): boolean {
+  const rest = [...own]
+    .sort((a, b) => b.length - a.length)
+    .reduce((t, label) => t.replace(word(label), '$1'), text)
+  return word(name).test(rest)
+}
+
+/** The universal abilities the Strikes name in their damage ("plus 2d6 fire and Grab"), once each. */
+function strikeRiders(c: Pf2eCreature, strikes: StatEntry[], named: Set<string>): StatEntry[] {
+  return Object.entries(c.abilityActions ?? {})
+    .filter(([name]) => !named.has(name) && c.familyAbilities?.[name])
+    .filter(([name]) => strikes.some((s) => strikeNames(s.t, name, named)))
+    .map(([name, glyph]) => ({
+      n: glyph ? `${name} ${glyph}` : name,
+      t: c.familyAbilities![name]!,
+    }))
 }
 
 const isReaction = (e: StatEntry) => /↺/.test(e.n)
@@ -199,6 +236,8 @@ export function pf2eStatBlock(c: Pf2eCreature): StatBlock {
       spellLists.push({ n: it.label.replace(/\s*\d+ Focus Points?,?$/, ''), t: spells(it.body) })
     else addAbility(ability(it, c.familyAbilities), true)
   }
+  const labels = new Set([...top!, ...defense!, ...offense!].map((i) => i.label))
+  for (const e of strikeRiders(c, strikes, labels)) addAbility(e, true)
 
   // A save line's note ("+1 status to all saves vs. vitality") runs on after Will.
   const willNote = plain(
