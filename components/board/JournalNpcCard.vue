@@ -84,7 +84,7 @@ async function confirmRemove() {
     :aria-label="entry.title"
   >
     <div class="npc__art" :class="{ 'npc__art--empty': !image }">
-      <img v-if="image" :src="image" alt="" loading="lazy" />
+      <NpcPortrait v-if="image" :src="image" :name="entry.title" img-class="npc__img" lazy />
       <svg
         v-else
         width="34"
@@ -286,7 +286,7 @@ async function confirmRemove() {
   justify-content: center;
   color: var(--page-muted);
 
-  img {
+  :deep(.npc__img) {
     width: 100%;
     height: 100%;
     object-fit: cover;
