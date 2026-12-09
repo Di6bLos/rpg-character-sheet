@@ -1,4 +1,4 @@
-import type { CreatureType, NpcKind, NpcSourceFilter } from '~/types'
+import type { CreatureType, NpcKind, NpcSource, NpcSourceFilter } from '~/types'
 
 export const CREATURE_TYPES: CreatureType[] = [
   'Aberration',
@@ -41,3 +41,9 @@ export const SOURCE_FILTERS: { value: NpcSourceFilter | null; label: string }[] 
   { value: 'homebrew', label: 'Homebrew' },
   { value: 'ai', label: 'AI drafts' },
 ]
+
+/** Pool label for an NPC's source: converted monsters say where they came from. */
+export function npcSourceLabel(n: { source: NpcSource; source_ref?: string | null }): string {
+  if (n.source_ref?.startsWith('Cairn (converted)')) return 'Cairn (converted)'
+  return n.source === 'official' ? 'Official' : 'Homebrew'
+}

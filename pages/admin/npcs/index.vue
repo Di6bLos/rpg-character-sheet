@@ -3,7 +3,7 @@
 // build new ones (Official or Homebrew) with the generator.
 import type { PoolNpc } from '~/types'
 import { shortDate } from '~/utils/format'
-import { CREATURE_TYPES, SOURCE_FILTERS } from '~/utils/creatureTypes'
+import { CREATURE_TYPES, SOURCE_FILTERS, npcSourceLabel } from '~/utils/creatureTypes'
 import { SYSTEMS, systemLabel } from '~/utils/systems'
 
 definePageMeta({ layout: 'admin', middleware: 'staff' })
@@ -186,7 +186,7 @@ async function remove() {
               <td>{{ n.level || '—' }}</td>
               <td>
                 <span class="tag" :class="{ 'tag--official': n.source === 'official' }">{{
-                  n.source === 'official' ? 'Official' : 'Homebrew'
+                  npcSourceLabel(n)
                 }}</span>
                 <span v-if="n.ai_generated" class="tag">AI</span>
               </td>
