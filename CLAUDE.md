@@ -23,7 +23,7 @@ npm run test         # Vitest: utils, Nimble data integrity, golden level tables
 npm run preview      # Preview production build locally
 ```
 
-> Requires Node.js `^20.19.0 || >=22.12.0`. Use `nvm use 22.18.0` if needed.
+> Requires Node.js `>=22.12.0`. Use `nvm use 22.18.0` if needed.
 
 ## Stack
 
@@ -112,6 +112,7 @@ Rules work goes through these so it stays consistent and cites its sources:
 - `homebrew-designer` agent — original monsters, spells, items, NPCs balanced to the system's math → `homebrew/<system>/*.md`
 - `system-converter` skill — convert content between Nimble, 5e and PF2e, listing the judgement calls
 - `add-game-system` skill — checklist for making 5e or PF2e data-driven like Nimble
+- `monster-portraits` skill — portraits for bestiary monsters: find the ones missing, add a `LOOKS` entry for classic creatures, generate with `npm run monsters:portraits -- --slugs …` (check the "M to generate" count first: every image costs money), review on contact sheets against `references/qc-checklist.md` (classic creatures against their descriptions online, Nimble originals against their stat block), back up, fix the cause in `scripts/monster-portraits.ts` and redo only the flagged ones; hand-supplied portraits go in `PINNED`; then `npm run seed:bestiary` so the pool rows carry `image_path` (`/monsters/<slug>.webp`, a static file `npcImageUrl` serves as is), which campaign copies, tokens and journal entries copy
 - `review-dev-pr` skill — review another developer's PR (tests and oxlint on a throwaway worktree, repo checklist), post it as a GitHub review with inline comments, then @mention the author
 
 ## Routes

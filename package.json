@@ -23,7 +23,8 @@
     "dnd5e:rules": "tsx scripts/dnd5e-rules.ts",
     "pf2e:bible": "tsx scripts/pf2e-bible.ts",
     "pf2e:data": "tsx scripts/pf2e-data.ts",
-    "pf2e:pdf": "tsx scripts/pf2e-pdf.ts"
+    "pf2e:pdf": "tsx scripts/pf2e-pdf.ts",
+    "monsters:portraits": "tsx scripts/monster-portraits.ts"
   },
   "dependencies": {
     "@3d-dice/dice-box-threejs": "0.0.12",
@@ -34,6 +35,7 @@
     "pinia": "^3.0.4"
   },
   "devDependencies": {
+    "@google/genai": "^3.8.0",
     "@types/node": "^24.11.0",
     "@vue/eslint-config-typescript": "^14.7.0",
     "eslint": "^10.0.2",
@@ -45,10 +47,11 @@
     "oxlint": "~1.50.0",
     "prettier": "3.8.1",
     "sass": "^1.97.3",
+    "sharp": "^0.35.6",
     "typescript": "~5.9.3",
     "vitest": "^5.1.0"
   },
   "engines": {
-    "node": "^20.19.0 || >=22.12.0"
+    "node": ">=22.12.0"
   }
 }

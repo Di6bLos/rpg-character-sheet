@@ -46,6 +46,35 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Monster portrait generator
+
+- [x] `npm run monsters:portraits` (`scripts/monster-portraits.ts`) paints a portrait for each of the
+      89 Nimble GM's Guide monsters in `data/nimble/bestiary.ts` with Gemini
+      (`gemini-2.5-flash-image`, `GEMINI_API_KEY` from the environment or `.env.local`), saved as 256×256 WebP in
+      `public/monsters/<slug>.webp` with `public/monsters/manifest.json` (name → path). Existing
+      files are skipped so a stopped run resumes; `--only <text>` and `--force` redo some. Optional
+      style references go in the gitignored `style-refs/` (never the books' art).
+- [x] Node.js 22.12 or later is required (`engines`, README, CLAUDE.md): Node 20 reached its end
+      of life in April 2026, Vercel already builds on 26.x, and `@google/genai` 3.x needs 22.
+- [x] The portrait prompt describes the classic creatures it got wrong (roc, basilisk, glabrezu,
+      worg, umber hulk, ettercap, oozes, kobolds…), reads weapon and magic hints from ability
+      names only, never puts the names themselves or the armor rating in the prompt (they came
+      out as captions and as plate on beasts), and asks for full-bleed paintings with no text.
+      `--slugs a,b` redoes just those files; Azriel's hand-supplied portrait is pinned.
+- [x] Frames the model paints anyway (a border, mat or card) are trimmed off before the resize
+      (`unframe`: flat edges on all four sides, then a 6% inset for rounded corners).
+- [x] The GM's Guide monsters show their portraits in the app: the shared pool's official rows
+      carry `image_path` `/monsters/<slug>.webp` (the seed writes it for portraits on disk;
+      `npcImageUrl` serves a path starting with `/` as a static file), so stat blocks, the
+      initiative strip's tokens, encounter cards, the NPC lists and the journal show them, and
+      the board's stat block now has the creature's portrait beside its name. Migration
+      `20261209063320_bestiary_portraits` backfills the pool, campaign copies, tokens and
+      journal entries that had no image.
+- [x] `monster-portraits` skill (`.claude/skills/monster-portraits/`): the whole loop for new
+      monsters (find the missing, generate, review on contact sheets with a QC checklist, back
+      up, fix the prompt, redo only the flagged, compare old and new), with helper scripts for
+      the missing list, contact sheets and old/new pairs.
+
 ## 2026-12-08 — My Blood, My Power on the board's spell tiles
 
 - [x] A damaging spell cast with My Blood, My Power from a battle tile rolls its damage (and asks

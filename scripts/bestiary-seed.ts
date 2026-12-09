@@ -5,10 +5,10 @@
 //
 //   npm run seed:bestiary
 
-import { writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BESTIARY } from '../data/nimble/bestiary'
-import { bestiaryRows } from '../utils/bestiary'
+import { bestiaryPortraitPath, bestiaryRows } from '../utils/bestiary'
 
 const DIR = join(import.meta.dirname, '..', 'supabase', 'migrations')
 const SUFFIX = '_nimble_gmg_bestiary.sql'
@@ -21,7 +21,8 @@ function timestamp() {
 
 const file = join(DIR, `${timestamp()}${SUFFIX}`)
 
-const rows = bestiaryRows(BESTIARY)
+const PUBLIC = join(import.meta.dirname, '..', 'public')
+const rows = bestiaryRows(BESTIARY, (slug) => existsSync(join(PUBLIC, bestiaryPortraitPath(slug))))
 const values = rows
   .map(
     (r) =>
@@ -34,6 +35,7 @@ const values = rows
         quote(r.source),
         quote(r.source_ref),
         `${quote(JSON.stringify(r.stat_block))}::jsonb`,
+        r.image_path ? quote(r.image_path) : 'null',
       ].join(', ')})`,
   )
   .join(',\n')
@@ -45,7 +47,7 @@ const sql = `-- Official Nimble monsters from the GM's Guide 1.0: the bestiary, 
 -- Lantern is an independent product published under the Nimble 3rd Party Creator License
 -- and is not affiliated with Nimble Co. Nimble © 2025 Nimble Co.
 
-insert into public.npcs (system, kind, name, level, slug, source, source_ref, stat_block)
+insert into public.npcs (system, kind, name, level, slug, source, source_ref, stat_block, image_path)
 values
 ${values}
 on conflict (slug) do update set
@@ -56,6 +58,7 @@ on conflict (slug) do update set
   source = excluded.source,
   source_ref = excluded.source_ref,
   stat_block = excluded.stat_block,
+  image_path = coalesce(excluded.image_path, public.npcs.image_path),
   updated_at = now();
 `
 

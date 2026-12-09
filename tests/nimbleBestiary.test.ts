@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BESTIARY } from '../data/nimble/bestiary'
-import { bestiaryRows } from '../utils/bestiary'
+import { bestiaryPortraitPath, bestiaryRows } from '../utils/bestiary'
 import { isCreatureType } from '../utils/creatureTypes'
 
 const monsters = BESTIARY.flatMap((f) => f.monsters.map((m) => ({ family: f, m })))
@@ -64,5 +64,19 @@ describe('Nimble GM’s Guide bestiary', () => {
       else expect(String(r.stat_block.hp)).toBe(shown)
       expect(r.source_ref).toMatch(/^Nimble GM's Guide p\. \d+$/)
     }
+  })
+})
+
+describe('bestiary portraits', () => {
+  it('serves a monster portrait from public/monsters by its file slug', () => {
+    expect(bestiaryPortraitPath('nimble-gmg-krogg-goblin-king')).toBe(
+      '/monsters/krogg-goblin-king.webp',
+    )
+  })
+
+  it('records the portrait only when the file exists', () => {
+    const withAll = bestiaryRows(BESTIARY, () => true)
+    expect(withAll.every((r) => r.image_path === bestiaryPortraitPath(r.slug))).toBe(true)
+    expect(bestiaryRows(BESTIARY).every((r) => r.image_path === null)).toBe(true)
   })
 })
