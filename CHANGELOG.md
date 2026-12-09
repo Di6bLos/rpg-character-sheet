@@ -46,6 +46,19 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-08 — Compact PF2e hero column
+
+- [x] The battle board's PF2e hero column is now one compact card like the Nimble and 5e ones,
+      instead of the sheet's full Vitals and Resources panels. From top to bottom: HP with − / +,
+      Crit, Shield Block, temp HP, Dying / Wounded / Doomed pips, the recovery check and Heroic
+      recovery, and a folded typed damage form (`BattlePf2eHeroHp`). Then AC / Speed / Init /
+      Class DC tiles, the shield with Raise shield and its HP, saves and Perception, the turn on
+      phones, and Hero and Focus Points. Then the hero's toggles (Rage, Hunt Prey…), condition
+      chips with values and persistent damage (Edit opens the sheet's Conditions and Defenses),
+      and Time passes / Rest for the night.
+- [x] The PF2e Vitals logic moved into `usePf2eVitals`, which the sheet's Vitals panel and the
+      board share.
+
 ## 2026-12-08 — My Blood, My Power on the board's spell tiles
 
 - [x] A damaging spell cast with My Blood, My Power from a battle tile rolls its damage (and asks
