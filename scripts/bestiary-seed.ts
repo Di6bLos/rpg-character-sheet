@@ -58,7 +58,8 @@ on conflict (slug) do update set
   source = excluded.source,
   source_ref = excluded.source_ref,
   stat_block = excluded.stat_block,
-  image_path = coalesce(excluded.image_path, public.npcs.image_path),
+  -- A pool image staff chose stays; the bundled portrait only fills an empty one.
+  image_path = coalesce(public.npcs.image_path, excluded.image_path),
   updated_at = now();
 `
 
