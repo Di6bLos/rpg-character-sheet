@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readDiceSetting, sendsDice, showsSharedDice } from '~/utils/diceShare'
+import { sendsDice, showsSharedDice } from '~/utils/diceShare'
 
 describe('shared table dice', () => {
   it('sends only a player’s rolls, and only while sharing is on', () => {
@@ -14,13 +14,5 @@ describe('shared table dice', () => {
     expect(showsSharedDice(true, false)).toBe(false)
     expect(showsSharedDice(false, true)).toBe(false)
     expect(showsSharedDice(false, false)).toBe(false)
-  })
-
-  it('reads the GM’s switch from the broadcast', () => {
-    expect(readDiceSetting({ on: false })).toBe(false)
-    expect(readDiceSetting({ on: true })).toBe(true)
-    expect(readDiceSetting({ on: 'no' })).toBeNull()
-    expect(readDiceSetting(null)).toBeNull()
-    expect(readDiceSetting(undefined)).toBeNull()
   })
 })

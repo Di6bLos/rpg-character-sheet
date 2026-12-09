@@ -13,9 +13,3 @@ export function sendsDice(isGm: boolean, shareOn: boolean): boolean {
 export function showsSharedDice(shareOn: boolean, showOthers: boolean): boolean {
   return shareOn && showOthers
 }
-
-/** The `dice-setting` broadcast's payload, `{ on }`; anything else is ignored (null). */
-export function readDiceSetting(payload: unknown): boolean | null {
-  const on = (payload as { on?: unknown } | null)?.on
-  return typeof on === 'boolean' ? on : null
-}

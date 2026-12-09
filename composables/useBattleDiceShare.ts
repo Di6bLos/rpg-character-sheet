@@ -9,7 +9,7 @@ import {
   type SharedRoll,
   type ShownRoll,
 } from '~/utils/dice'
-import { readDiceSetting, sendsDice, showsSharedDice } from '~/utils/diceShare'
+import { sendsDice, showsSharedDice } from '~/utils/diceShare'
 
 /** Rolls past this many in one click are not shared (a long stack of summons). */
 const MAX_ROLLS = 24
@@ -60,7 +60,8 @@ export function useBattleDiceShare() {
       .eq('id', id)
       .maybeSingle()
     if (error) return snackbar.error(error, 'Could not read the table dice setting')
-    if (data && id === campaignId.value) shareOn.value = data.share_dice !== false
+    // While the GM's own change saves, a read could still see the old value and undo the switch.
+    if (data && id === campaignId.value && !saving.value) shareOn.value = data.share_dice !== false
   }
 
   async function set(on: boolean) {
@@ -71,7 +72,7 @@ export function useBattleDiceShare() {
     shareOn.value = on
     try {
       await store.update(campaignId.value, { share_dice: on })
-      void channel?.send({ type: 'broadcast', event: 'dice-setting', payload: { on } })
+      void channel?.send({ type: 'broadcast', event: 'dice-setting', payload: {} })
     } catch (err) {
       shareOn.value = before
       snackbar.error(err, 'Could not change the table dice setting')
@@ -120,10 +121,8 @@ export function useBattleDiceShare() {
             outcome: roll.outcome ?? null,
           })
       })
-      .on('broadcast', { event: 'dice-setting' }, ({ payload }) => {
-        const on = readDiceSetting(payload)
-        if (on !== null) shareOn.value = on
-      })
+      // Only a nudge: the saved column, which only the GM can change, says what the setting is.
+      .on('broadcast', { event: 'dice-setting' }, () => void readSetting())
       // Read on every (re)connect: a board that dropped off missed any change broadcast meanwhile.
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') void readSetting()

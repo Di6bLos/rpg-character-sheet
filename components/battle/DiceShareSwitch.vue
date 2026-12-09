@@ -19,7 +19,10 @@ const on = computed({
       small
       :disabled="setting.saving.value"
     />
-    <small>Players see each other's rolls; yours stay hidden</small>
+    <small
+      >Players' rolls show to the table; yours stay hidden. Off: no one sees them, you
+      included</small
+    >
   </div>
 </template>
 
