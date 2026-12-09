@@ -304,3 +304,43 @@ export function srdSummary(text: string, benefits?: { name: string; text?: strin
   }
   return ''
 }
+
+// --- Spell stat lines the PDF breaks ---------------------------------------------------------
+
+const DURATION_RE =
+  /^((?:Concentration,? )?(?:up to )?(?:Instantaneous|Special|Until dispelled(?: or triggered)?|\d+ (?:rounds?|minutes?|hours?|days?)))(?:\s+(.+))?$/i
+
+/**
+ * A spell's Duration line, and any text the PDF glued onto it: the rest of a table row split by
+ * a page break ("Instantaneous conditions for 10 minutes." on Divine Word). "Concentration up
+ * to" gets its comma back.
+ */
+export function splitDuration(raw: string): { duration: string; spill?: string } {
+  const text = raw.trim().replace(/^Concentration up to\b/i, 'Concentration, up to')
+  const m = text.match(DURATION_RE)
+  if (!m) return { duration: text }
+  return m[2] ? { duration: m[1]!, spill: m[2].trim() } : { duration: m[1]! }
+}
+
+/**
+ * Where each spill belongs: the table row (by its first cell, as the PDF breaks it) and the
+ * cell it ends. Each must match one row, and an unlisted spill stops the generator.
+ */
+export const DURATION_SPILLS: Record<string, { row: string; cell: number }> = {
+  'divine-word': { row: '31–40', cell: 1 },
+  'prismatic-wall': { row: '6', cell: 1 },
+  teleport: { row: 'Viewed once or', cell: 0 },
+}
+
+/** The table rows with a spell's duration spill put back in its cell (`DURATION_SPILLS`). */
+export function mendSpill(slug: string, rows: string[][], spill: string): string[][] {
+  const at = DURATION_SPILLS[slug]
+  if (!at)
+    throw new Error(`${slug}: text after its Duration with no DURATION_SPILLS entry: ${spill}`)
+  const hits = rows.filter((r) => r[0]?.trim() === at.row)
+  if (hits.length !== 1 || hits[0]![at.cell] === undefined)
+    throw new Error(`${slug}: DURATION_SPILLS row "${at.row}" matches ${hits.length} rows`)
+  return rows.map((r) =>
+    r === hits[0] ? r.map((c, i) => (i === at.cell ? `${c.trim()} ${spill}` : c)) : r,
+  )
+}

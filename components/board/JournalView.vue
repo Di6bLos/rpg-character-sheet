@@ -161,13 +161,13 @@ async function addSecret(r: RosterEntry) {
 }
 
 // --- NPC data for the GM (stat blocks for revealing facts) -------------------------
-type NpcLite = Pick<CampaignNpc, 'id' | 'stat_block' | 'level' | 'gm_notes'>
+type NpcLite = Pick<CampaignNpc, 'id' | 'system' | 'stat_block' | 'level' | 'gm_notes'>
 const npcs = ref<Record<string, NpcLite>>({})
 async function loadNpcs() {
   if (!isGm.value) return
   const { data, error } = await supabase
     .from('campaign_npcs')
-    .select('id, stat_block, level, gm_notes')
+    .select('id, system, stat_block, level, gm_notes')
     .eq('campaign_id', campaignId.value)
   if (error) return snackbar.error(error, 'Could not load the NPC stat blocks')
   npcs.value = Object.fromEntries(((data ?? []) as NpcLite[]).map((n) => [n.id, n]))
