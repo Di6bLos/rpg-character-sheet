@@ -13,12 +13,23 @@ import type { NimbleSheet } from '../types/sheets'
 import { abilityBaseName, knownUtilitySpells } from '../utils/nimbleBuild'
 import { abilityTrigger, spellshapeCost } from '../utils/nimblePlay'
 import { addSummon } from '../utils/nimbleSummons'
+import { ABILITY_ROLLS } from '../data/nimble/effects'
+import { abilityRollDice } from '../utils/nimbleEffects'
 import { targetNeed } from '../utils/nimbleSpellRules'
 import type { BattleTile } from '../composables/useBattleActions'
 import { character, withSheet } from './helpers/board'
 import { build, levelTo } from './helpers/nimble'
 
-type Need = 'upcast' | 'choices' | 'extra' | 'zealot' | 'need' | 'manaDice' | 'react' | 'pool'
+type Need =
+  | 'upcast'
+  | 'choices'
+  | 'extra'
+  | 'zealot'
+  | 'need'
+  | 'manaDice'
+  | 'react'
+  | 'pool'
+  | 'dice'
 
 interface Play {
   name: string
@@ -83,6 +94,12 @@ function sheetPlays(sheet: NimbleSheet): Play[] {
   for (const m of nimble.malfunctions.value)
     if (m.on || sheet.ownDice) add(`${m.name}: ${m.label}`, 'malfunction')
   for (const a of summons.summonAttacks.value) add(a.name, 'summon attack')
+  for (const r of ABILITY_ROLLS)
+    if (
+      sheet.abilities.some((a) => abilityBaseName(a.name) === r.ability) &&
+      abilityRollDice(sheet, r.ability)
+    )
+      add(r.ability, 'gadget roll', ['dice'])
   if (summons.spirit.value) add(`${summons.spirit.value.name} heals`, 'spirit heal', ['pool'])
   const r = nimble.resource.value
   if (r?.kind === 'power') {
@@ -110,6 +127,8 @@ function hasNeed(t: BattleTile, need: Need): boolean {
       return !!t.manaDice
     case 'react':
       return t.group === 'react'
+    case 'dice':
+      return !!t.dice
     case 'pool':
       return !!t.pool || !!t.manaDice
   }

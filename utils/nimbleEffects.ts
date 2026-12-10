@@ -221,6 +221,34 @@ export function isAttackRoll(sheet: NimbleSheet, ability: string): boolean {
   return !!def?.attack && (!def.requires || has(sheet, def.requires))
 }
 
+/** An ability's dice with its upgrades: how many, which die, and a multiplier; null if none. */
+function rollShape(sheet: NimbleSheet, ability: string) {
+  const def = ABILITY_ROLLS.find((r) => r.ability === ability)
+  if (!def || (def.requires && !has(sheet, def.requires))) return null
+  const ups = (def.upgrades ?? []).filter((u) => has(sheet, u.name))
+  const base = def.count.reduce<number>(
+    (n, c) => n + (typeof c === 'number' ? c : Math.max(0, sheet.stats[c])),
+    0,
+  )
+  const count = base + ups.reduce((n, u) => n + (u.count ?? 0), 0)
+  const steps = ups.reduce((n, u) => n + (u.dieSteps ?? 0), 0)
+  const at = DIE_STEPS.indexOf(def.die)
+  const die = at < 0 ? def.die : (DIE_STEPS[Math.min(at + steps, DIE_STEPS.length - 1)] ?? def.die)
+  const mult = ups.reduce((n, u) => n * (u.mult ?? 1), 1)
+  return { def, ups, count, die, mult }
+}
+
+/**
+ * An ability's dice as its card shows them ("11d8", "6d8 ×2", "1d20 healing"), what abilityRoll
+ * rolls; '' for an ability without dice.
+ */
+export function abilityRollDice(sheet: NimbleSheet, ability: string): string {
+  const shape = rollShape(sheet, ability)
+  if (!shape || shape.count < 1) return ''
+  const heal = shape.def.kind === 'healing' ? ' healing' : ''
+  return `${shape.count}d${shape.die}${shape.mult > 1 ? ` ×${shape.mult}` : ''}${heal}`
+}
+
 /**
  * Rolls an ability's dice. `disadvantage` (negative: advantage) adds that many
  * dice and keeps the lowest (highest), as for Rushed attacks.
@@ -232,18 +260,9 @@ export function abilityRoll(
   disadvantage = 0,
   armor: ArmorContext = { armor: 'none' },
 ): string {
-  const def = ABILITY_ROLLS.find((r) => r.ability === ability)
-  if (!def || (def.requires && !has(sheet, def.requires))) return ''
-  const ups = (def.upgrades ?? []).filter((u) => has(sheet, u.name))
-  const base = def.count.reduce<number>(
-    (n, c) => n + (typeof c === 'number' ? c : Math.max(0, sheet.stats[c])),
-    0,
-  )
-  const count = base + ups.reduce((n, u) => n + (u.count ?? 0), 0)
-  const steps = ups.reduce((n, u) => n + (u.dieSteps ?? 0), 0)
-  const at = DIE_STEPS.indexOf(def.die)
-  const die = at < 0 ? def.die : (DIE_STEPS[Math.min(at + steps, DIE_STEPS.length - 1)] ?? def.die)
-  const mult = ups.reduce((n, u) => n * (u.mult ?? 1), 1)
+  const shape = rollShape(sheet, ability)
+  if (!shape) return ''
+  const { def, ups, count, die, mult } = shape
   const odds = disadvantage - (ups.some((u) => u.advantage) ? 1 : 0)
   const stepsOf = (n: number) => (n > 1 ? `${n}× ` : '')
   const oddsText =

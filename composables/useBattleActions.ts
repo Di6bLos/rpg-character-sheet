@@ -30,6 +30,8 @@ import {
 } from '~/utils/nimblePlay'
 import { ruleKey } from '~/utils/ruleTips'
 import { summonById } from '~/data/nimble/summons'
+import { abilityRollDice, isAttackRoll } from '~/utils/nimbleEffects'
+import { armorDice, armorDiceWhy, ignoresArmor } from '~/utils/nimbleTargetArmor'
 import { targetNeed } from '~/utils/nimbleSpellRules'
 import { upgradesFor, type UpgradeTarget } from '~/utils/nimbleUpgrades'
 import type { NimbleResultOptions } from './useNimbleActions'
@@ -716,7 +718,10 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           key: String(n),
           label: n ? `Ready ${n}d${r.die}` : 'Ready none',
           unavailable: '',
-          use: () => nimble.setReady(n),
+          use: () => {
+            nimble.setReady(n)
+            result.set(`${r.diceName} Dice readied: ${n ? `${n}d${r.die}` : 'none'}`)
+          },
         })),
         use: () => {},
       })
@@ -996,6 +1001,22 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     }),
   )
 
+  /**
+   * A gadget's or rolling ability's dice on its tile (Stim Pack, Scrapbot Swarm, Homing Missile),
+   * and for an attack what lands through the Target row's armor, as its roll counts it.
+   */
+  function gadgetDice(t: BattleTile): Partial<BattleTile> {
+    if (t.dice || (t.kind !== 'ability' && t.kind !== 'reaction')) return {}
+    const name = abilityBaseName(t.name.split(' — ')[0] ?? t.name)
+    const dice = abilityRollDice(sheet.value, name)
+    if (!dice) return {}
+    if (!isAttackRoll(sheet.value, name)) return { dice }
+    const armor = { armor: target.value.armor, vulnerable: target.value.vulnerable }
+    const text = sheet.value.abilities.find((a) => abilityBaseName(a.name) === name)?.desc ?? ''
+    const ctx = { ...armor, ignore: ignoresArmor(text) ? 'ignores armor' : '' }
+    return { dice, armorDice: armorDice(dice, ctx), armorWhy: armorDiceWhy(dice, ctx) }
+  }
+
   const actions = computed<BattleTile[]>(() => {
     const rest = [
       ...weapons.value,
@@ -1014,6 +1035,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     )
     return [...rest, ...status].map((t) => ({
       ...t,
+      ...gadgetDice(t),
       pool: t.pool ?? (t.mana > 0 ? manaLeft.value : undefined),
       keyValue: keyStatValue(sheet.value),
       use: undoable(t.name, t.use),
