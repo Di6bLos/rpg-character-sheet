@@ -12,12 +12,13 @@ import type { ClassDef } from '../data/nimble/types'
 import type { NimbleSheet } from '../types/sheets'
 import { abilityBaseName, knownUtilitySpells } from '../utils/nimbleBuild'
 import { abilityTrigger, spellshapeCost } from '../utils/nimblePlay'
+import { addSummon } from '../utils/nimbleSummons'
 import { targetNeed } from '../utils/nimbleSpellRules'
 import type { BattleTile } from '../composables/useBattleActions'
 import { character, withSheet } from './helpers/board'
 import { build, levelTo } from './helpers/nimble'
 
-type Need = 'upcast' | 'choices' | 'extra' | 'zealot' | 'need' | 'manaDice' | 'react'
+type Need = 'upcast' | 'choices' | 'extra' | 'zealot' | 'need' | 'manaDice' | 'react' | 'pool'
 
 interface Play {
   name: string
@@ -39,6 +40,7 @@ function sheetPlays(sheet: NimbleSheet): Play[] {
     add(w.name, 'weapon', [
       !!w.optionalDice && 'extra',
       w.zealot && 'zealot',
+      w.zealot && 'pool',
       w.poweredBy && 'manaDice',
     ])
   for (const i of nimble.inventionAttacks.value) add(i.name, 'invention attack', ['manaDice'])
@@ -53,6 +55,7 @@ function sheetPlays(sheet: NimbleSheet): Play[] {
     s.canUpcast && 'upcast',
     (s.alts.length > 0 || !!s.bloodLabel) && 'choices',
     !!targetNeed(s) && 'need',
+    s.tier > 0 && 'pool',
   ]
   for (const a of spells.spellAttacks.value) add(a.name, 'spell attack', castNeeds(a.spell))
   for (const s of spells.tiers.value.flatMap((t) => t.spells)) add(s.name, 'spell', castNeeds(s))
@@ -64,13 +67,14 @@ function sheetPlays(sheet: NimbleSheet): Play[] {
       'react',
       r.name === 'Opportunity Attack' && nimble.opportunityOptions.value.length > 0 && 'choices',
     ])
-  for (const a of nimble.abilityActions.value) add(a.name, 'ability action')
+  for (const a of nimble.abilityActions.value)
+    add(a.name, 'ability action', [/\bmana\b/.test(a.costText) && 'pool'])
   for (const a of nimble.attackAbilities.value) add(a.name, 'attack ability')
   for (const a of nimble.abilities.value.filter((x) => !x.linked && !x.companion))
     for (const c of a.counters) add(c.name || a.name, 'limited use')
-  for (const o of nimble.linkedOptions.value) add(o.name, 'resource option')
-  for (const o of nimble.companionOptions.value) add(o.name, 'companion option')
-  for (const m of nimble.resource.value?.moves ?? []) add(m.name, 'resource move')
+  for (const o of nimble.linkedOptions.value) add(o.name, 'resource option', ['pool'])
+  for (const o of nimble.companionOptions.value) add(o.name, 'companion option', ['pool'])
+  for (const m of nimble.resource.value?.moves ?? []) add(m.name, 'resource move', ['pool'])
   for (const a of sheet.abilities) {
     if (abilityTrigger(sheet, 7, a.desc)) add(a.name, 'trigger')
     if (spellshapeCost(a.desc)) add(a.name, 'spellshaper')
@@ -79,6 +83,7 @@ function sheetPlays(sheet: NimbleSheet): Play[] {
   for (const m of nimble.malfunctions.value)
     if (m.on || sheet.ownDice) add(`${m.name}: ${m.label}`, 'malfunction')
   for (const a of summons.summonAttacks.value) add(a.name, 'summon attack')
+  if (summons.spirit.value) add(`${summons.spirit.value.name} heals`, 'spirit heal', ['pool'])
   const r = nimble.resource.value
   if (r?.kind === 'power') {
     add(`Ready ${r.diceName} Dice`, 'resource', ['choices'])
@@ -105,12 +110,18 @@ function hasNeed(t: BattleTile, need: Need): boolean {
       return !!t.manaDice
     case 'react':
       return t.group === 'react'
+    case 'pool':
+      return !!t.pool || !!t.manaDice
   }
 }
 
 /** Each sheet play the board lacks, or offers without one of its options. */
-function missing(sheet: NimbleSheet, level: number): string[] {
+function missing(sheet: NimbleSheet, level: number, summonAll = false): string[] {
   return withSheet(character(sheet, 'nimble', level), () => {
+    if (summonAll) {
+      const summons = g.useNimbleSummons!() as never as ReturnType<typeof useNimbleSummons>
+      for (const a of summons.available.value) addSummon(sheet, level, a.id, { ignoreCap: true })
+    }
     const plays = sheetPlays(sheet)
     const tiles = (g.useBattleActions!() as never as ReturnType<typeof useBattleActions>).actions
       .value
@@ -127,8 +138,15 @@ function missing(sheet: NimbleSheet, level: number): string[] {
 }
 
 /** The hero at `level`, and at 7 with every pool option and every utility spell of its schools. */
-function heroes(cls: ClassDef): { label: string; level: number; sheet: NimbleSheet }[] {
-  const out: { label: string; level: number; sheet: NimbleSheet }[] = []
+interface Hero {
+  label: string
+  level: number
+  sheet: NimbleSheet
+  summonAll?: boolean
+}
+
+function heroes(cls: ClassDef): Hero[] {
+  const out: Hero[] = []
   const subs = cls.subclasses.length ? cls.subclasses : [{ slug: '', name: '' }]
   for (const sub of subs)
     for (const level of [1, 2, 5, 7]) {
@@ -149,7 +167,7 @@ function heroes(cls: ClassDef): { label: string; level: number; sheet: NimbleShe
       (s) => s.name,
     )
     sheet.resource.count = Math.max(sheet.resource.count, 3)
-    out.push({ label: `${cls.name} ${sub.name} L7 all options`, level: 7, sheet })
+    out.push({ label: `${cls.name} ${sub.name} L7 all options`, level: 7, sheet, summonAll: true })
     const own = structuredClone(sheet)
     own.ownDice = true
     out.push({ label: `${cls.name} ${sub.name} L7 all options, own dice`, level: 7, sheet: own })
@@ -161,7 +179,7 @@ describe('the battle board offers everything the Nimble sheet did', () => {
   for (const cls of NIMBLE_CLASSES)
     it(cls.name, () => {
       const gaps = heroes(cls).flatMap((h) =>
-        missing(h.sheet, h.level).map((m) => `${h.label} · ${m}`),
+        missing(h.sheet, h.level, h.summonAll).map((m) => `${h.label} · ${m}`),
       )
       if (process.env.PARITY_OUT) appendFileSync(process.env.PARITY_OUT, gaps.join('\n') + '\n')
       expect([...new Set(gaps)]).toEqual([])

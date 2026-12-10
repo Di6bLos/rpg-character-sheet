@@ -6,7 +6,8 @@
 // its toggles (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4, Zealot, a target
 // status), the readied Mana Dice (BattleManaDice) and a mishap it risks, then its picks (Opportunity Attack, Help, a Nimble spell's other costs) or one big
 // button that uses it. A 5e tile shows its cost ("Bonus Action") and its odds line; a Nimble
-// attack its damage through the target's armor (SheetDmg). On a phone it is a bottom sheet
+// attack its damage through the target's armor (SheetDmg), and a Nimble tile what it spends
+// with how much is left (mana, the class resource, shadow minions). On a phone it is a bottom sheet
 // (UiDialog, closed by Escape, the backdrop or a swipe down); elsewhere a popover under the
 // tile, which desktop opens from the tile's corner button. Using the action closes it. The tile is read live,
 // so an action that becomes unavailable while open disables the button.
@@ -34,6 +35,9 @@ const facts = computed(() =>
         ? { value: 'No action', label: 'Cost' }
         : { value: String(a.value.actions), label: a.value.actions === 1 ? 'Action' : 'Actions' },
     a.value.mana ? { value: String(a.value.mana), label: 'Mana' } : null,
+    a.value.pool
+      ? { value: `${a.value.pool.left}/${a.value.pool.max}`, label: `${a.value.pool.label} left` }
+      : null,
   ].filter((f) => f !== null),
 )
 
@@ -172,7 +176,7 @@ const swipe = computed(() =>
 }
 
 .det--pop {
-  width: min(340px, calc(100vw - 32px));
+  width: min(300px, calc(100vw - 48px));
   max-height: min(70vh, 560px);
   overflow-y: auto;
   padding: 4px;
@@ -192,12 +196,14 @@ const swipe = computed(() =>
 
 .det__facts {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0;
 }
 
 .det__fact {
   flex: 1 1 0;
+  min-width: 76px;
   display: flex;
   flex-direction: column-reverse;
   align-items: center;

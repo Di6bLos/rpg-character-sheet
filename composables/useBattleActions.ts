@@ -20,6 +20,7 @@ import {
   costLabel,
   costShort,
   counterCost,
+  encounterMana,
   freeMove,
   manaPool,
   spendActions,
@@ -28,6 +29,7 @@ import {
   usedUpLabel,
 } from '~/utils/nimblePlay'
 import { ruleKey } from '~/utils/ruleTips'
+import { summonById } from '~/data/nimble/summons'
 import { targetNeed } from '~/utils/nimbleSpellRules'
 import { upgradesFor, type UpgradeTarget } from '~/utils/nimbleUpgrades'
 import type { NimbleResultOptions } from './useNimbleActions'
@@ -96,6 +98,11 @@ export type BattleTile = BattleAction & {
   armorWhy?: string
   /** Nimble: the mishap a powered weapon or invention risks. */
   mishap?: { name: string; text: string }
+  /**
+   * Nimble: what it spends and how much of it the hero has (mana, the class resource, shadow
+   * minions), shown on its card so the player needn't look at the hero column first.
+   */
+  pool?: { label: string; left: number; max: number }
 }
 
 /** The odds fields of a sheet attack, as the tile's `odds`. */
@@ -289,6 +296,34 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     }
   })
 
+  const manaLeft = computed<BattleTile['pool']>(() => {
+    const m = sheet.value.mana
+    // A Spellblade has no pool, only the INT mana each Initiative brings.
+    const max = Math.max(m.max, encounterMana(sheet.value))
+    return max > 0 || m.temp > 0 ? { label: 'Mana', left: manaPool(sheet.value), max } : undefined
+  })
+  /** The class resource as a pool: a 'uses' resource counts what's spent, the rest what's left. */
+  const resourceLeft = computed<BattleTile['pool']>(() => {
+    const r = nimble.resource.value
+    if (!r || r.kind === 'info') return undefined
+    const res = sheet.value.resource
+    if (r.kind === 'crit') return { label: r.name, left: res.count ? 0 : 1, max: 1 }
+    if (r.kind === 'uses')
+      return { label: r.name, left: Math.max(0, r.max - res.count), max: r.max }
+    if (r.kind === 'judgment' || r.kind === 'rage')
+      return { label: `${r.diceName} Dice`, left: res.rolls.length, max: r.max }
+    return { label: r.name, left: res.count, max: r.max }
+  })
+  /** A spell's payment: mana, its pact's uses, or the Reaver's shadow minions. */
+  function spellPool(s: Castable): BattleTile['pool'] {
+    if (s.tier === 0) return undefined
+    if (s.usesMinions) {
+      const n = sheet.value.summons.filter((m) => m.def === 'shadow-minion').length
+      return { label: 'Shadow minions', left: n, max: n }
+    }
+    return s.usesPact ? resourceLeft.value : manaLeft.value
+  }
+
   const weapons = computed<BattleTile[]>(() => [
     ...nimble.attacks.value.map((w, i) => ({
       ...base,
@@ -308,6 +343,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       armorDice: w.armorDmg,
       armorWhy: w.armorWhy,
       ...(w.poweredBy ? { manaDice: manaDice.value } : {}),
+      ...(w.zealot ? { pool: manaLeft.value } : {}),
       ...(w.mishap ? { mishap: w.mishap } : {}),
       use: w.roll,
       ...up({ target: w.name, weapon: w.props }),
@@ -340,6 +376,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     const summonOf = new Map(spells.summonSpells.value.map((s) => [s.name, s]))
     const full = (summon: string) => !!summons.available.value.find((a) => a.id === summon)?.full
     const fields = (s: Castable) => ({
+      pool: spellPool(s),
       tier: s.tier,
       actions: s.actions,
       mana: s.tier > 0 && !s.usesPact && !s.usesMinions ? s.mana : 0,
@@ -617,7 +654,33 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       group: 'support' as const,
       offTurn: waiting.value && a.unavailable === '',
     }))
-    return [...attacks, ...support, ...triggerTiles()]
+    // The Lifebinding Spirit's heal (the Summons panel's card), beside its attack.
+    const spirit = summons.spirit.value
+    const heal: BattleTile[] = spirit
+      ? [
+          {
+            ...base,
+            key: 'summon:spirit-heal',
+            name: `${spirit.name} heals`,
+            kind: 'summon',
+            group: 'support',
+            actions: summons.spiritCost(),
+            detail: `${spirit.charges ?? 0} left`,
+            desc: summonById('lifebinding-spirit')?.desc ?? '',
+            offTurn: false,
+            pool: { label: 'Heals', left: spirit.charges ?? 0, max: spirit.charges ?? 0 },
+            unavailable: !spirit.charges
+              ? 'No heals left'
+              : !sheet.value.turnActive
+                ? 'Not your turn'
+                : summons.left.value < summons.spiritCost()
+                  ? 'No actions left'
+                  : '',
+            use: summons.spiritHeal,
+          },
+        ]
+      : []
+    return [...attacks, ...support, ...heal, ...triggerTiles()]
   })
 
   /**
@@ -637,6 +700,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         offTurn: false,
         unavailable: '',
         desc: r?.desc ?? '',
+        pool: resourceLeft.value,
         ...t,
       })
     if (r?.kind === 'power') {
@@ -737,6 +801,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           : res.count === 0 && !freeMove(m.desc)
             ? `No ${r!.name} left`
             : '',
+        pool: resourceLeft.value,
         use: () => nimble.useMove(m.name),
         ...up({ target: m.name }),
       })
@@ -748,6 +813,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         detail: [o.uses, o.costText].filter(Boolean).join(' · '),
         desc: o.text,
         unavailable: o.why,
+        pool: resourceLeft.value,
         use: o.use,
         ...up({ target: o.name }),
       })
@@ -948,6 +1014,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     )
     return [...rest, ...status].map((t) => ({
       ...t,
+      pool: t.pool ?? (t.mana > 0 ? manaLeft.value : undefined),
       keyValue: keyStatValue(sheet.value),
       use: undoable(t.name, t.use),
       choices: t.choices?.map((c) => ({ ...c, use: undoable(t.name, c.use) })),
