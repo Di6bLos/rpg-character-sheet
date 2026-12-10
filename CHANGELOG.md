@@ -16,15 +16,15 @@ against later work.
 - [x] Seed the official PF2e ORC monsters (1,377 from the open rulebooks, cited by book and
       page; `npm run seed:bestiary:pf2e`), give 5e and PF2e pool monsters the closest existing
       portrait (`data/bestiaryPortraits.ts`), and sort the pool by level or CR.
-- [ ] Apply `20261211130001`–`20261211130003` (level sort, PF2e bestiary ~3.3 MB, portraits) to
-      the hosted project, after #133's and #134's migrations; the PF2e seed is large, so apply it
-      through the Management API with a history row if `db push` fails.
+- [ ] Add more distinct bestiary portraits, especially for adult and ancient Pathfinder dragons
+      that currently share images, so different creatures are easier to distinguish.
+- [x] Apply `20261211130001`–`20261211130003` (level sort, PF2e bestiary and portraits) to
+      the hosted project.
 - [ ] Run `npm run dnd5e:data` in a checkout with the SRD PDF and wikidot cache and check it
       writes `spells.json` as committed: the 17 fixed SRD spells were patched with the
       generator's new stat-line code (`splitDuration`, `mendSpill`, the "Component:" label),
       since this checkout has neither source.
-- [ ] Apply `20261210140000_dnd5e_srd_bestiary.sql` (~500 KB) to the hosted project; `db push`
-      may fail on large migrations, so apply it through the Management API with a history row.
+- [x] Apply `20261210140000_dnd5e_srd_bestiary.sql` to the hosted project.
 - [ ] Review the old quick-action panel's open questions: one versus multiple open dropdowns,
       shadow tokens, a 390px phone check, and a browser check that the GM view hides the panel.
       The classic Party page has since been retired.
