@@ -2,7 +2,8 @@
 // from Oozejar's "Illustrated Bestiary" (CC BY-SA 4.0,
 // https://gourdin-konbo-club.itch.io/illustrated-bestiary), which was drawn for Cairn. Matches the
 // pack's file names to those monsters by name, writes each as a 256×256 WebP in
-// `public/monsters/<slug>.webp`, and lists them with their credit in
+// `public/monsters/<slug>.webp` plus a 768×768 copy in `public/monsters/large/` for the enlarged
+// view (`largePortrait`), and lists them with their credit in
 // `public/monsters/credits.json` and `public/monsters/CREDITS.md`. The GM's Guide monsters keep
 // their own portraits (`npm run monsters:portraits`).
 //
@@ -14,7 +15,7 @@
 // are committed. A thumbnail is a derivative, so it stays CC BY-SA 4.0.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BestiaryMonster } from '../data/nimble/bestiary'
 import { CAIRN_BESTIARY } from '../data/nimble/bestiaryCairn'
@@ -23,6 +24,7 @@ const ROOT = join(import.meta.dirname, '..')
 const OUTPUT_DIR = join(ROOT, 'public', 'monsters')
 const DEFAULT_DIR = join(ROOT, '.local', 'art', 'oozejar', 'Illustrated_Bestiary_Illustrations')
 const TARGET_SIZE = 256
+const LARGE_SIZE = 768
 const WEBP_QUALITY = 85
 /** Share of the square left empty around the subject. */
 const MARGIN = 0.06
@@ -85,17 +87,17 @@ function magick(args: string[]): string {
   return execFileSync('magick', args, { encoding: 'utf8' })
 }
 
-function thumbnail(src: string, dest: string) {
+function thumbnail(src: string, dest: string, size = TARGET_SIZE) {
   const [w = 0, h = 0] = magick([src, '-trim', '+repage', '-format', '%w %h', 'info:'])
     .trim()
     .split(' ')
     .map(Number)
   const tall = h > w * TALL
   const side = tall ? Math.max(w, Math.round(h * TALL_KEEP)) : Math.max(w, h)
-  const inner = TARGET_SIZE - 2 * Math.round(TARGET_SIZE * MARGIN)
+  const inner = size - 2 * Math.round(size * MARGIN)
   magick([
     '-size',
-    `${TARGET_SIZE}x${TARGET_SIZE}`,
+    `${size}x${size}`,
     BACKGROUND,
     '(',
     src,
@@ -155,7 +157,13 @@ function main() {
   }
   if (process.argv.includes('--dry')) return
 
-  for (const m of matches) thumbnail(join(dir, m.file), join(OUTPUT_DIR, `${m.slug}.webp`))
+  // Every credited portrait gets its enlarged copy too, so `largePortrait` never points at a
+  // missing or stale file.
+  mkdirSync(join(OUTPUT_DIR, 'large'), { recursive: true })
+  for (const m of matches) {
+    thumbnail(join(dir, m.file), join(OUTPUT_DIR, `${m.slug}.webp`))
+    thumbnail(join(dir, m.file), join(OUTPUT_DIR, 'large', `${m.slug}.webp`), LARGE_SIZE)
+  }
   const portraits = Object.fromEntries(matches.map((m) => [`/monsters/${m.slug}.webp`, m.art]))
   const creditsFile = join(OUTPUT_DIR, 'credits.json')
   const { images = {} } = existsSync(creditsFile)
