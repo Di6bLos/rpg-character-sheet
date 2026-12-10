@@ -1,13 +1,15 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { BESTIARY_PORTRAITS } from '../data/bestiaryPortraits'
 import { BESTIARY } from '../data/nimble/bestiary'
 import { CAIRN_BESTIARY, CAIRN_SOURCE_REF } from '../data/nimble/bestiaryCairn'
 import { MONSTER_TABLE } from '../data/nimble/monsters'
 import { matchArt, normalise, packName } from '../scripts/monster-art'
+import { WEB_ART, WEB_ART_MONSTERS, webArtPath } from '../scripts/monster-web-art'
 import { bestiaryPortraitPath, bestiaryRows } from '../utils/bestiary'
 import { findDice } from '../utils/dice'
-import { portraitCredit } from '../utils/monsterArt'
+import { largePortrait, portraitCredit } from '../utils/monsterArt'
 
 const cairn = CAIRN_BESTIARY.flatMap((f) => f.monsters)
 const official = BESTIARY.flatMap((f) => f.monsters)
@@ -73,5 +75,58 @@ describe('portraitCredit', () => {
     expect(portraitCredit('/monsters/cairn-wolf.webp')).toMatchObject({ author: 'Oozejar' })
     expect(portraitCredit('/monsters/goblin.webp')).toBeNull()
     expect(portraitCredit(null)).toBeNull()
+  })
+})
+
+describe('5e and PF2e pool portraits', () => {
+  const entries = Object.entries(BESTIARY_PORTRAITS)
+
+  it.each(entries.map(([slug, [path]]) => [slug, path] as const))('%s → %s exists', (_, path) => {
+    expect(existsSync(join(import.meta.dirname, '..', 'public', path))).toBe(true)
+  })
+
+  it('credits every web-art portrait, with a large copy', () => {
+    const web = new Set(entries.map(([, [path]]) => path).filter((p) => p.includes('/web-')))
+    expect(web.size).toBeGreaterThan(0)
+    for (const path of web) {
+      expect(portraitCredit(path)?.work, path).toMatch(/^(Wikimedia Commons|Pixabay)$/)
+      expect(
+        existsSync(join(import.meta.dirname, '..', 'public', largePortrait(path)!)),
+        path,
+      ).toBe(true)
+    }
+  })
+
+  it.each(WEB_ART.map((p) => [p.file, p] as const))(
+    '%s is open-licensed and attributed',
+    (_, p) => {
+      if (p.source === 'Pixabay') {
+        expect(p.licence).toBe('Pixabay Content License')
+        expect(p.pageUrl).toMatch(/^https:\/\/pixabay\.com\//)
+        expect(p.artist.trim()).not.toBe('')
+      } else {
+        expect(p.licence).toMatch(
+          /^(Public domain|No known copyright restrictions|CC0|CC BY(-SA)? [\d.]+)$/,
+        )
+        expect(p.pageUrl).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/)
+        expect(p.sourceFileUrl).toMatch(/^https:\/\/upload\.wikimedia\.org\//)
+      }
+      if (p.licence.startsWith('CC BY')) {
+        expect(p.artist.trim()).not.toBe('')
+        expect(p.licenceUrl).toMatch(/^https?:\/\/creativecommons\.org\//)
+      }
+      expect(portraitCredit(webArtPath(p.file))).toMatchObject({
+        illustration: p.title,
+        author: p.artist,
+        work: p.source,
+        license: p.licence,
+        publicDomain: p.source === 'Wikimedia Commons' && !p.licence.startsWith('CC BY'),
+      })
+    },
+  )
+
+  it('maps every web-art monster to a listed image', () => {
+    const files = new Set(WEB_ART.map((p) => p.file))
+    expect(Object.values(WEB_ART_MONSTERS).filter((f) => !files.has(f))).toEqual([])
   })
 })
