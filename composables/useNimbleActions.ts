@@ -1282,7 +1282,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const invention = inventions.value.find((i) => i.name === name)
     if (invention?.attack && offTurn.value) return report(`${name}: ${NOT_TURN}.`)
     const actions = mode === 'coil' ? 2 : mode === 'tether' ? 1 : (invention?.actions ?? 0)
-    if (mode ? left.value < actions : invention?.noActions)
+    // Plate and Jerkin ride a Defend: once it's taken, its action is already paid.
+    const defended =
+      (invention?.use === 'plate' || invention?.use === 'jerkin') &&
+      sheet.value.reactionsUsed.includes('Defend')
+    if (mode ? left.value < actions : invention?.noActions && !defended)
       return report(
         actions
           ? `${name} takes ${actions} action${actions === 1 ? '' : 's'}; you have ${left.value}.`

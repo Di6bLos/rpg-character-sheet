@@ -4,10 +4,11 @@
 // tap, SheetRuleList; KEY as the hero's number, NimbleRulesText), a Nimble tile's "Upgraded by"
 // (NimbleModifiers), why it is unavailable, its upcast stepper (a 5e spell: how to cast it),
 // its toggles (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4, Zealot, a target
-// status), then its picks (Opportunity Attack, Help, a Nimble spell's other costs) or one big
-// button that uses it. A 5e tile shows its cost ("Bonus Action") and its odds line. On a
-// phone it is a bottom sheet (UiDialog, closed by Escape, the backdrop or a swipe down);
-// elsewhere a popover under the tile. Using the action closes it. The tile is read live,
+// status), the readied Mana Dice (BattleManaDice) and a mishap it risks, then its picks (Opportunity Attack, Help, a Nimble spell's other costs) or one big
+// button that uses it. A 5e tile shows its cost ("Bonus Action") and its odds line; a Nimble
+// attack its damage through the target's armor (SheetDmg). On a phone it is a bottom sheet
+// (UiDialog, closed by Escape, the backdrop or a swipe down); elsewhere a popover under the
+// tile, which desktop opens from the tile's corner button. Using the action closes it. The tile is read live,
 // so an action that becomes unavailable while open disables the button.
 import type { BattleChoice, BattleTile } from '~/composables/useBattleActions'
 import { guarded, oddsLine, tileButton, tileSub } from '~/utils/battleActions'
@@ -92,7 +93,10 @@ const swipe = computed(() =>
       <dl class="det__facts">
         <div v-for="f in facts" :key="f.label" class="det__fact">
           <dt>{{ f.label }}</dt>
-          <dd>{{ f.value }}</dd>
+          <dd v-if="f.label === 'Damage' && a.armorDice">
+            <SheetDmg :dmg="f.value" :armor-dmg="a.armorDice" :why="a.armorWhy" />
+          </dd>
+          <dd v-else>{{ f.value }}</dd>
         </div>
       </dl>
       <p v-if="a.ruleParts?.length" class="det__desc"><SheetRuleList :parts="a.ruleParts" /></p>
@@ -105,7 +109,9 @@ const swipe = computed(() =>
         :summon="a.upgrades.summon"
         :weapon="a.upgrades.weapon"
       />
+      <NimbleMishap v-if="a.mishap" :name="a.mishap.name" :text="a.mishap.text" />
       <p v-if="button.reason" class="det__why" role="status">{{ button.reason }}</p>
+      <BattleManaDice v-if="a.manaDice" :dice="a.manaDice" :disabled="readonly" />
 
       <BattleCastWith
         v-if="a.castWith && a.castWith.options.length > 1"
@@ -166,7 +172,9 @@ const swipe = computed(() =>
 }
 
 .det--pop {
-  width: min(300px, calc(100vw - 32px));
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
   padding: 4px;
 }
 
