@@ -36,8 +36,16 @@ const summary = computed(() => {
 })
 
 function nextSession(id: string) {
-  const at = store.byId(id)?.next_session_at
-  return at ? `next session ${sessionDate(at)}` : undefined
+  const c = store.byId(id)
+  const at = c?.next_session_at
+  return (
+    [
+      at ? `next session ${sessionDate(at)}` : '',
+      c?.recording_notice_at ? 'sessions may be recorded' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ') || undefined
+  )
 }
 
 // --- Join a table ---------------------------------------------------------------------------
@@ -61,6 +69,7 @@ function inviteMeta(invite: PendingInvite) {
     `${invite.inviterName} invited you`,
     systemLabel(invite.campaign.system),
     when ? `starts ${sessionDate(when)}` : '',
+    invite.campaign.recording_notice_at ? 'sessions may be recorded' : '',
   ]
     .filter(Boolean)
     .join(' · ')

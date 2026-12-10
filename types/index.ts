@@ -72,6 +72,28 @@ export interface Campaign {
   created_at: string
   /** Players' rolls show on every board in the campaign (the GM's switch). */
   share_dice: boolean
+  /** The GM confirmed telling the players that sessions may be recorded. */
+  recording_notice_at: string | null
+  /** A session recording is running since then. */
+  recording_since: string | null
+}
+
+export type RecordingStatus = 'recording' | 'processing' | 'done' | 'failed'
+
+/** A GM's session recording (`session_recordings`, GM-only) and its recap. */
+export interface SessionRecording {
+  id: string
+  campaign_id: string
+  gm_id: string
+  status: RecordingStatus
+  mime: string
+  started_at: string
+  ended_at: string | null
+  duration_ms: number
+  chunk_count: number
+  journal_entry_id: string | null
+  error: string | null
+  audio_deleted: boolean
 }
 
 export interface CampaignMember {
@@ -104,7 +126,7 @@ export interface CampaignInvite {
 }
 
 export interface PendingInvite extends CampaignInvite {
-  campaign: Pick<Campaign, 'name' | 'system' | 'next_session_at'>
+  campaign: Pick<Campaign, 'name' | 'system' | 'next_session_at' | 'recording_notice_at'>
   inviterName: string
 }
 
