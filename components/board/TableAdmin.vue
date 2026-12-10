@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // GM console: invites, the players table, next session date, the table dice switch
-// (DiceShareSwitch) and deleting the campaign.
+// (DiceShareSwitch), the note that sessions may be recorded, and deleting the campaign.
 import type { RosterEntry } from '~/types'
 import { heroArmor } from '~/utils/nimbleConditions'
 import { plural, toLocalInput } from '~/utils/format'
+import { RECORDING_NOTICE } from '~/utils/sessionRecording'
 
 const auth = useAuthStore()
 const store = useCampaignStore()
@@ -219,6 +220,9 @@ async function confirmDeleteCampaign() {
       <button type="submit" class="btn btn--ghost">Save date</button>
     </form>
     <BattleDiceShareSwitch class="table-admin__dice" />
+    <p v-if="campaign?.recording_notice_at" class="small muted">
+      {{ RECORDING_NOTICE }} Players see this on the campaign list.
+    </p>
   </section>
 
   <section v-if="campaign" class="panel danger" aria-labelledby="danger-h">

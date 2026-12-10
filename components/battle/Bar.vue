@@ -10,6 +10,8 @@
 // its unread badge) and Scribe; then "Sheet ↗" for players, or the GM's ⋯ menu (GmPhoneMenu:
 // Previous turn, the encounter tools, the initiative rules and End encounter). Next turn
 // and New round are on the GM's turn bar there.
+// After the tabs, the session recorder (BoardRecorder): the GM's Record button, or the
+// "Recording" sign everyone else sees while the GM records.
 // On touch desktops the desktop bar's controls grow to 44px targets.
 import type { useInitiative } from '~/composables/useInitiative'
 import type { DrawerTab } from '~/composables/useBattleRight'
@@ -133,6 +135,8 @@ const endOpen = ref(false)
         }}</span>
       </NuxtLink>
     </nav>
+
+    <BoardRecorder />
 
     <span class="bar__space" />
 
