@@ -14,7 +14,7 @@
 // are committed. A thumbnail is a derivative, so it stays CC BY-SA 4.0.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BestiaryMonster } from '../data/nimble/bestiary'
 import { CAIRN_BESTIARY } from '../data/nimble/bestiaryCairn'
@@ -157,9 +157,17 @@ function main() {
 
   for (const m of matches) thumbnail(join(dir, m.file), join(OUTPUT_DIR, `${m.slug}.webp`))
   const portraits = Object.fromEntries(matches.map((m) => [`/monsters/${m.slug}.webp`, m.art]))
-  const credits = { credit: CREDIT, portraits }
-  writeFileSync(join(OUTPUT_DIR, 'credits.json'), `${JSON.stringify(credits, null, 2)}\n`)
-  writeFileSync(join(OUTPUT_DIR, 'CREDITS.md'), creditsMarkdown(matches))
+  const creditsFile = join(OUTPUT_DIR, 'credits.json')
+  const { images = {} } = existsSync(creditsFile)
+    ? JSON.parse(readFileSync(creditsFile, 'utf8'))
+    : {}
+  const credits = { credit: CREDIT, portraits, images }
+  writeFileSync(creditsFile, `${JSON.stringify(credits, null, 2)}\n`)
+  const mdFile = join(OUTPUT_DIR, 'CREDITS.md')
+  const md = existsSync(mdFile) ? readFileSync(mdFile, 'utf8') : ''
+  const commons = md.indexOf('## Wikimedia Commons images')
+  const tail = commons === -1 ? '' : `\n${md.slice(commons)}`
+  writeFileSync(mdFile, creditsMarkdown(matches) + tail)
 }
 
 if (process.argv[1]?.endsWith('monster-art.ts')) main()

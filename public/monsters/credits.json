@@ -130,5 +130,1943 @@
     "/monsters/cairn-wolf.webp": "Wolf",
     "/monsters/cairn-wood-troll.webp": "Wood Troll",
     "/monsters/cairn-wyvern.webp": "Wyvern"
+  },
+  "images": {
+    "/monsters/web-202004-pachycephalosaurus-wyomingensis.webp": {
+      "title": "202004 Pachycephalosaurus wyomingensis",
+      "artist": "DataBase Center for Life Science (DBCLS)",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:202004_Pachycephalosaurus_wyomingensis.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-202006-plesiosaurus-dolichodeirus.webp": {
+      "title": "202006 Plesiosaurus dolichodeirus",
+      "artist": "DataBase Center for Life Science (DBCLS)",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:202006_Plesiosaurus_dolichodeirus.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-47a6bb2c.webp": {
+      "title": "Котарбинский Водяная-нимфа",
+      "artist": "Wilhelm Kotarbiński",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:%D0%9A%D0%BE%D1%82%D0%B0%D1%80%D0%B1%D0%B8%D0%BD%D1%81%D0%BA%D0%B8%D0%B9_%D0%92%D0%BE%D0%B4%D1%8F%D0%BD%D0%B0%D1%8F-%D0%BD%D0%B8%D0%BC%D1%84%D0%B0.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-a-billy-goat-with-long-horns-wood-engrav.webp": {
+      "title": "A billy goat with long horns. Wood engraving. Wellcome V0021554",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:A_billy_goat_with_long_horns._Wood_engraving._Wellcome_V0021554.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-a-congo-floor-maggot-auchmeromyia-luteol.webp": {
+      "title": "A Congo floor maggot (Auchmeromyia luteola). Coloured drawin Wellco…",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:A_Congo_floor_maggot_(Auchmeromyia_luteola)._Coloured_drawin_Wellcome_V0022574ETL.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-a-dragonfly-on-a-lotus-flower-nelumbo-sp.webp": {
+      "title": "A dragonfly on a lotus flower (Nelumbo species) held above Wellcome…",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:A_dragonfly_on_a_lotus_flower_(Nelumbo_species)_held_above_Wellcome_V0043838.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-a-giant-seated-in-a-landscape-sometimes.webp": {
+      "title": "A Giant Seated in a Landscape, sometimes called 'The Colossus' MET…",
+      "artist": "Francisco Goya",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "url": "https://commons.wikimedia.org/wiki/File:A_Giant_Seated_in_a_Landscape,_sometimes_called_%27The_Colossus%27_MET_dp35.42.R.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-a-horse-coloured-wood-engraving-wellcome.webp": {
+      "title": "A horse. Coloured wood engraving. Wellcome V0021352",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:A_horse._Coloured_wood_engraving._Wellcome_V0021352.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-a-mermaid-with-measuring-scale-line-engr.webp": {
+      "title": "A mermaid, with measuring scale. Line engraving by B. Cole, Wellcom…",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:A_mermaid,_with_measuring_scale._Line_engraving_by_B._Cole,_Wellcome_V0007464ER.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-a-red-deer-stag-rutting-on-a-hill-by-bal.webp": {
+      "title": "A red deer stag rutting on a hill by Balmoral Castle. Colour Wellco…",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:A_red_deer_stag_rutting_on_a_hill_by_Balmoral_Castle._Colour_Wellcome_V0021540.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-ab127-chrysopelea-ornata.webp": {
+      "title": "AB127 - Chrysopelea ornata",
+      "artist": "Unknown artist",
+      "license": "CC BY-SA 2.5",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5/in/deed.en",
+      "url": "https://commons.wikimedia.org/wiki/File:AB127_-_Chrysopelea_ornata.JPG",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-abdarainurus-lmr.webp": {
+      "title": "Abdarainurus LMR",
+      "artist": "Levi Martinez-Reza",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Abdarainurus_LMR.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-albrecht-durer-the-rhinoceros-wga7197.webp": {
+      "title": "Albrecht Dürer - The Rhinoceros - WGA7197",
+      "artist": "Albrecht Dürer",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Albrecht_D%C3%BCrer_-_The_Rhinoceros_-_WGA7197.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-allosaurus-bw-mirrored.webp": {
+      "title": "Allosaurus BW mirrored",
+      "artist": "Nobu Tamura, edited by Rlevente",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Allosaurus_BW_mirrored.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-anonymous-upper-rhine-saint-anthony-torm.webp": {
+      "title": "Anonymous (Upper Rhine) Saint Anthony, tormented by demons",
+      "artist": "Anonymous (Upper Rhine)",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Anonymous_(Upper_Rhine)_Saint_Anthony,_tormented_by_demons.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-archelon-ischyros-wieland-1896.webp": {
+      "title": "Archelon ischyros Wieland, 1896",
+      "artist": "vi:User:Tran Trong Nhan chụp từ sách cũ",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Archelon_ischyros_Wieland,_1896.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-baal-demon.webp": {
+      "title": "Baal (Demon)",
+      "artist": "Louis Le Breton",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Baal_(Demon).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-bandicota-bengalensis-hardwicke.webp": {
+      "title": "Bandicota bengalensis Hardwicke",
+      "artist": "Thomas Hardwicke",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Bandicota_bengalensis_Hardwicke.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-bannik.webp": {
+      "title": "Bannik",
+      "artist": "Ivan Bilibin",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Bannik.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-barbarylionb1898bw.webp": {
+      "title": "BarbaryLionB1898bw",
+      "artist": "Holder, Joseph Bassett , 1824-1888 -- Editor / Wood, J. G. (John George), 182…",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:BarbaryLionB1898bw.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-beheading-fac-simile-of-a-miniature-on-w.webp": {
+      "title": "Beheading Fac simile of a Miniature on Wood in the Cosmographie Uni…",
+      "artist": "Unknown artist",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Beheading_Fac_simile_of_a_Miniature_on_Wood_in_the_Cosmographie_Universelle_of_Munster_in_folio_Basle_1552.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-behemoth-and-leviathan-butts-set.webp": {
+      "title": "Behemoth and Leviathan Butts set",
+      "artist": "William Blake",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Behemoth_and_Leviathan_Butts_set.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-black-dog-by-vasilios-markousis-2015.webp": {
+      "title": "Black Dog by Vasilios Markousis 2015",
+      "artist": "Vmarkousis",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Black_Dog_by_Vasilios_Markousis_2015.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-brehm-vii-331-python-sebae.webp": {
+      "title": "Brehm VII 331 - Python sebae",
+      "artist": "WolfgangRieger",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Brehm_VII_331_-_Python_sebae.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-brehms-het-leven-der-dieren-zoogdieren-o.webp": {
+      "title": "Brehms Het Leven der Dieren Zoogdieren Orde 4 Gevlekte Hyena (Hyaen…",
+      "artist": "Alfred Brehm",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Brehms_Het_Leven_der_Dieren_Zoogdieren_Orde_4_Gevlekte_Hyena_(Hyaena_crocuto).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-brockhaus-and-efron-encyclopedic-diction.webp": {
+      "title": "Brockhaus and Efron Encyclopedic Dictionary b85 135-2",
+      "artist": "painter from Brockhaus and Efron Encyclopedic Dictionary",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Brockhaus_and_Efron_Encyclopedic_Dictionary_b85_135-2.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-carnotaurus-life-restoration-mirrored.webp": {
+      "title": "Carnotaurus life restoration (mirrored)",
+      "artist": "Lida Xing and Yi Liu",
+      "license": "CC BY 2.5",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+      "url": "https://commons.wikimedia.org/wiki/File:Carnotaurus_life_restoration_(mirrored).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-cerberus-blake.webp": {
+      "title": "Cerberus-Blake",
+      "artist": "William Blake",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Cerberus-Blake.jpeg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-champion-pilz-vintage-illustration-16502.webp": {
+      "title": "Champion-pilz-vintage-illustration-1650273329VY3",
+      "artist": "Unknown artist",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Champion-pilz-vintage-illustration-1650273329VY3.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-chien-de-berger-buffon.webp": {
+      "title": "Chien de berger (Buffon)",
+      "artist": "Georges-Louis Leclerc Buffon + Jacques de Sève",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Chien_de_berger_(Buffon).jpeg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-chimalli-ahuizotl-weltmuseum-vienna-sket.webp": {
+      "title": "Chimalli Ahuizotl Weltmuseum Vienna sketch",
+      "artist": "PauloCalvo",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Chimalli_Ahuizotl_Weltmuseum_Vienna_sketch.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-comparative-zoology-structural-and-syste.webp": {
+      "title": "Comparative zoology, structural and systematic - for use in schools…",
+      "artist": "Internet Archive Book Images",
+      "license": "No known copyright restrictions",
+      "licenseUrl": "https://www.flickr.com/commons/usage/",
+      "url": "https://commons.wikimedia.org/wiki/File:Comparative_zoology,_structural_and_systematic_-_for_use_in_schools_and_colleges_(1883)_(20671111295).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-compsognathus-conty.webp": {
+      "title": "Compsognathus Conty",
+      "artist": "Conty",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Compsognathus_Conty.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-cortona-guardian-angel-01.webp": {
+      "title": "Cortona Guardian Angel 01",
+      "artist": "Pietro da Cortona",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Cortona_Guardian_Angel_01.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-court-jester-stockholm.webp": {
+      "title": "Court jester stockholm",
+      "artist": "anonymous",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Court_jester_stockholm.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-dante-gabriel-rossetti-how-they-met-them.webp": {
+      "title": "Dante Gabriel Rossetti - How They Met Themselves (1864)",
+      "artist": "Dante Gabriel Rossetti",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Dante_Gabriel_Rossetti_-_How_They_Met_Themselves_(1864).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-deinonychus-bw.webp": {
+      "title": "Deinonychus BW",
+      "artist": "Nobu Tamura",
+      "license": "CC BY 2.5",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+      "url": "https://commons.wikimedia.org/wiki/File:Deinonychus_BW.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-deinosuchus-hatcheri.webp": {
+      "title": "Deinosuchus hatcheri",
+      "artist": "Stanton F. Fink",
+      "license": "CC BY 2.5",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+      "url": "https://commons.wikimedia.org/wiki/File:Deinosuchus_hatcheri.JPG",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-dinohyus-hollandi.webp": {
+      "title": "Dinohyus hollandi",
+      "artist": "Carioca",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+      "url": "https://commons.wikimedia.org/wiki/File:Dinohyus_hollandi.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-domovoi.webp": {
+      "title": "Domovoi",
+      "artist": "Ivan Bilibin",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Domovoi.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-dragon-1590.webp": {
+      "title": "Dragon, 1590",
+      "artist": "Anonymous Unknown author",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Dragon,_1590.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-dragon-by-paolo-uccello.webp": {
+      "title": "Dragon by Paolo Uccello",
+      "artist": "Paolo Uccello",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Dragon_by_Paolo_Uccello.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-drake-ofash-arms.webp": {
+      "title": "Drake (ofAsh) Arms",
+      "artist": "Lobsterthermidor",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Drake_(ofAsh)_Arms.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-eb1911-lizard-fig-1-frilled-lizard-chlam.webp": {
+      "title": "EB1911 - Lizard - Fig. 1.—Frilled Lizard (Chlamydosaurus kingi)",
+      "artist": "Anonymous Unknown author",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:EB1911_-_Lizard_-_Fig._1.%E2%80%94Frilled_Lizard_(Chlamydosaurus_kingi).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-edible-and-poisonous-mushrooms-pl-1-8515.webp": {
+      "title": "Edible and poisonous mushrooms (PL. 1) (8515006453)",
+      "artist": "Cooke, M. C.; Society for Promoting Christian Knowledge (Great Britain)",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Edible_and_poisonous_mushrooms_(PL._1)_(8515006453).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-elasmosaurus2.webp": {
+      "title": "Elasmosaurus2",
+      "artist": "ArthurWeasley",
+      "license": "CC BY 2.5",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+      "url": "https://commons.wikimedia.org/wiki/File:Elasmosaurus2.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-electric-eel.webp": {
+      "title": "Electric Eel",
+      "artist": "Unknown artist",
+      "license": "CC BY 2.5",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+      "url": "https://commons.wikimedia.org/wiki/File:Electric_Eel.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-furies-from-a-painted-vase-greek-mytholo.webp": {
+      "title": "Furies (from a painted vase). - Greek mythology systematized",
+      "artist": "Illustrated by Engravings on Wood.",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Furies_(from_a_painted_vase)._-_Greek_mythology_systematized.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-gardenhesperides-burnejones.webp": {
+      "title": "GardenHesperides BurneJones",
+      "artist": "Edward Burne-Jones",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:GardenHesperides_BurneJones.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-gawain-and-the-green-knight.webp": {
+      "title": "Gawain and the Green Knight",
+      "artist": "Unknown artist",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Gawain_and_the_Green_Knight.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-gericault-style-of-grey-charger-harnesse.webp": {
+      "title": "Géricault (style of) - Grey Charger Harnessed with Blue Trappings,…",
+      "artist": "Unknown; in the style of Théodore Géricault",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:G%C3%A9ricault_(style_of)_-_Grey_Charger_Harnessed_with_Blue_Trappings,_35.267.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-goble-book-of-fairy-poetry024lupracaun-o.webp": {
+      "title": "Goble-Book of Fairy Poetry024Lupracaun or Fairy Shoemaker",
+      "artist": "Author:",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Goble-Book_of_Fairy_Poetry024Lupracaun_or_Fairy_Shoemaker.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-grizzly-bear-ursus-ferox-from-the-vivipa.webp": {
+      "title": "Grizzly Bear (Ursus ferox) from the viviparous quadrupeds of North…",
+      "artist": "Free Public Domain Illustrations by rawpixel",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Grizzly_Bear_(Ursus_ferox)_from_the_viviparous_quadrupeds_of_North_America_(1845)_illustrated_by_John_Woodhouse_Audubon_(1812-1862).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-haeckel-chiroptera-chrotopterus-auritus.webp": {
+      "title": "Haeckel Chiroptera Chrotopterus auritus",
+      "artist": "Ernst Haeckel",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Haeckel_Chiroptera_Chrotopterus_auritus.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-harvey-w-1001-nights-3.webp": {
+      "title": "Harvey W, 1001 nights (3)",
+      "artist": "William Harvey (1796–1866)",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Harvey_W,_1001_nights_(3).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-hokusai-dragon.webp": {
+      "title": "Hokusai Dragon",
+      "artist": "Katsushika Hokusai",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Hokusai_Dragon.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-hokusai-tengu.webp": {
+      "title": "Hokusai tengu",
+      "artist": "Katsushika Hokusai",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Hokusai_tengu.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-horae-serenae-edward-john-poynter.webp": {
+      "title": "Horae Serenae - Edward John Poynter",
+      "artist": "Edward Poynter",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Horae_Serenae_-_Edward_John_Poynter.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-houghton-swi-607-23-ouresiphoites-helvet.webp": {
+      "title": "Houghton Swi 607.23 - Ouresiphoítes helveticus, fig X (cropped)",
+      "artist": "Johann Jakob Scheuchzer (author)",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Houghton_Swi_607.23_-_Ouresipho%C3%ADtes_helveticus,_fig_X_(cropped).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-hyaenodon-heinrich-harder.webp": {
+      "title": "Hyaenodon Heinrich Harder",
+      "artist": "Heinrich Harder",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Hyaenodon_Heinrich_Harder.jpeg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-ichabods-chase.webp": {
+      "title": "Ichabods chase",
+      "artist": "F.O.C. Darley",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Ichabods_chase.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-iguanodon-bernissartensis-hutchinson-198.webp": {
+      "title": "Iguanodon bernissartensis- Hutchinson 1983, Plate XII, \"A Gigantic…",
+      "artist": "J. Smit",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Iguanodon_bernissartensis-_Hutchinson_1983,_Plate_XII,_%22A_Gigantic_Dinosaur,_Iguanodon_Bernissartensis.%22_05.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-illustration-of-a-brownie-by-alice-b-woo.webp": {
+      "title": "Illustration of a brownie by Alice B Woodward",
+      "artist": "Alice B Woodward",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Illustration_of_a_brownie_by_Alice_B_Woodward.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-image-from-page-342-of-introduction-to-z.webp": {
+      "title": "Image from page 342 of \"Introduction to zoology; a guide to the stu…",
+      "artist": "Internet Archive Book Images",
+      "license": "No known copyright restrictions",
+      "licenseUrl": "https://www.flickr.com/commons/usage/",
+      "url": "https://commons.wikimedia.org/wiki/File:Image_from_page_342_of_%22Introduction_to_zoology;_a_guide_to_the_study_of_animals,_for_the_use_of_secondary_schools;%22_(1900)_(14598479339).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-india-calcutta-kalighat-painting-19th-ce.webp": {
+      "title": "India, Calcutta, Kalighat painting, 19th century - Winged Apsara wi…",
+      "artist": "anonymous",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "url": "https://commons.wikimedia.org/wiki/File:India,_Calcutta,_Kalighat_painting,_19th_century_-_Winged_Apsara_with_a_Horn_-_2003.135.a_-_Cleveland_Museum_of_Art.tif",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-jabberwocky.webp": {
+      "title": "Jabberwocky",
+      "artist": "John Tenniel",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Jabberwocky.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-jack-the-devil-penny-dreadfuls-1838.webp": {
+      "title": "Jack the Devil Penny Dreadfuls 1838",
+      "artist": "Penny Dreadful Newspaper",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Jack_the_Devil_Penny_Dreadfuls_1838.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-john-james-audubon-washington-sea-eagle.webp": {
+      "title": "John James Audubon - Washington Sea Eagle",
+      "artist": "John James Audubon",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:John_James_Audubon_-_Washington_Sea_Eagle.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-keir-shanahmeh-rustam-white-div.webp": {
+      "title": "Keir-Shanahmeh-Rustam-White-Div",
+      "artist": "Unknown artist Unknown artist",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Keir-Shanahmeh-Rustam-White-Div.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-keulemans-common-fox.webp": {
+      "title": "Keulemans common fox",
+      "artist": "Mivart, St. George Jackson, 1827-1900",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Keulemans_common_fox.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-kikimora.webp": {
+      "title": "Kikimora",
+      "artist": "Ivan Bilibin",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Kikimora.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-knight-tylosaurus.webp": {
+      "title": "Knight Tylosaurus",
+      "artist": "Charles Robert Knight",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Knight_Tylosaurus.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-kuniyoshi-utagawa-dragon-2.webp": {
+      "title": "Kuniyoshi Utagawa, Dragon 2",
+      "artist": "Utagawa Kuniyoshi",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Kuniyoshi_Utagawa,_Dragon_2.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-kyoka-hyaku-monogatari-kappa.webp": {
+      "title": "Kyoka Hyaku-Monogatari Kappa",
+      "artist": "竜斎閑人正澄 (Japanese)",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Kyoka_Hyaku-Monogatari_Kappa.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-le-chat-des-chartreux-chartreux-cat-feli.webp": {
+      "title": "Le Chat des Chartreux - Chartreux Cat- Felis silvestris catus - Gal…",
+      "artist": "De Sève (dessin), Lempereur (gravure)",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Le_Chat_des_Chartreux_-_Chartreux_Cat-_Felis_silvestris_catus_-_Gallica_-_ark_12148-btv1b2300253d-f6.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-leopard-seal-1844.webp": {
+      "title": "Leopard Seal 1844",
+      "artist": "Benjamin Waterhouse Hawkins (1807–1894)",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Leopard_Seal_1844.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-majungasaurus-90ejv.webp": {
+      "title": "Majungasaurus 90EJV",
+      "artist": "Conty",
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Majungasaurus_90EJV.JPG",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-mari-lwyd-cartoon.webp": {
+      "title": "Mari Lwyd Cartoon",
+      "artist": "Western Mail",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Mari_Lwyd_Cartoon.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-matsuri-yatai-dragon-hokusaikan-obuse.webp": {
+      "title": "Matsuri Yatai Dragon (Hokusaikan Obuse)",
+      "artist": "Katsushika Hokusai",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Matsuri_Yatai_Dragon_(Hokusaikan_Obuse).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-megalania-varanus-priscus.webp": {
+      "title": "Megalania (Varanus priscus)",
+      "artist": "ARC CoE CABAH",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Megalania_(Varanus_priscus).png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-met-56-121-2-162292.webp": {
+      "title": "MET 56 121 2 162292",
+      "artist": "Katsushika Hokusai",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "url": "https://commons.wikimedia.org/wiki/File:MET_56_121_2_162292.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-meyers-b12-s0947b.webp": {
+      "title": "Meyers b12 s0947b",
+      "artist": "Signiert: E. Volkers",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Meyers_b12_s0947b.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-mosasaurus-missouriensis-paleoart.webp": {
+      "title": "Mosasaurus missouriensis paleoart",
+      "artist": "Corbin Rainbolt",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Mosasaurus_missouriensis_paleoart.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-musk-beetle-illustration-by-lina-burger.webp": {
+      "title": "Musk beetle illustration by Lina Burger",
+      "artist": "Lina Burger/Hermann Seemann Nachfolger",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Musk_beetle_illustration_by_Lina_Burger.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-mygalomorphae-pinktoe-tarantula.webp": {
+      "title": "Mygalomorphae(Pinktoe tarantula)",
+      "artist": "Free Public Domain Illustrations by rawpixel",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Mygalomorphae(Pinktoe_tarantula).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-nornsweaving.webp": {
+      "title": "Nornsweaving",
+      "artist": "Unknown artist",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Nornsweaving.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-octopus-ornatus-gould.webp": {
+      "title": "Octopus ornatus Gould",
+      "artist": "Jay Drayton",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Octopus_ornatus_Gould.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-parasaurolophuspic-steveoc.webp": {
+      "title": "Parasaurolophuspic steveoc",
+      "artist": "Steveoc86, derivative work by Crisco 1492",
+      "license": "CC BY 2.5",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+      "url": "https://commons.wikimedia.org/wiki/File:Parasaurolophuspic_steveoc.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-pasta-brontosaurus.webp": {
+      "title": "Pasta-Brontosaurus",
+      "artist": "Charles Robert Knight",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Pasta-Brontosaurus.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-pegasus-psf.webp": {
+      "title": "Pegasus (PSF)",
+      "artist": "Pearson Scott Foresman",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Pegasus_(PSF).png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-peter-nicolai-arbo-valkyrjen-nasjonalmus.webp": {
+      "title": "Peter Nicolai Arbo - Valkyrjen - Nasjonalmuseet - NG.M.00259",
+      "artist": "Peter Nicolai Arbo",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Peter_Nicolai_Arbo_-_Valkyrjen_-_Nasjonalmuseet_-_NG.M.00259.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-phorusrhacos-04985.webp": {
+      "title": "Phorusrhacos 04985",
+      "artist": "Conty",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Phorusrhacos_04985.JPG",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-phorusrhacos-longissimusdb24.webp": {
+      "title": "Phorusrhacos longissimusDB24",
+      "artist": "ДиБгд",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Phorusrhacos_longissimusDB24.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-pixabay-africa-2028208.webp": {
+      "title": "Africa, african",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/africa-african-animal-baboon-2028208/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-anaconda-2356239.webp": {
+      "title": "Anaconda, line",
+      "artist": "SilviaP_Design",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/anaconda-line-choke-snake-reptile-2356239/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-angel-of-death-7485591.webp": {
+      "title": "Angel of death, logo",
+      "artist": "-s-e-r-a-k-a-r-t-",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/angel-of-death-logo-design-tribal-7485591/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-animal-1296664.webp": {
+      "title": "Animal, boa",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/animal-boa-constrictor-snake-1296664/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-animal-1298898.webp": {
+      "title": "Animal, rat snake",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/animal-rat-snake-reptile-snake-1298898/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-animal-2027043.webp": {
+      "title": "Animal, nature",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/animal-beast-creature-dragon-drake-2027043/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-animal-2027341.webp": {
+      "title": "Animal, camouflage",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/animal-camouflage-chameleon-lizard-2027341/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-animal-2027685.webp": {
+      "title": "Animal, fish",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/animal-fish-ocean-sea-seahorse-2027685/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-animal-2029741.webp": {
+      "title": "Animal, nature",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/animal-beast-creature-dragon-drake-2029741/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-armor-1297380.webp": {
+      "title": "Armor, armour",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/armor-armour-knight-people-soldier-1297380/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-atlas-7337047.webp": {
+      "title": "Atlas, world",
+      "artist": "GDJ",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/atlas-world-greek-mythology-titan-7337047/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-badger-37755.webp": {
+      "title": "Badger, animal",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/badger-animal-wildlife-fauna-37755/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-bats-4512156.webp": {
+      "title": "Bats, nature",
+      "artist": "GDJ",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/bats-wings-line-art-flying-animals-4512156/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-beetle-6514243.webp": {
+      "title": "Beetle, insect",
+      "artist": "Ridderhof",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/beetle-insect-entomology-bug-6514243/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-bird-47935.webp": {
+      "title": "Bird, eagle",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/bird-eagle-falcon-feather-nature-47935/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-bird-7896081.webp": {
+      "title": "Bird, hawk",
+      "artist": "ZAIDoopro",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/bird-hawk-ornithology-drawing-7896081/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-blood-letting-2025081.webp": {
+      "title": "Blood-letting, healing",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/blood-letting-healing-leech-medical-2025081/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-boar-38001.webp": {
+      "title": "Boar, wild",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/boar-wild-animal-wildlife-tusk-38001/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-camel-48445.webp": {
+      "title": "Camel, animal",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/camel-animal-livestock-mammal-48445/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-carthorse-153045.webp": {
+      "title": "Carthorse, horse",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/carthorse-horse-heavy-horse-153045/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-cat-8157889.webp": {
+      "title": "Cat, pet",
+      "artist": "eddydsgn",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/cat-pet-black-cat-feline-face-8157889/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-cockroach-3346121.webp": {
+      "title": "Cockroach, bug",
+      "artist": "Parker_West",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/cockroach-bug-insect-pest-gogga-3346121/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-common-raven-6293659.webp": {
+      "title": "Common raven, raven",
+      "artist": "Vizetelly",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/common-raven-raven-bird-corvid-6293659/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-crab-42880.webp": {
+      "title": "Crab, crustacean",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/crab-crustacean-shellfish-seafood-42880/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-crab-7965361.webp": {
+      "title": "Crab, hermit crab",
+      "artist": "flutie8211",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/crab-hermit-crab-shell-nature-7965361/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-creature-2029421.webp": {
+      "title": "Creature, faery",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/creature-faery-fairy-fantasy-2029421/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-cupid-161646.webp": {
+      "title": "Cupid, devil",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/cupid-devil-fire-imp-people-161646/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dance-of-death-155250.webp": {
+      "title": "Dance of death, danse macabre",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/dance-of-death-danse-macabre-dance-155250/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-demon-1296505.webp": {
+      "title": "Demon, devil",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/demon-devil-face-halloween-head-1296505/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-demon-161049.webp": {
+      "title": "Demon, devil",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/demon-devil-hell-inferno-lucifer-161049/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-demon-161607.webp": {
+      "title": "Demon, devil",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/demon-devil-evil-monster-alien-161607/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-demon-1976326.webp": {
+      "title": "Demon, zombie demon",
+      "artist": "darksouls1",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/demon-zombie-demon-zombie-evil-1976326/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-devil-307138.webp": {
+      "title": "Devil, evil",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/devil-evil-demon-monster-wings-307138/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-devil-33929.webp": {
+      "title": "Devil, wings",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/devil-wings-horns-pointing-evil-33929/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-devil-7469362.webp": {
+      "title": "Devil, satan",
+      "artist": "GDJ",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/devil-satan-demon-silhouette-evil-7469362/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dino-2025776.webp": {
+      "title": "Dino, dinosaur",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/dino-dinosaur-triceratops-2025776/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dinosaur-9221768.webp": {
+      "title": "Dinosaur, ankylosaurus",
+      "artist": "flutie8211",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/dinosaur-ankylosaurus-nature-dino-9221768/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dog-2422562.webp": {
+      "title": "Dog, animal",
+      "artist": "ractapopulous",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/dog-animal-basset-hound-art-pet-2422562/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dolphin-9628368.webp": {
+      "title": "Dolphin, nature",
+      "artist": "flutie8211",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/dolphin-animal-mammal-marine-9628368/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dragon-1085225.webp": {
+      "title": "Dragon, mythical creatures",
+      "artist": "cocoparisienne",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/dragon-mythical-creatures-monster-1085225/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dragon-1512457.webp": {
+      "title": "Dragon, fantasy",
+      "artist": "thommas68",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/dragon-fantasy-photoshop-1512457/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dragon-154565.webp": {
+      "title": "Dragon, chinese",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/dragon-chinese-legendary-creature-154565/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dragon-1721875.webp": {
+      "title": "Dragon, mythology",
+      "artist": "TheDigitalArtist",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/dragon-mythology-fantasy-monster-1721875/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dragon-3009174.webp": {
+      "title": "Dragon, monster",
+      "artist": "Parker_West",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/dragon-monster-creature-beast-3009174/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dragon-3412281.webp": {
+      "title": "Dragon, draconic",
+      "artist": "Parker_West",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/dragon-draconic-wyrm-wyvern-3412281/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dragon-4417500.webp": {
+      "title": "Dragon, fantasy",
+      "artist": "pendleburyannette",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/dragon-fantasy-animal-fairytale-4417500/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dragon-4417514.webp": {
+      "title": "Dragon, nature",
+      "artist": "pendleburyannette",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/dragon-resting-fantasy-animal-wing-4417514/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dragon-4538390.webp": {
+      "title": "Dragon, 3d",
+      "artist": "pendleburyannette",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/dragon-3d-render-red-dragon-legend-4538390/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dragon-6319747.webp": {
+      "title": "Dragon, ouroboros",
+      "artist": "GDJ",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/dragon-ouroboros-symbol-line-art-6319747/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-dragon-7693445.webp": {
+      "title": "Dragon, red",
+      "artist": "DCWilliams",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/dragon-red-green-gold-oriental-7693445/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-eel-7306840.webp": {
+      "title": "Eel, underwater",
+      "artist": "shadowkatt64",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/eel-underwater-ocean-sea-sea-life-7306840/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-elk-48465.webp": {
+      "title": "Elk, animal",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/elk-animal-wildlife-wapiti-mammal-48465/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-fantasy-3281842.webp": {
+      "title": "Fantasy, beach",
+      "artist": "KELLEPICS",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/fantasy-beach-children-jellyfish-3281842/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-faun-2027328.webp": {
+      "title": "Faun, goat",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/faun-goat-man-myth-mythical-2027328/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-forest-9893940.webp": {
+      "title": "Forest, magic",
+      "artist": "milaoktasafitri",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/forest-magic-mushroom-autumn-fall-9893940/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-frog-7001629.webp": {
+      "title": "Frog, tree frog",
+      "artist": "dandelion_tea",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/frog-tree-frog-leaves-amphibian-7001629/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-frog-7211336.webp": {
+      "title": "Frog, nature",
+      "artist": "DianaWolfskin",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/frog-animal-leaf-amphibian-7211336/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-gecko-303689.webp": {
+      "title": "Gecko, salamander",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/gecko-salamander-lizard-animal-303689/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-grim-reaper-2024663.webp": {
+      "title": "Grim reaper, reaper",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/grim-reaper-reaper-scythe-2024663/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-harry-potter-3973078.webp": {
+      "title": "Harry potter, alraune",
+      "artist": "kimsyy",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/harry-potter-alraune-mandrake-ink-3973078/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-hippocampus-3373509.webp": {
+      "title": "Hippocampus, seahorse",
+      "artist": "Parker_West",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/hippocampus-seahorse-monster-3373509/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-horse-rider-8673416.webp": {
+      "title": "Horse rider, the wild hunt",
+      "artist": "MythologyArt",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/horse-rider-the-wild-hunt-paganism-8673416/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-hound-153773.webp": {
+      "title": "Hound, nature",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/hound-dog-scent-animal-biology-153773/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-louse-158325.webp": {
+      "title": "Louse, nature",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/louse-insect-animal-158325/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-magicicada-2307575.webp": {
+      "title": "Magicicada, cicada",
+      "artist": "dankeck",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/magicicada-cicada-vector-2307575/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-man-7094293.webp": {
+      "title": "Man, vampire",
+      "artist": "Eleatell",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/man-vampire-horror-halloween-7094293/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-mask-6976331.webp": {
+      "title": "Mask, fox",
+      "artist": "Alessandro_Hrdz",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/mask-fox-costume-kitsune-mythology-6976331/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-monster-2255973.webp": {
+      "title": "Monster, hydra",
+      "artist": "SilviaP_Design",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/monster-hydra-mythical-creatures-2255973/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-mushroom-576463.webp": {
+      "title": "Mushroom, fly agaric",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/mushroom-fly-agaric-red-toxic-576463/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-nymph-2612952.webp": {
+      "title": "Nymph, water",
+      "artist": "darksouls1",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/nymph-water-water-nymph-woman-2612952/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-nymph-7148286.webp": {
+      "title": "Nymph, woman",
+      "artist": "GDJ",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/nymph-woman-dancing-female-dancer-7148286/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-oni-8583401.webp": {
+      "title": "Oni, design",
+      "artist": "Yabisan-art",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/oni-design-vectorart-demons-8583401/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-orca-23182.webp": {
+      "title": "Orca, killer whale",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/orca-killer-whale-sea-mammal-23182/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-pentecost-9568812.webp": {
+      "title": "Pentecost, holy spirit",
+      "artist": "geralt",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/pentecost-holy-spirit-disciples-9568812/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-piranhas-123287.webp": {
+      "title": "Piranhas, nightmare",
+      "artist": "8385",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/piranhas-nightmare-school-of-fish-123287/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-pumpkin-1640465.webp": {
+      "title": "Pumpkin, halloween",
+      "artist": "clary2014",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/pumpkin-halloween-cartoon-1640465/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-red-backed-shrike-5880265.webp": {
+      "title": "Red-backed shrike, bird",
+      "artist": "Vizetelly",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/red-backed-shrike-bird-engraving-5880265/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-salamander-2314501.webp": {
+      "title": "Salamander, lizard",
+      "artist": "13smok",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/salamander-lizard-amphibian-animal-2314501/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-satan-153725.webp": {
+      "title": "Satan, lucifer",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/satan-lucifer-book-demon-devil-153725/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-scorpion-23158.webp": {
+      "title": "Scorpion, arachnid",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/scorpion-arachnid-animal-23158/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-skeleton-7591969.webp": {
+      "title": "Skeleton, horse",
+      "artist": "morozface",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/skeleton-horse-bones-anatomy-7591969/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-tarantula-5796573.webp": {
+      "title": "Tarantula, spider",
+      "artist": "giampieroruggieri",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/tarantula-spider-animal-arachnid-5796573/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-thracian-3604578.webp": {
+      "title": "Thracian, gladiator",
+      "artist": "tony241969",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/thracian-gladiator-sword-3d-3604578/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-tiger-48301.webp": {
+      "title": "Tiger, animal",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/tiger-animal-angry-roar-roaring-48301/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-tornado-46793.webp": {
+      "title": "Tornado, storm",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/tornado-storm-wind-rotation-46793/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-unicorn-6257019.webp": {
+      "title": "Unicorn, clouds",
+      "artist": "susan-lu4esm",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/unicorn-clouds-fantasy-wings-horse-6257019/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-varan-153478.webp": {
+      "title": "Varan, giant lizard",
+      "artist": "OpenClipart-Vectors",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/varan-giant-lizard-komodo-lizard-153478/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-vintage-1722810.webp": {
+      "title": "Vintage, arthur rackham",
+      "artist": "Prawny",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/vintage-arthur-rackham-victorian-1722810/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-waterfall-1307510.webp": {
+      "title": "Waterfall, nature",
+      "artist": "Schmidsi",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/waterfall-couch-picture-surreal-1307510/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-weasel-48351.webp": {
+      "title": "Weasel, brown",
+      "artist": "Clker-Free-Vector-Images",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/weasel-brown-white-orange-animal-48351/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-wolf-1836875.webp": {
+      "title": "Wolf, predator",
+      "artist": "51581",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/wolf-predator-animal-fleichfresser-1836875/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-wolf-pack-8523067.webp": {
+      "title": "Wolf pack, wolves",
+      "artist": "u_wuwiwxkylg",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/illustrations/wolf-pack-wolves-snow-attack-8523067/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-pixabay-woman-3664231.webp": {
+      "title": "Woman, hunting",
+      "artist": "Mohamed_hassan",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "url": "https://pixabay.com/vectors/woman-hunting-deer-tree-arrow-bow-3664231/",
+      "source": "Pixabay"
+    },
+    "/monsters/web-plate-3-from-los-caprichos-here-comes-th.webp": {
+      "title": "Plate 3 from 'Los Caprichos'- Here comes the bogey-man (Que viene e…",
+      "artist": "Francisco Goya",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "url": "https://commons.wikimedia.org/wiki/File:Plate_3_from_%27Los_Caprichos%27-_Here_comes_the_bogey-man_(Que_viene_el_Coco.)_MET_22ZZ_BG008R2M.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-polar-bear-ursus-maritimus-from-the-vivi.webp": {
+      "title": "Polar Bear (Ursus maritimus) from the viviparous quadrupeds of Nort…",
+      "artist": "Free Public Domain Illustrations by rawpixel",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Polar_Bear_(Ursus_maritimus)_from_the_viviparous_quadrupeds_of_North_America_(1845)_illustrated_by_John_Woodhouse_Audubon_(1812-1862).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-posada2-catrina.webp": {
+      "title": "Posada2.Catrina",
+      "artist": "José Guadalupe Posada",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Posada2.Catrina.jpeg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-prince-hassan-and-the-ogre.webp": {
+      "title": "Prince Hassan and the Ogre",
+      "artist": "Hablot Knight Browne (1815–1882)",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Prince_Hassan_and_the_Ogre.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-proceedings-of-the-zoological-society-of.webp": {
+      "title": "Proceedings of the Zoological Society of London (Mammalia Plate XIV…",
+      "artist": "Zoological Society of London.; Zoological Society of London.",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Proceedings_of_the_Zoological_Society_of_London_(Mammalia_Plate_XIV)_(7629938326).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-protoceratops-bw.webp": {
+      "title": "Protoceratops BW",
+      "artist": "Nobu Tamura",
+      "license": "CC BY 2.5",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+      "url": "https://commons.wikimedia.org/wiki/File:Protoceratops_BW.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-psm-v85-d032-venus-flytrap-dionaea-musci.webp": {
+      "title": "PSM V85 D032 Venus flytrap dionaea muscipula",
+      "artist": "Unknown artist",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:PSM_V85_D032_Venus_flytrap_dionaea_muscipula.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-pteranodon-hharder.webp": {
+      "title": "Pteranodon hharder",
+      "artist": "Heinrich Harder (1858-1935)",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Pteranodon_hharder.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-puck-a-sprite-rackham.webp": {
+      "title": "Puck, a sprite Rackham",
+      "artist": "Arthur Rackham",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Puck,_a_sprite_Rackham.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-quetzalcoatl-telleriano.webp": {
+      "title": "Quetzalcoatl telleriano",
+      "artist": "Unknown artist",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Quetzalcoatl_telleriano.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-quetzalcoatlus-lawsoni.webp": {
+      "title": "Quetzalcoatlus lawsoni",
+      "artist": "Connor Ashbridge",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Quetzalcoatlus_lawsoni.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-r-bradley-a-philosophical-account-of-the.webp": {
+      "title": "R. Bradley, A philosophical account of the works of nature... Wellc…",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:R._Bradley,_A_philosophical_account_of_the_works_of_nature..._Wellcome_L0030154.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-richard-doyle-illustration-from-in-fairy.webp": {
+      "title": "Richard Doyle, illustration from In Fairyland, 1870",
+      "artist": "Richard Doyle",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Richard_Doyle,_illustration_from_In_Fairyland,_1870.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-robert-havell-after-john-james-audubon-c.webp": {
+      "title": "Robert Havell after John James Audubon, Californian Vulture, 1838,…",
+      "artist": "Robert Havell after John James Audubon",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "url": "https://commons.wikimedia.org/wiki/File:Robert_Havell_after_John_James_Audubon,_Californian_Vulture,_1838,_NGA_32567.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-robert-havell-after-john-james-audubon-g.webp": {
+      "title": "Robert Havell after John James Audubon, Great Cinereous Owl, 1837,…",
+      "artist": "Robert Havell after John James Audubon",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "url": "https://commons.wikimedia.org/wiki/File:Robert_Havell_after_John_James_Audubon,_Great_Cinereous_Owl,_1837,_NGA_32492.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-robida-aladin-illustration-page3.webp": {
+      "title": "Robida - Aladin illustration page3",
+      "artist": "Albert Robida (1848-1926)",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Robida_-_Aladin_illustration_page3.jpeg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-salamander-in-fire.webp": {
+      "title": "Salamander in fire",
+      "artist": "Unknown artist",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Salamander_in_fire.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-scheuchzer-1723-lindworm.webp": {
+      "title": "Scheuchzer 1723 Lindworm",
+      "artist": "Unknown artist",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Scheuchzer_1723_Lindworm.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-scomber-colias-chub-mackerel-xiphias-gla.webp": {
+      "title": "Scomber colias (Chub mackerel) , Xiphias gladius (Swordfish)",
+      "artist": "Free Public Domain Illustrations by rawpixel",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Scomber_colias_(Chub_mackerel)_,_Xiphias_gladius_(Swordfish).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-sekienkodama.webp": {
+      "title": "SekienKodama",
+      "artist": "Toriyama Sekien",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:SekienKodama.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-selkie-by-carolyn-emerick-2013.webp": {
+      "title": "Selkie by Carolyn Emerick 2013",
+      "artist": "Carolyn Emerick",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Selkie_by_Carolyn_Emerick_2013.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-smilodon-knight.webp": {
+      "title": "Smilodon Knight",
+      "artist": "Charles Robert Knight",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Smilodon_Knight.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-soldaat-die-zijn-musket-met-zijn-rechter.webp": {
+      "title": "Soldaat die zijn musket met zijn rechterhand op zijn schouder legt,…",
+      "artist": "Rijksmuseum",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "url": "https://commons.wikimedia.org/wiki/File:Soldaat_die_zijn_musket_met_zijn_rechterhand_op_zijn_schouder_legt,_ca._1645,_RP-P-OB-81.264.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-spinosaurus-model-2.webp": {
+      "title": "Spinosaurus Model (2)",
+      "artist": "Petr Menshikov",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Spinosaurus_Model_(2).png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-squalus-griffini-dotkamina.webp": {
+      "title": "Squalus griffini (DOTkamina)",
+      "artist": "Dotkamina",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Squalus_griffini_(DOTkamina).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-stegosaurus-armatus-by-durbed.webp": {
+      "title": "Stegosaurus armatus by durbed",
+      "artist": "Durbed",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Stegosaurus_armatus_by_durbed.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-taming-the-tarasque-from-hours-of-henry.webp": {
+      "title": "Taming the Tarasque, from Hours of Henry VIII",
+      "artist": "Graham S. Haber",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Taming_the_Tarasque,_from_Hours_of_Henry_VIII.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-tenerife-giant-lizard-restoration.webp": {
+      "title": "Tenerife giant lizard restoration",
+      "artist": "El fosilmaníaco",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Tenerife_giant_lizard_restoration.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-the-deity-yama-with-fangs-and-holding-a.webp": {
+      "title": "The deity Yama with fangs and holding a daṇḍa (a rod)",
+      "artist": "Company School Tanjore Style",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:The_deity_Yama_with_fangs_and_holding_a_da%E1%B9%87%E1%B8%8Da_(a_rod).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-the-ghost-s-night-cap.webp": {
+      "title": "The Ghost's Night-Cap",
+      "artist": "John Leech (1817–1864)",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:The_Ghost%27s_Night-Cap.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-the-giant-by-goya.webp": {
+      "title": "The Giant by Goya",
+      "artist": "Attributed to Francisco Goya",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:The_Giant_by_Goya.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-the-knight-death-and-the-devil-wellcome.webp": {
+      "title": "The Knight, Death and the Devil Wellcome L0014671",
+      "artist": "Albrecht Dürer",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:The_Knight,_Death_and_the_Devil_Wellcome_L0014671.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-the-nightmare-1790-1791-johann-heinrich.webp": {
+      "title": "The Nightmare (1790-1791) - Johann Heinrich Füssli",
+      "artist": "Henry Fuseli",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:The_Nightmare_(1790-1791)_-_Johann_Heinrich_F%C3%BCssli.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-the-three-headed-rakshasa-trishiras-sits.webp": {
+      "title": "The three-headed rakshasa Trishiras sits in lalitasana on a throne…",
+      "artist": "Company School term details Trichinopoly Style",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:The_three-headed_rakshasa_Trishiras_sits_in_lalitasana_on_a_throne_facing_a_fire_altar_in_which_a_severed_head_is_burning.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-the-witch-of-endor-with-a-candle-engravi.webp": {
+      "title": "The witch of Endor with a candle. Engraving by J. Kay, 1805, Wellco…",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:The_witch_of_Endor_with_a_candle._Engraving_by_J._Kay,_1805,_Wellcome_V0025881.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-theodor-kittelsen-nkken-1887-92-the-wate.webp": {
+      "title": "Theodor Kittelsen - Nøkken, 1887-92 (The Water Sprite)",
+      "artist": "Theodor Kittelsen",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Theodor_Kittelsen_-_N%C3%B8kken,_1887-92_(The_Water_Sprite).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-theodor-kittelsen-nkken-som-hvit-hest.webp": {
+      "title": "Theodor Kittelsen - Nøkken som hvit hest",
+      "artist": "Theodor Kittelsen",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Theodor_Kittelsen_-_N%C3%B8kken_som_hvit_hest.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-therizinosaurus-nt.webp": {
+      "title": "Therizinosaurus NT",
+      "artist": "Nobu Tamura",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Therizinosaurus_NT.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-tikbalang-the-philippine-demon-horse-com.webp": {
+      "title": "Tikbalang The Philippine Demon Horse Commons",
+      "artist": "Rodsan18 (English Wikipedia)",
+      "license": "CC BY 2.5",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+      "url": "https://commons.wikimedia.org/wiki/File:Tikbalang_The_Philippine_Demon_Horse_Commons.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-tilleyarms.webp": {
+      "title": "TilleyArms",
+      "artist": "Lobsterthermidor",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "url": "https://commons.wikimedia.org/wiki/File:TilleyArms.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-triton-blaast-op-zijn-schelp-rp-p-ob-67.webp": {
+      "title": "Triton blaast op zijn schelp, RP-P-OB-67.306",
+      "artist": "Rijksmuseum",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "url": "https://commons.wikimedia.org/wiki/File:Triton_blaast_op_zijn_schelp,_RP-P-OB-67.306.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-troodon-or-stenonychosaurus-update.webp": {
+      "title": "Troodon or Stenonychosaurus (update)",
+      "artist": "Conty",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Troodon_or_Stenonychosaurus_(update).png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-two-sea-snakes-with-their-tails-in-the-a.webp": {
+      "title": "Two sea snakes with their tails in the air. Engraving by F. Wellcom…",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Two_sea_snakes_with_their_tails_in_the_air._Engraving_by_F._Wellcome_V0022459.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-vegetable-lamb-lee-1887.webp": {
+      "title": "Vegetable lamb (Lee, 1887)",
+      "artist": "Unknown artist",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Vegetable_lamb_(Lee,_1887).jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-velociraptor-restraining-an-oviraptorosa.webp": {
+      "title": "Velociraptor restraining an oviraptorosaur by durbed",
+      "artist": "Durbed",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Velociraptor_restraining_an_oviraptorosaur_by_durbed.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-vishnu-riding-garuda.webp": {
+      "title": "Vishnu riding Garuda",
+      "artist": "Unknown artist",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Vishnu_riding_Garuda.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-vmnh-megalodon.webp": {
+      "title": "VMNH megalodon",
+      "artist": "Karen Carr",
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "url": "https://commons.wikimedia.org/wiki/File:VMNH_megalodon.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-wenceslas-hollar-dead-mole.webp": {
+      "title": "Wenceslas Hollar - Dead mole",
+      "artist": "Wenceslaus Hollar",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Wenceslas_Hollar_-_Dead_mole.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-wingeddragon.webp": {
+      "title": "WingedDragon",
+      "artist": "Special Collections, University of Houston Libraries",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "url": "https://commons.wikimedia.org/wiki/File:WingedDragon.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-wizard-of-oz-scarecrow-detail.webp": {
+      "title": "Wizard of Oz scarecrow detail",
+      "artist": "W. W. Denslow",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "url": "https://commons.wikimedia.org/wiki/File:Wizard_of_Oz_scarecrow_detail.png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-woolly-rhinoceros-coelodonta-antiquitati.webp": {
+      "title": "Woolly rhinoceros (Coelodonta antiquitatis) - Mauricio Antón",
+      "artist": "Mauricio Antón",
+      "license": "CC BY 2.5",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+      "url": "https://commons.wikimedia.org/wiki/File:Woolly_rhinoceros_(Coelodonta_antiquitatis)_-_Mauricio_Ant%C3%B3n.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-wyvern-psf.webp": {
+      "title": "Wyvern (PSF)",
+      "artist": "Pearson Scott Foresman",
+      "license": "Public domain",
+      "licenseUrl": "",
+      "url": "https://commons.wikimedia.org/wiki/File:Wyvern_(PSF).png",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-zoological-society-of-london-a-moose-dee.webp": {
+      "title": "Zoological Society of London; a moose deer or elk. Coloured Wellcom…",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Zoological_Society_of_London;_a_moose_deer_or_elk._Coloured_Wellcome_V0023136.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-zoological-society-of-london-a-rusa-deer.webp": {
+      "title": "Zoological Society of London; a Rusa deer. Coloured etching Wellcom…",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Zoological_Society_of_London;_a_Rusa_deer._Coloured_etching_Wellcome_V0023147.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-zoological-society-of-london-a-seal-colo.webp": {
+      "title": "Zoological Society of London; a seal. Coloured etching by W. Wellco…",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Zoological_Society_of_London;_a_seal._Coloured_etching_by_W._Wellcome_V0023144.jpg",
+      "source": "Wikimedia Commons"
+    },
+    "/monsters/web-zoological-society-of-london-an-american.webp": {
+      "title": "Zoological Society of London; an American bison. Coloured et Wellco…",
+      "artist": "Wellcome Collection",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Zoological_Society_of_London;_an_American_bison._Coloured_et_Wellcome_V0023100.jpg",
+      "source": "Wikimedia Commons"
+    }
   }
 }
