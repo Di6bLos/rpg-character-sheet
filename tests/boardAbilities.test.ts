@@ -105,3 +105,39 @@ describe('every ready Nimble board tile does something', () => {
         expect(done.length).toBeGreaterThan(3)
       })
 })
+
+/** What the rules say when they refuse: a tile that said it was ready shouldn't get these. */
+const REFUSED =
+  /already used a maneuver|takes \d+ actions?; you have|: not your turn|needs at least|is inoperable|needs \d+ mana|No actions left: they come back|works when you Defend, which needs/i
+
+/** Uses every ready tile in turn on one sheet, as a player clicking down the list would. */
+function inTurn(base: NimbleSheet): string[] {
+  const refused: string[] = []
+  withSheet(character(base, 'nimble', 20), () => {
+    const said: string[] = []
+    const board = g.useBattleActions!({ onResult: (m: string) => said.push(m) }) as ReturnType<
+      typeof useBattleActions
+    >
+    const keys = board.actions.value.map((t) => t.key)
+    for (const key of keys) {
+      const t = board.actions.value.find((x) => x.key === key)
+      if (!t || t.unavailable !== '') continue
+      const pick = t.choices?.find((c) => c.unavailable === '')
+      if (t.choices && !pick) continue
+      said.length = 0
+      if (pick) pick.use()
+      else t.use()
+      const line = said.join(' ')
+      if (REFUSED.test(line)) refused.push(`${t.name}: ${line}`)
+    }
+  })
+  return refused
+}
+
+describe('a tile that says it is ready is never refused', () => {
+  for (const cls of NIMBLE_CLASSES)
+    for (const sub of cls.subclasses)
+      it(`${cls.name} · ${sub.name}`, () => {
+        expect(inTurn(ready(cls, sub.slug))).toEqual([])
+      })
+})

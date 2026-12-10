@@ -578,7 +578,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           detail: trigger.label,
           desc: a.desc,
           offTurn: waiting.value,
-          unavailable: '',
+          // Fury Dice only come while raging (the trigger itself says so when fired).
+          unavailable:
+            /Fury Di/.test(trigger.label) && !sheet.value.resource.active ? 'Not raging' : '',
           use: () => {
             if (canEdit.value) onResult(`${a.name}: ${trigger.fire()}`)
           },
@@ -801,11 +803,14 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         actions: cost?.actions ?? 0,
         detail: costLabel(cost) || r!.name,
         desc: m.desc,
-        unavailable: short
-          ? 'Not enough actions left'
-          : res.count === 0 && !freeMove(m.desc)
-            ? `No ${r!.name} left`
-            : '',
+        unavailable:
+          m.src === 'Maneuver' && sheet.value.uses[`${abilityBaseName(r!.ability)}@turn`]?.used
+            ? 'A maneuver already this turn'
+            : short
+              ? 'Not enough actions left'
+              : res.count === 0 && !freeMove(m.desc)
+                ? `No ${r!.name} left`
+                : '',
         pool: resourceLeft.value,
         use: () => nimble.useMove(m.name),
         ...up({ target: m.name }),
@@ -937,7 +942,12 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         offTurn: waiting.value && !e.notNow && !e.on,
         unavailable: e.on
           ? `${e.condition} now`
-          : e.notNow || (e.cost && e.cost.left < 1 ? 'No charges left' : ''),
+          : e.notNow ||
+            (e.cost && e.cost.left < 1
+              ? 'No charges left'
+              : costShort(sheet.value, e.cost ? e.cost.cost : counterCost(desc))
+                ? 'Not enough actions'
+                : ''),
         use: () => nimble.useEffect(e.source),
         ...up({ target: e.source }),
       })
