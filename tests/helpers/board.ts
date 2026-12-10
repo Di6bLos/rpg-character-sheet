@@ -14,6 +14,7 @@ const loaders = {
 } as Record<string, () => Promise<Record<string, unknown>>>
 
 const states = new Map<string, Ref<unknown>>()
+const provided = new Map<unknown, unknown>()
 let editor: unknown = null
 
 async function install() {
@@ -40,7 +41,9 @@ function stubs(g: Record<string, unknown>) {
     return states.get(key)
   }
   g.useSheet = () => editor
-  g.inject = (_key: unknown, fallback?: unknown) => fallback ?? null
+  g.provide = (key: unknown, value: unknown) => provided.set(key, value)
+  g.inject = (key: unknown, fallback?: unknown) =>
+    provided.has(key) ? provided.get(key) : (fallback ?? null)
   g.useNuxtApp = () => ({ $pinia: null })
   g.useRoute = () => ({ params: {}, query: {}, path: '/' })
   g.useRouter = () => ({ push: () => {}, replace: () => {} })
@@ -65,6 +68,7 @@ await install()
 /** Calls `fn` with `character` as the open sheet (editable), in a fresh state. */
 export function withSheet<T>(character: Character<AnySheet>, fn: () => T): T {
   states.clear()
+  provided.clear()
   const draft = ref(character)
   const said: string[] = []
   editor = {
@@ -73,6 +77,7 @@ export function withSheet<T>(character: Character<AnySheet>, fn: () => T): T {
     portrait: ref(null),
     say: (m: string) => said.push(m),
     lastRoll: ref(''),
+    saveNow: async () => {},
   }
   const scope = effectScope()
   return scope.run(fn) as T
