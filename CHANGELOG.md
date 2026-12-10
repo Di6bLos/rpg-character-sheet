@@ -8,6 +8,8 @@ multiple commits; later changes to an earlier phase are listed under their own d
 The following items were still open in the former feature list; some may need re-evaluation
 against later work.
 
+- [x] Refresh a campaign creature before adding it to initiative, so new tokens and journal entries
+      use its latest portrait instead of a stale cached copy.
 - [ ] Complete the responsive and accessibility pass at phone width.
 - [ ] Review the older Phase 6.4 requests: a party-visible portrait initiative tracker, PDF page
       selection and zoom, map drag-to-pan, and an AI monster creator. Phase 7 later recorded a
