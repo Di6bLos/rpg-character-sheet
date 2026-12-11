@@ -218,7 +218,7 @@ describe('played at the table', () => {
     const spent = sheet.actionsSpent
     board(sheet, 7, (tile) => {
       expect(tile('Rage')!.unavailable).toBe('Not your turn')
-      g.useNimbleActions!().rage()
+      ;(g.useNimbleActions!() as ReturnType<typeof useNimbleActions>).rage()
     })
     expect(sheet.resource.active).toBe(false)
     expect(sheet.actionsSpent).toBe(spent)
