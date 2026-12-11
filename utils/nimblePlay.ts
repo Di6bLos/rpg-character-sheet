@@ -641,11 +641,15 @@ const TRIGGERS: {
   },
 ]
 
+/** Gains the rules already make on their own (woundCharges, critTaken): no button for them. */
+const AUTOMATIC_GAINS = [...WOUND_CHARGE, /\bWhenever an enemy crits you, gain 1 Fury Die\b/]
+
 export function abilityTrigger(
   sheet: NimbleSheet,
   level: number,
   text: string,
 ): { label: string; fire: () => string } | null {
+  if (AUTOMATIC_GAINS.some((p) => p.test(text))) return null
   for (const t of TRIGGERS) {
     const m = t.pattern.exec(text)
     if (m) return { label: t.label(m, sheet, level), fire: () => t.fire(m, sheet, level) }
@@ -1784,7 +1788,7 @@ function refillResource(
     (r.refill === 'turn' && when !== 'turn') || (r.refill === 'initiative' && when === 'initiative')
   if (!fills || res.count === r.max) return ''
   res.count = r.max
-  return ` ${r.diceName} Dice: ${r.max}d${r.die} ready.`
+  return r.die ? ` ${r.diceName} Dice: ${r.max}d${r.die} ready.` : ` ${r.name}: ${r.max} ready.`
 }
 
 export function rollResourceDice(

@@ -12,6 +12,8 @@ import {
   beginEncounter,
   counterCost,
   endTurn,
+  gainWounds,
+  rollInitiative,
   startTurn,
   turnActions,
   usableOffTurn,
@@ -267,6 +269,20 @@ describe('played at the table', () => {
       tile('Gravecraft')!.use()
       expect(tile('Gravecraft')!.unavailable).toBe('No actions left')
     })
+  })
+
+  it('Zephyr: Kinetic Momentum gains its Burst on a Wound by itself, with no button to gain more', () => {
+    const sheet = hero('zephyr', 7)
+    beginEncounter(sheet)
+    sheet.inEncounter = true
+    const said = rollInitiative(sheet, 7)
+    expect(said).not.toContain('d0')
+    expect(said).toContain('Bursts of Speed: ')
+    startTurn(sheet, 7)
+    board(sheet, 7, (tile) => expect(tile('Kinetic Momentum')).toBeUndefined())
+    const before = sheet.resource.count
+    gainWounds(sheet, 1, 7)
+    expect(sheet.resource.count).toBe(before + 1)
   })
 
   it('The Cheat: stealing actions shows as a gain, not as actions it costs', () => {
