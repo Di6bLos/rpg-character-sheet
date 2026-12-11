@@ -17,12 +17,22 @@ import { conditionMods } from '~/utils/nimbleConditions'
 import {
   abilityCounters,
   abilityTrigger,
+  costLabel,
+  costShort,
+  counterCost,
+  encounterMana,
+  freeMove,
   manaPool,
+  spendActions,
   spellshape,
   spellshapeCost,
   usedUpLabel,
+  usableOffTurn,
 } from '~/utils/nimblePlay'
 import { ruleKey } from '~/utils/ruleTips'
+import { summonById } from '~/data/nimble/summons'
+import { abilityRollDice, isAttackRoll } from '~/utils/nimbleEffects'
+import { armorDice, armorDiceWhy, ignoresArmor } from '~/utils/nimbleTargetArmor'
 import { targetNeed } from '~/utils/nimbleSpellRules'
 import { upgradesFor, type UpgradeTarget } from '~/utils/nimbleUpgrades'
 import type { NimbleResultOptions } from './useNimbleActions'
@@ -81,6 +91,21 @@ export type BattleTile = BattleAction & {
   keyValue?: { value: number; stats: NimbleStat[] } | null
   /** Nimble: what its sheet card's "Upgraded by" lists (NimbleModifiers), with their names. */
   upgrades?: UpgradeTarget & { names: string[] }
+  /**
+   * Nimble: the readied Mana Dice it rolls (powered weapons, inventions), the sheet card's
+   * stepper: `at` readied of `max` held, shared by every powered tile as on the sheet.
+   */
+  manaDice?: { at: number; max: number; die: number; label: string; set: (n: number) => void }
+  /** Nimble: the damage that lands through the target's armor (SheetDmg), and why. */
+  armorDice?: string
+  armorWhy?: string
+  /** Nimble: the mishap a powered weapon or invention risks. */
+  mishap?: { name: string; text: string }
+  /**
+   * Nimble: what it spends and how much of it the hero has (mana, the class resource, shadow
+   * minions), shown on its card so the player needn't look at the hero column first.
+   */
+  pool?: { label: string; left: number; max: number }
 }
 
 /** The odds fields of a sheet attack, as the tile's `odds`. */
@@ -90,7 +115,7 @@ function oddsOf(a: { rushed: number; advantage: number; oddsWhy: string }): Acti
 
 /** "2 actions · 3 mana" → the number before the word; 0 when the text doesn't say. */
 function count(text: string, word: string): number {
-  return Number(new RegExp(`(\\d+) ${word}`).exec(text)?.[1] ?? 0)
+  return Number(new RegExp(`(?<!Gain )(\\d+) ${word}`).exec(text)?.[1] ?? 0)
 }
 
 /** The first part of a "Range 8 · fire · 1/turn" line. */
@@ -120,7 +145,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     result.set(message)
     options.onResult?.(message)
   }
-  function named(name: string, use: () => void): () => void {
+  function undoable(name: string, use: () => void): () => void {
     return () => {
       using = name
       try {
@@ -261,6 +286,47 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     }))
   })
 
+  /** The readied Mana Dice stepper, for the Artificer's powered weapons and inventions. */
+  const manaDice = computed<BattleTile['manaDice']>(() => {
+    const r = nimble.resource.value
+    if (r?.kind !== 'power') return undefined
+    return {
+      at: nimble.readied.value,
+      max: sheet.value.resource.count,
+      die: r.die,
+      label: `${r.diceName} Dice`,
+      set: nimble.setReady,
+    }
+  })
+
+  const manaLeft = computed<BattleTile['pool']>(() => {
+    const m = sheet.value.mana
+    // A Spellblade has no pool, only the INT mana each Initiative brings.
+    const max = Math.max(m.max, encounterMana(sheet.value))
+    return max > 0 || m.temp > 0 ? { label: 'Mana', left: manaPool(sheet.value), max } : undefined
+  })
+  /** The class resource as a pool: a 'uses' resource counts what's spent, the rest what's left. */
+  const resourceLeft = computed<BattleTile['pool']>(() => {
+    const r = nimble.resource.value
+    if (!r || r.kind === 'info') return undefined
+    const res = sheet.value.resource
+    if (r.kind === 'crit') return { label: r.name, left: res.count ? 0 : 1, max: 1 }
+    if (r.kind === 'uses')
+      return { label: r.name, left: Math.max(0, r.max - res.count), max: r.max }
+    if (r.kind === 'judgment' || r.kind === 'rage')
+      return { label: `${r.diceName} Dice`, left: res.rolls.length, max: r.max }
+    return { label: r.name, left: res.count, max: r.max }
+  })
+  /** A spell's payment: mana, its pact's uses, or the Reaver's shadow minions. */
+  function spellPool(s: Castable): BattleTile['pool'] {
+    if (s.tier === 0) return undefined
+    if (s.usesMinions) {
+      const n = sheet.value.summons.filter((m) => m.def === 'shadow-minion').length
+      return { label: 'Shadow minions', left: n, max: n }
+    }
+    return s.usesPact ? resourceLeft.value : manaLeft.value
+  }
+
   const weapons = computed<BattleTile[]>(() => [
     ...nimble.attacks.value.map((w, i) => ({
       ...base,
@@ -277,6 +343,11 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       odds: oddsOf(w),
       grips: weaponGrips(w),
       ruleParts: [...propParts(w.props), ...(w.boost ? [{ label: w.boost }] : [])],
+      armorDice: w.armorDmg,
+      armorWhy: w.armorWhy,
+      ...(w.poweredBy ? { manaDice: manaDice.value } : {}),
+      ...(w.zealot ? { pool: manaLeft.value } : {}),
+      ...(w.mishap ? { mishap: w.mishap } : {}),
       use: w.roll,
       ...up({ target: w.name, weapon: w.props }),
     })),
@@ -293,6 +364,10 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       offTurn: false,
       unavailable: inv.why,
       odds: oddsOf(inv),
+      armorDice: inv.armorDmg,
+      armorWhy: inv.armorWhy,
+      manaDice: manaDice.value,
+      ...(inv.mishap ? { mishap: inv.mishap } : {}),
       use: inv.run,
       ...up({ target: inv.name }),
     })),
@@ -304,6 +379,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     const summonOf = new Map(spells.summonSpells.value.map((s) => [s.name, s]))
     const full = (summon: string) => !!summons.available.value.find((a) => a.id === summon)?.full
     const fields = (s: Castable) => ({
+      pool: spellPool(s),
       tier: s.tier,
       actions: s.actions,
       mana: s.tier > 0 && !s.usesPact && !s.usesMinions ? s.mana : 0,
@@ -325,6 +401,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       offTurn: false,
       unavailable: a.why,
       odds: oddsOf(a),
+      armorDice: a.armorDmg,
+      armorWhy: a.armorWhy,
       grips: needGrips(a.spell),
       use: a.run,
       ...up({ target: a.name }),
@@ -501,7 +579,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           detail: trigger.label,
           desc: a.desc,
           offTurn: waiting.value,
-          unavailable: '',
+          // Fury Dice only come while raging (the trigger itself says so when fired).
+          unavailable:
+            /Fury Di/.test(trigger.label) && !sheet.value.resource.active ? 'Not raging' : '',
           use: () => {
             if (canEdit.value) onResult(`${a.name}: ${trigger.fire()}`)
           },
@@ -521,6 +601,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         dice: a.dmg,
         detail: first(a.props),
         desc: [a.who, a.props].filter(Boolean).join(' · '),
+        armorDice: a.armorDmg,
+        armorWhy: a.armorWhy,
         unavailable: a.why,
         use: a.run,
         ...(a.summon ? up({ summon: a.summon }) : {}),
@@ -566,7 +648,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           detail: `${c.left}/${c.max} ${c.label}`,
           desc: a.desc,
           unavailable:
-            c.left === 0 ? usedUpLabel(c) : c.notNow || (c.short ? 'Not enough actions' : ''),
+            c.left === 0
+              ? usedUpLabel(c)
+              : c.notNow || c.needs || (c.short ? 'Not enough actions' : ''),
           use: () => nimble.spend(c, a.name, 1),
           ...up({ target: a.name }),
         })),
@@ -577,23 +661,424 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       group: 'support' as const,
       offTurn: waiting.value && a.unavailable === '',
     }))
-    return [...attacks, ...support, ...triggerTiles()]
+    // The Lifebinding Spirit's heal (the Summons panel's card), beside its attack.
+    const spirit = summons.spirit.value
+    const heal: BattleTile[] = spirit
+      ? [
+          {
+            ...base,
+            key: 'summon:spirit-heal',
+            name: `${spirit.name} heals`,
+            kind: 'summon',
+            group: 'support',
+            actions: summons.spiritCost(),
+            detail: `${spirit.charges ?? 0} left`,
+            desc: summonById('lifebinding-spirit')?.desc ?? '',
+            offTurn: false,
+            pool: { label: 'Heals', left: spirit.charges ?? 0, max: spirit.charges ?? 0 },
+            unavailable: !spirit.charges
+              ? 'No heals left'
+              : !sheet.value.turnActive
+                ? 'Not your turn'
+                : summons.left.value < summons.spiritCost()
+                  ? 'No actions left'
+                  : '',
+            use: summons.spiritHeal,
+          },
+        ]
+      : []
+    return [...attacks, ...support, ...heal, ...triggerTiles()]
   })
 
-  const actions = computed<BattleTile[]>(() =>
-    [
+  /**
+   * The class resource panel's play controls (SheetResources): readying and rolling Mana Dice,
+   * Rage and its Fury Dice, Judgment Dice, the resource's moves and the options that spend it.
+   * Counting the pool up or down by hand stays in the hero column.
+   */
+  const resourceTiles = computed<BattleTile[]>(() => {
+    const r = nimble.resource.value
+    const res = sheet.value.resource
+    const out: BattleTile[] = []
+    const tile = (t: Partial<BattleTile> & Pick<BattleTile, 'key' | 'name' | 'use'>) =>
+      out.push({
+        ...base,
+        kind: 'ability',
+        group: 'support',
+        offTurn: false,
+        unavailable: '',
+        desc: r?.desc ?? '',
+        pool: resourceLeft.value,
+        ...t,
+      })
+    if (r?.kind === 'power') {
+      tile({
+        key: 'res:ready',
+        name: `Ready ${r.diceName} Dice`,
+        detail: `${nimble.readied.value} of ${res.count} readied`,
+        desc: `Readied dice go on your next powered-weapon attack, invention or Roll, then reset. Mishap if any die rolls the number spent or less.`,
+        offTurn: true,
+        unavailable: res.count ? '' : `No ${r.diceName} Dice`,
+        manaDice: manaDice.value,
+        choices: Array.from({ length: res.count + 1 }, (_, n) => ({
+          key: String(n),
+          label: n ? `Ready ${n}d${r.die}` : 'Ready none',
+          unavailable: '',
+          use: () => {
+            nimble.setReady(n)
+            result.set(`${r.diceName} Dice readied: ${n ? `${n}d${r.die}` : 'none'}`)
+          },
+        })),
+        use: () => {},
+      })
+      tile({
+        key: 'res:roll',
+        name: `Roll ${r.diceName} Dice`,
+        dice: `${nimble.readied.value}d${r.die}`,
+        offTurn: true,
+        unavailable: nimble.readied.value ? '' : `Ready ${r.diceName} Dice first`,
+        manaDice: manaDice.value,
+        use: nimble.rollPower,
+      })
+    }
+    if (r?.kind === 'rage') {
+      const fury = res.rolls.reduce((a, b) => a + b, 0)
+      tile({
+        key: 'res:rage',
+        name: r.name,
+        actions: 1,
+        detail: res.active ? `${r.name} again · +${fury} Fury` : `d${r.die} Fury Die`,
+        unavailable: waiting.value
+          ? 'Not your turn'
+          : sheet.value.uses['Rage@turn']?.used
+            ? 'Used this turn'
+            : nimble.left.value === 0
+              ? 'No actions left'
+              : '',
+        use: () => nimble.rage(),
+      })
+      if (res.active)
+        tile({
+          key: 'res:end-rage',
+          name: `End ${r.name}`,
+          offTurn: true,
+          use: nimble.endRage,
+        })
+      if (res.rolls.length)
+        tile({
+          key: 'res:fury',
+          name: `Spend a ${r.diceName} Die`,
+          kind: 'reaction',
+          group: 'react',
+          offTurn: true,
+          detail: 'That all you got?!',
+          desc: 'Spend it: That all you got?! (−STR+DEX damage when attacked)',
+          choices: res.rolls.map((v, i) => ({
+            key: String(i),
+            label: `The ${v}`,
+            unavailable: '',
+            use: () => nimble.spendFury(i),
+          })),
+          use: () => {},
+        })
+    }
+    if (r?.kind === 'judgment') {
+      tile({
+        key: 'res:judgment',
+        name: `Roll ${r.diceName} Dice`,
+        dice: `${r.roll}d${r.die}`,
+        offTurn: true,
+        unavailable: res.rolls.length ? `${r.diceName} Dice held` : '',
+        use: () => nimble.rollJudgment(),
+      })
+      if (res.rolls.length)
+        tile({
+          key: 'res:expend',
+          name: `Expend ${r.diceName} Dice`,
+          detail: `+${nimble.held.value} held`,
+          offTurn: true,
+          use: nimble.expendJudgment,
+        })
+    }
+    for (const m of r?.moves ?? []) {
+      const cost = counterCost(m.desc)
+      const short = costShort(sheet.value, cost)
+      tile({
+        key: `move:${m.name}`,
+        name: m.name,
+        actions: cost?.actions ?? 0,
+        detail: costLabel(cost) || r!.name,
+        desc: m.desc,
+        unavailable:
+          waiting.value && !usableOffTurn(cost, m.desc)
+            ? 'Not your turn'
+            : m.src === 'Maneuver' && sheet.value.uses[`${abilityBaseName(r!.ability)}@turn`]?.used
+              ? 'A maneuver already this turn'
+              : short
+                ? 'Not enough actions left'
+                : res.count === 0 && !freeMove(m.desc)
+                  ? `No ${r!.name} left`
+                  : '',
+        pool: resourceLeft.value,
+        use: () => nimble.useMove(m.name),
+        ...up({ target: m.name }),
+      })
+    }
+    const option = (o: (typeof nimble.linkedOptions.value)[number], prefix: string) =>
+      tile({
+        key: `${prefix}:${o.key}`,
+        name: o.name,
+        detail: [o.uses, o.costText].filter(Boolean).join(' · '),
+        desc: o.text,
+        unavailable: o.why,
+        pool: resourceLeft.value,
+        use: o.use,
+        ...up({ target: o.name }),
+      })
+    for (const o of nimble.linkedOptions.value) option(o, 'linked')
+    for (const o of nimble.companionOptions.value) option(o, 'companion')
+    return out.map((t) => ({
+      ...t,
+      offTurn: t.offTurn || (waiting.value && t.unavailable === ''),
+    }))
+  })
+
+  /**
+   * The Artificer's inventions that aren't attacks (InventionCard, InventionUse): Plate and
+   * Jerkin ride a Defend (a reaction: Defend is taken with it unless it already was), Tethercoil
+   * picks Tether or Coil; each with the readied Mana Dice and its mishap.
+   */
+  const inventionTiles = computed<BattleTile[]>(() => {
+    const r = nimble.resource.value
+    const defend = nimble.reactions.value.find((x) => x.name === 'Defend')
+    const readied = nimble.readied.value
+    return nimble.inventions.value
+      .filter((i) => !i.attack)
+      .map((i) => {
+        const desc = [
+          i.stats,
+          ...i.modes.map((m) => [m.name, m.cost, m.text].filter(Boolean).join(' · ')),
+        ].join('. ')
+        const mishaps = [i.mishap, ...i.modes.map((m) => m.mishap)].filter(
+          (m): m is { name: string; text: string } => !!m,
+        )
+        const shared = {
+          ...base,
+          key: `invention:${i.name}`,
+          name: i.name,
+          desc,
+          manaDice: manaDice.value,
+          ...(mishaps[0] ? { mishap: mishaps[0] } : {}),
+          ...up({ target: i.name }),
+        }
+        const dice = readied ? `${readied}d${r?.die ?? 0}` : ''
+        if (i.use === 'plate' || i.use === 'jerkin') {
+          const paid = !!defend?.used
+          return {
+            ...shared,
+            kind: 'reaction' as const,
+            group: 'react' as const,
+            actions: paid || defend?.free ? 0 : 1,
+            dice,
+            detail: paid ? 'with the Defend you took' : 'with Defend',
+            offTurn: true,
+            unavailable: i.inoperable
+              ? 'Inoperable'
+              : !readied
+                ? `Ready ${r?.diceName ?? 'Mana'} Dice first`
+                : paid || !defend
+                  ? ''
+                  : reactionReason(defend),
+            use: () => {
+              if (!paid) nimble.toggleReaction('Defend')
+              nimble.operate(i.name)
+            },
+          }
+        }
+        const modeWhy = (actions: number) =>
+          i.inoperable
+            ? 'Inoperable'
+            : readied < i.min
+              ? i.why
+              : nimble.left.value < actions
+                ? 'Not enough actions'
+                : ''
+        const modes = [
+          { key: 'tether' as const, label: 'Tether · 1 action', actions: 1 },
+          { key: 'coil' as const, label: 'Coil · 2 actions', actions: 2 },
+        ]
+        const choices = modes.map((m) => ({
+          key: m.key,
+          label: m.label,
+          unavailable: modeWhy(m.actions),
+          use: () => nimble.operate(i.name, m.key),
+        }))
+        return {
+          ...shared,
+          kind: 'ability' as const,
+          group: 'support' as const,
+          actions: 1,
+          dice,
+          detail: i.cost,
+          offTurn: false,
+          unavailable: choices.some((c) => c.unavailable === '') ? '' : modeWhy(1),
+          choices,
+          use: () => {},
+        }
+      })
+  })
+
+  /**
+   * What the sheet's All abilities and Transformations panels did: become a status or shift into
+   * a form (`useEffect`), end a form (`stopEffect`), and flip an invention's or gadget's
+   * malfunction switch (shown while it's on, or always to players rolling their own dice, who
+   * set it after a mishap themselves).
+   */
+  const statusTiles = computed<BattleTile[]>(() => {
+    const out: BattleTile[] = []
+    for (const e of nimble.effects.value) {
+      const desc =
+        sheet.value.abilities.find((a) => abilityBaseName(a.name) === e.source)?.desc ?? e.until
+      out.push({
+        ...base,
+        key: `effect:${e.source}`,
+        name: e.source,
+        kind: 'ability',
+        group: 'support',
+        detail: e.on ? `${e.condition} now` : `Become ${e.condition}`,
+        desc,
+        offTurn: waiting.value && !e.notNow && !e.on,
+        unavailable: e.on
+          ? `${e.condition} now`
+          : e.notNow ||
+            (e.cost && e.cost.left < 1
+              ? 'No charges left'
+              : costShort(sheet.value, e.cost ? e.cost.cost : counterCost(desc))
+                ? 'Not enough actions'
+                : ''),
+        use: () => nimble.useEffect(e.source),
+        ...up({ target: e.source }),
+      })
+      if (e.on && e.transform)
+        out.push({
+          ...base,
+          key: `effect-end:${e.source}`,
+          name: `End ${e.source}`,
+          kind: 'ability',
+          group: 'support',
+          detail: e.until,
+          desc,
+          offTurn: true,
+          unavailable: '',
+          use: () => nimble.stopEffect(e.source),
+        })
+    }
+    for (const m of nimble.malfunctions.value) {
+      if (!m.on && !sheet.value.ownDice) continue
+      out.push({
+        ...base,
+        key: `malfunction:${m.name}`,
+        name: `${m.name}: ${m.label}`,
+        kind: 'ability',
+        group: 'support',
+        detail: m.on ? `Repair: ${m.fix}` : 'Set it after a mishap',
+        desc: m.on ? `Turn it off once repaired (${m.fix}).` : 'You rolled a mishap: turn it on.',
+        offTurn: true,
+        unavailable: '',
+        use: () => nimble.toggleMalfunction(m.name),
+      })
+    }
+    return out
+  })
+
+  /** Utility spells (the Spells panel's list): no damage, cast for their effect. */
+  const utilityTiles = computed<BattleTile[]>(() =>
+    spells.utility.value.map((s) => {
+      const long = /\bCasting Time: ([^,]+)/i.exec(s.cast)?.[1]
+      const actions = long ? 0 : count(s.cast.toLowerCase(), 'action') || 1
+      const short = actions > nimble.left.value
+      return {
+        ...base,
+        key: `utility:${s.name}`,
+        name: s.name,
+        kind: 'spell' as const,
+        group: 'support' as const,
+        tier: s.tier,
+        actions,
+        school: s.school,
+        detail: s.cast,
+        desc: s.desc,
+        offTurn: false,
+        unavailable: waiting.value
+          ? 'Not your turn'
+          : long && sheet.value.inEncounter
+            ? `Takes ${long}: not in combat`
+            : short
+              ? 'No actions left'
+              : '',
+        use: () => {
+          if (!canEdit.value) return
+          if (sheet.value.inEncounter && actions) spendActions(sheet.value, actions)
+          onResult(`${s.name}: cast (utility spell). ${s.desc}`)
+        },
+        ...up({ target: s.name }),
+      }
+    }),
+  )
+
+  /**
+   * A gadget's or rolling ability's dice on its tile (Stim Pack, Scrapbot Swarm, Homing Missile),
+   * and for an attack what lands through the Target row's armor, as its roll counts it.
+   */
+  function gadgetDice(t: BattleTile): Partial<BattleTile> {
+    if (t.dice || (t.kind !== 'ability' && t.kind !== 'reaction')) return {}
+    const name = abilityBaseName(t.name.split(' — ')[0] ?? t.name)
+    const dice = abilityRollDice(sheet.value, name)
+    if (!dice) return {}
+    if (!isAttackRoll(sheet.value, name)) return { dice }
+    const armor = { armor: target.value.armor, vulnerable: target.value.vulnerable }
+    const text = sheet.value.abilities.find((a) => abilityBaseName(a.name) === name)?.desc ?? ''
+    const ctx = { ...armor, ignore: ignoresArmor(text) ? 'ignores armor' : '' }
+    return { dice, armorDice: armorDice(dice, ctx), armorWhy: armorDiceWhy(dice, ctx) }
+  }
+
+  const actions = computed<BattleTile[]>(() => {
+    const rest = [
       ...weapons.value,
       ...critTiles.value,
       ...spellTiles.value,
+      ...utilityTiles.value,
       ...abilityTiles.value,
+      ...resourceTiles.value,
+      ...inventionTiles.value,
       ...reactionTiles.value,
-    ].map((t) => ({
-      ...t,
-      keyValue: keyStatValue(sheet.value),
-      use: named(t.name, t.use),
-      choices: t.choices?.map((c) => ({ ...c, use: named(t.name, c.use) })),
-    })),
-  )
+    ]
+    // An ability tile that already applies its status (useEffect's own path) stands for it.
+    const named = new Set(rest.map((t) => abilityBaseName(t.name)))
+    const status = statusTiles.value.filter(
+      (t) => !t.key.startsWith('effect:') || !named.has(abilityBaseName(t.name)),
+    )
+    // Incapacitated (Stunned, Paralyzed…) can't do anything: no attack, cast, use or reaction.
+    const stop = incapacitated.value
+    return [...rest, ...status]
+      .map((t) =>
+        stop && t.unavailable === ''
+          ? {
+              ...t,
+              unavailable: stop,
+              offTurn: false,
+              choices: t.choices?.map((c) => ({ ...c, unavailable: c.unavailable || stop })),
+            }
+          : t,
+      )
+      .map((t) => ({
+        ...t,
+        ...gadgetDice(t),
+        pool: t.pool ?? (t.mana > 0 ? manaLeft.value : undefined),
+        keyValue: keyStatValue(sheet.value),
+        use: undoable(t.name, t.use),
+        choices: t.choices?.map((c) => ({ ...c, use: undoable(t.name, c.use) })),
+      }))
+  })
 
   const mana = computed(() => {
     const { current, max, temp } = sheet.value.mana

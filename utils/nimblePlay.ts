@@ -117,7 +117,7 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
   sheet.reactionsUsed = []
   refill(sheet, ['turn', 'encounter'])
   for (const key of Object.keys(sheet.uses))
-    if (/@(?:stolen|cooldown)$|~ready$/.test(key)) sheet.uses[key] = { used: 0 }
+    if (/@(?:stolen|cooldown|offTurn)$|~ready$/.test(key)) sheet.uses[key] = { used: 0 }
   expireSoulDice(sheet)
   const expired = expireGrants(sheet) + clearConditionsAt(sheet, 'encounter')
   const r = sheetResource(sheet, level)
@@ -584,7 +584,20 @@ export function stealActions(sheet: NimbleSheet): string {
   if (steal.pending) return `${steal.key}: already stole from your next turn.`
   if (steal.cooldown) return `${steal.key}: you cannot use this 2 turns in a row.`
   sheet.uses[`${steal.key}@stolen`] = { used: steal.max }
+  // Taken while waiting: the turn coming up is the next one, so its start pays it back.
+  if (sheet.inEncounter && !sheet.turnActive) sheet.uses[`${steal.key}@offTurn`] = { used: 1 }
   return `${steal.key}: ${gainAction(sheet, steal.max)} Your next turn starts ${steal.max} short.`
+}
+
+/** A steal taken off-turn comes out of the turn that starts next (Start turn, not End turn). */
+function settleStolenAtStart(sheet: NimbleSheet): string {
+  const steal = stealState(sheet)
+  if (!steal?.pending || !sheet.uses[`${steal.key}@offTurn`]?.used) return ''
+  sheet.uses[`${steal.key}@offTurn`] = { used: 0 }
+  sheet.uses[`${steal.key}@stolen`] = { used: 0 }
+  sheet.uses[`${steal.key}@cooldown`] = { used: 1 }
+  sheet.actionsSpent = Math.min(turnActions(sheet), steal.pending)
+  return ` ${steal.pending} action${steal.pending === 1 ? '' : 's'} stolen earlier.`
 }
 
 function settleStolen(sheet: NimbleSheet): string {
@@ -619,8 +632,8 @@ const TRIGGERS: {
     fire: (m, sheet) => gainAction(sheet, Number(m[1])),
   },
   {
-    pattern: /\bgain (\d+) Fury Dice?\b/,
-    label: (m) => `Gain ${m[1]} Fury Die`,
+    pattern: /\bgain (\d+) Fury Dice?\b(?! instead)/,
+    label: (m) => `Gain ${m[1]} Fury Di${m[1] === '1' ? 'e' : 'ce'}`,
     fire: (m, sheet, level) =>
       sheet.resource.active ? addFury(sheet, level, Number(m[1])) : 'Not raging: no Fury Die.',
   },
@@ -641,11 +654,15 @@ const TRIGGERS: {
   },
 ]
 
+/** Gains the rules already make on their own (woundCharges, critTaken): no button for them. */
+const AUTOMATIC_GAINS = [...WOUND_CHARGE, /\bWhenever an enemy crits you, gain 1 Fury Die\b/]
+
 export function abilityTrigger(
   sheet: NimbleSheet,
   level: number,
   text: string,
 ): { label: string; fire: () => string } | null {
+  if (AUTOMATIC_GAINS.some((p) => p.test(text))) return null
   for (const t of TRIGGERS) {
     const m = t.pattern.exec(text)
     if (m) return { label: t.label(m, sheet, level), fire: () => t.fire(m, sheet, level) }
@@ -933,6 +950,7 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
   sheet.inEncounter = true
   sheet.turnDone = false
   refillTurn(sheet, level, false)
+  const stolen = settleStolenAtStart(sheet)
   const intensify = sheet.resource.active && hasAbility(sheet, 'Intensifying Fury')
   const enduring = sheet.dying && !sheet.resource.active && hasAbility(sheet, 'Enduring Rage')
   let fury = ''
@@ -952,7 +970,7 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
     summonsGone(endSummons(sheet, 'turn')) +
     clearConditionsAt(sheet, 'turnStart')
   const n = actionsLeft(sheet)
-  return `Your turn: ${n} action${n === 1 ? '' : 's'}.${dazed}${fury}${casting}${charge}${ended}`
+  return `Your turn: ${n} action${n === 1 ? '' : 's'}.${stolen}${dazed}${fury}${casting}${charge}${ended}`
 }
 
 export function endTurn(sheet: NimbleSheet, level: number): string {
@@ -1125,6 +1143,18 @@ export function counterCost(text: string): CounterCost | undefined {
  * no actions (free), rides on a reaction (Defend, Interpose), or is a reaction itself
  * ("Reaction:", "Action/Reaction"). Anything else that costs actions waits for your turn.
  */
+/**
+ * A use that only works in a state its text names ("While Dying, …", "While Raging, …",
+ * "Reaction (when you would drop to 0 HP)"): why it can't be used now, or ''.
+ */
+export function stateNeeded(sheet: NimbleSheet, text: string): string {
+  const body = text.replace(/^\s*\([^)]*\)\s*/, '')
+  if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'
+  if (/^While Raging\b/.test(body) && !sheet.resource.active) return 'Only while Raging'
+  if (/\bReaction \(when you would drop to 0 HP\)/.test(body) && sheet.hp > 0) return 'Only at 0 HP'
+  return ''
+}
+
 export function usableOffTurn(cost: CounterCost | undefined, text: string): boolean {
   if (!cost || cost.actions <= 0 || cost.reaction) return true
   return REACTION_COST.test(text) || /\bAction\/Reaction\b/.test(text)
@@ -1772,7 +1802,7 @@ function refillResource(
     (r.refill === 'turn' && when !== 'turn') || (r.refill === 'initiative' && when === 'initiative')
   if (!fills || res.count === r.max) return ''
   res.count = r.max
-  return ` ${r.diceName} Dice: ${r.max}d${r.die} ready.`
+  return r.die ? ` ${r.diceName} Dice: ${r.max}d${r.die} ready.` : ` ${r.name}: ${r.max} ready.`
 }
 
 export function rollResourceDice(

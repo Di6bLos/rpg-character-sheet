@@ -2,16 +2,15 @@
 // One action on the battle board: element dot, name, cost (action pips, mana), dice and
 // one detail, with the full text, costs and the reason it's greyed out in a tooltip.
 // A click does what the sheet's button does (through `guarded`, so a dimmed tile does
-// nothing); Opportunity Attack, Help and Nimble spells with other costs (alternate costs, My
-// Blood, My Power) open a picker of their choices instead, and upcastable spells get a tier
-// popover (NimbleUpcast, with the spell's target checkbox), 5e spells a popover of how to cast
-// them (slot level, Pact slot, free cast, ritual), weapons a popover of their grips and toggles
-// (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4 and Zealot; the corner button
-// names what's on), and a Nimble spell needing a target status its checkbox. A 5e tile shows its cost
-// ("Bonus Action") where a Nimble one shows its action pips.
-// On touch a tap only opens the details (ActionDetails: a bottom sheet on a phone, a
-// popover elsewhere), which hold the picks, the upcast stepper, the grips and the Use button; the
-// tile then renders no tooltip, tier button or picker of its own.
+// nothing); a tile with picks (Opportunity Attack, Help, Tethercoil's modes, Ready Mana Dice,
+// a Nimble spell's other costs) opens a picker of them instead. The corner button (desktop)
+// opens the full card, ActionDetails: the rules text, "Upgraded by" with its Use buttons, the
+// damage through the target's armor, odds, mishap, the upcast or 5e cast-with control, the
+// toggles (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4, Zealot, a target
+// status), readied Mana Dice, the picks and a Use button; its label names what's set ("T2",
+// "2H", "2d4"). A 5e tile shows its cost ("Bonus Action") where a Nimble one shows its action
+// pips. On touch a tap only opens the details (a bottom sheet on a phone, a popover
+// elsewhere); the tile then renders no tooltip, corner button or picker of its own.
 import type { FunctionalComponent } from 'vue'
 import type { BattleTile } from '~/composables/useBattleActions'
 import { guarded, keyedText, oddsLine, tileSub } from '~/utils/battleActions'
@@ -73,8 +72,30 @@ const costTag = computed(() => a.value.cost?.replace(/ [Aa]ction$/, '') ?? '')
 const btn = ref<HTMLButtonElement | null>(null)
 const upBtn = ref<HTMLButtonElement | null>(null)
 const picking = ref(false)
-const upcasting = ref(false)
 const details = ref(false)
+
+/**
+ * The corner button's label: what's set on the tile (the upcast tier "T2", a 5e cast "L2", the
+ * toggles on, readied Mana Dice "2d4"), else ⋯; it opens the details on desktop.
+ */
+const corner = computed(() => {
+  const x = a.value
+  if (x.castWith && x.castWith.options.length > 1) return x.castWith.short
+  if (x.upcast) return `T${x.upcast.at}`
+  if (gripsOn.value.length) return gripShort.value
+  if (x.manaDice?.at) return `${x.manaDice.at}d${x.manaDice.die}`
+  return '⋯'
+})
+const cornerSay = computed(() =>
+  [
+    a.value.castWith?.options.find((o) => o.key === a.value.castWith?.at)?.label ?? '',
+    a.value.upcast ? `tier ${a.value.upcast.at}` : '',
+    gripsOn.value.map((g) => g.label).join(', '),
+    a.value.manaDice?.at ? `${a.value.manaDice.at} ${a.value.manaDice.label} readied` : '',
+  ]
+    .filter(Boolean)
+    .join(', '),
+)
 // Actions keeps a tile with open details in Ready now while it is unusable.
 watch(details, (on) => emit('details', on))
 
@@ -136,7 +157,7 @@ function onClick() {
           </span>
           <span v-else-if="costTag" class="act__cost">{{ costTag }}</span>
         </span>
-        <span v-if="a.dice || a.detail || a.mana" class="act__meta">
+        <span v-if="a.dice || a.detail || a.mana || !touch" class="act__meta">
           <span v-if="a.dice" class="act__dice">{{ a.dice }}</span>
           <span v-if="a.mana" class="act__mana">{{ a.mana }} mana</span>
           <span v-if="a.detail" class="act__detail">{{ a.detail }}</span>
@@ -145,45 +166,24 @@ function onClick() {
       </button>
     </component>
     <button
-      v-if="a.castWith && a.castWith.options.length > 1 && !touch"
+      v-if="!touch"
       ref="upBtn"
       type="button"
       class="act__up"
-      :aria-label="`Cast ${a.name} with: ${a.castWith.options.find((o) => o.key === a.castWith?.at)?.label ?? ''}`"
-      :aria-expanded="upcasting"
-      @click="upcasting = !upcasting"
+      :class="{ 'act__up--on': gripsOn.length || (a.manaDice?.at ?? 0) > 0 }"
+      :aria-label="`Details and options for ${a.name}${cornerSay ? `: ${cornerSay}` : ''}`"
+      aria-haspopup="dialog"
+      :aria-expanded="details"
+      :title="`Details and options${cornerSay ? ` (${cornerSay})` : ''}`"
+      @click="details = !details"
     >
-      {{ a.castWith.short }}
-    </button>
-    <button
-      v-else-if="a.upcast && !touch"
-      ref="upBtn"
-      type="button"
-      class="act__up"
-      :aria-label="`Cast ${a.name} at tier ${a.upcast.at}`"
-      :aria-expanded="upcasting"
-      @click="upcasting = !upcasting"
-    >
-      T{{ a.upcast.at }}
-    </button>
-    <button
-      v-else-if="a.grips?.length && !touch"
-      ref="upBtn"
-      type="button"
-      class="act__up"
-      :class="{ 'act__up--on': gripsOn.length }"
-      :aria-label="`${gripWord} for ${a.name}: ${gripsOn.map((g) => g.label).join(', ') || 'none'}`"
-      :aria-expanded="upcasting"
-      @click="upcasting = !upcasting"
-    >
-      {{ gripShort }}
+      {{ corner }}
     </button>
 
     <BattleActionDetails
-      v-if="touch"
       v-model="details"
       :action="a"
-      :anchor="btn"
+      :anchor="touch ? btn : upBtn"
       :mode="sheet ? 'sheet' : 'popover'"
       :readonly="readonly"
     />
@@ -194,40 +194,6 @@ function onClick() {
       :anchor="btn"
       :name="a.name"
     />
-    <BattleActionPop
-      v-if="a.castWith && a.castWith.options.length > 1 && !touch"
-      v-model="upcasting"
-      :anchor="upBtn"
-      :label="`Cast ${a.name} with`"
-    >
-      <BattleCastWith :name="a.name" :cast-with="a.castWith" :disabled="readonly" />
-    </BattleActionPop>
-    <BattleActionPop
-      v-else-if="a.upcast && !touch"
-      v-model="upcasting"
-      :anchor="upBtn"
-      :label="`Upcast ${a.name}`"
-    >
-      <NimbleUpcast
-        class="act__upcast"
-        :name="a.name"
-        :tier="a.tier ?? 0"
-        :at="a.upcast.at"
-        :max="a.upcast.max"
-        :price="a.mana ? `${a.mana} mana` : undefined"
-        :disabled="readonly"
-        @set="a.upcast.set"
-      />
-      <BattleGrips v-if="a.grips?.length" :name="a.name" :grips="a.grips" :disabled="readonly" />
-    </BattleActionPop>
-    <BattleActionPop
-      v-else-if="a.grips?.length && !touch"
-      v-model="upcasting"
-      :anchor="upBtn"
-      :label="`${gripWord} for ${a.name}`"
-    >
-      <BattleGrips :name="a.name" :grips="a.grips" :disabled="readonly" />
-    </BattleActionPop>
   </div>
 </template>
 

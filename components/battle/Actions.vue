@@ -194,6 +194,7 @@ const empty = computed(() =>
       <summary>
         Target &amp; odds<span v-if="oddsNote" class="actions__odds"> · {{ oddsNote }}</span>
       </summary>
+      <NimbleQuarry />
       <NimbleTargetArmor />
       <NimbleAttackSituation />
     </details>
