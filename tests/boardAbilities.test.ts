@@ -8,7 +8,14 @@ import { describe, expect, it } from 'vitest'
 import { NIMBLE_CLASSES } from '../data/nimble/classes'
 import type { BattleTile } from '../composables/useBattleActions'
 import type { NimbleSheet } from '../types/sheets'
-import { beginEncounter, counterCost, endTurn, startTurn, usableOffTurn } from '../utils/nimblePlay'
+import {
+  beginEncounter,
+  counterCost,
+  endTurn,
+  startTurn,
+  turnActions,
+  usableOffTurn,
+} from '../utils/nimblePlay'
 import { addSummon } from '../utils/nimbleSummons'
 import { character, withSheet } from './helpers/board'
 import { build, levelTo } from './helpers/nimble'
@@ -247,6 +254,19 @@ describe('played at the table', () => {
       tile('I Can Do This ALL DAY!')!.use()
     })
     expect(sheet.hp).toBeGreaterThan(0)
+  })
+
+  it('Shadowmancer: a utility spell costs an action, a 1-minute cast waits until after combat', () => {
+    const sheet = hero('shadowmancer', 7)
+    sheet.spells.utility = ['Gravecraft', 'Ice Disk']
+    onTurn(sheet, 7)
+    sheet.actionsSpent = turnActions(sheet) - 1
+    board(sheet, 7, (tile) => {
+      expect(tile('Gravecraft')!.actions).toBe(1)
+      expect(tile('Ice Disk')!.unavailable).toBe('Takes 1 min: not in combat')
+      tile('Gravecraft')!.use()
+      expect(tile('Gravecraft')!.unavailable).toBe('No actions left')
+    })
   })
 
   it('The Cheat: stealing actions shows as a gain, not as actions it costs', () => {

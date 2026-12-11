@@ -993,7 +993,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
   /** Utility spells (the Spells panel's list): no damage, cast for their effect. */
   const utilityTiles = computed<BattleTile[]>(() =>
     spells.utility.value.map((s) => {
-      const actions = count(s.cast.toLowerCase(), 'action')
+      const long = /\bCasting Time: ([^,]+)/i.exec(s.cast)?.[1]
+      const actions = long ? 0 : count(s.cast.toLowerCase(), 'action') || 1
       const short = actions > nimble.left.value
       return {
         ...base,
@@ -1007,7 +1008,13 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         detail: s.cast,
         desc: s.desc,
         offTurn: false,
-        unavailable: waiting.value ? 'Not your turn' : short ? 'No actions left' : '',
+        unavailable: waiting.value
+          ? 'Not your turn'
+          : long && sheet.value.inEncounter
+            ? `Takes ${long}: not in combat`
+            : short
+              ? 'No actions left'
+              : '',
         use: () => {
           if (!canEdit.value) return
           if (sheet.value.inEncounter && actions) spendActions(sheet.value, actions)
