@@ -27,6 +27,7 @@ import {
   spellshape,
   spellshapeCost,
   usedUpLabel,
+  usableOffTurn,
 } from '~/utils/nimblePlay'
 import { ruleKey } from '~/utils/ruleTips'
 import { summonById } from '~/data/nimble/summons'
@@ -114,7 +115,7 @@ function oddsOf(a: { rushed: number; advantage: number; oddsWhy: string }): Acti
 
 /** "2 actions · 3 mana" → the number before the word; 0 when the text doesn't say. */
 function count(text: string, word: string): number {
-  return Number(new RegExp(`(\\d+) ${word}`).exec(text)?.[1] ?? 0)
+  return Number(new RegExp(`(?<!Gain )(\\d+) ${word}`).exec(text)?.[1] ?? 0)
 }
 
 /** The first part of a "Range 8 · fire · 1/turn" line. */
@@ -647,7 +648,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           detail: `${c.left}/${c.max} ${c.label}`,
           desc: a.desc,
           unavailable:
-            c.left === 0 ? usedUpLabel(c) : c.notNow || (c.short ? 'Not enough actions' : ''),
+            c.left === 0
+              ? usedUpLabel(c)
+              : c.notNow || c.needs || (c.short ? 'Not enough actions' : ''),
           use: () => nimble.spend(c, a.name, 1),
           ...up({ target: a.name }),
         })),
@@ -744,11 +747,13 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         name: r.name,
         actions: 1,
         detail: res.active ? `${r.name} again · +${fury} Fury` : `d${r.die} Fury Die`,
-        unavailable: sheet.value.uses['Rage@turn']?.used
-          ? 'Used this turn'
-          : nimble.left.value === 0
-            ? 'No actions left'
-            : '',
+        unavailable: waiting.value
+          ? 'Not your turn'
+          : sheet.value.uses['Rage@turn']?.used
+            ? 'Used this turn'
+            : nimble.left.value === 0
+              ? 'No actions left'
+              : '',
         use: () => nimble.rage(),
       })
       if (res.active)
@@ -804,13 +809,15 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         detail: costLabel(cost) || r!.name,
         desc: m.desc,
         unavailable:
-          m.src === 'Maneuver' && sheet.value.uses[`${abilityBaseName(r!.ability)}@turn`]?.used
-            ? 'A maneuver already this turn'
-            : short
-              ? 'Not enough actions left'
-              : res.count === 0 && !freeMove(m.desc)
-                ? `No ${r!.name} left`
-                : '',
+          waiting.value && !usableOffTurn(cost, m.desc)
+            ? 'Not your turn'
+            : m.src === 'Maneuver' && sheet.value.uses[`${abilityBaseName(r!.ability)}@turn`]?.used
+              ? 'A maneuver already this turn'
+              : short
+                ? 'Not enough actions left'
+                : res.count === 0 && !freeMove(m.desc)
+                  ? `No ${r!.name} left`
+                  : '',
         pool: resourceLeft.value,
         use: () => nimble.useMove(m.name),
         ...up({ target: m.name }),

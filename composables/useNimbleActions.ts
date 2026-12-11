@@ -42,6 +42,7 @@ import {
   counterCost,
   type CounterCost,
   usableOffTurn,
+  stateNeeded,
   dyingAttackSave,
   endTurn,
   expendJudgment,
@@ -756,6 +757,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             short: costShort(sheet.value, c.cost),
             /** 'Not your turn' while waiting in combat, unless it's free or a reaction. */
             notNow: offTurn.value && !usableOffTurn(c.cost, c.text || ability.desc) ? NOT_TURN : '',
+            /** What its text needs that isn't so ("While Dying"). */
+            needs: stateNeeded(sheet.value, c.text || ability.desc),
             linked: !!linkedTo.value?.test(c.text || ability.desc),
           }
         })
@@ -791,13 +794,14 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           ? usedUpLabel(list.find((c) => c.left === 0))
           : list.some((c) => c.notNow)
             ? NOT_TURN
-            : charges > sheet.value.resource.count
-              ? `Needs ${charges} ${resource.value?.diceName.toLowerCase() || 'charge'}${charges === 1 ? '' : 's'}`
-              : mana > manaPool(sheet.value)
-                ? `Needs ${mana} mana`
-                : list.some((c) => c.short)
-                  ? 'Not enough actions'
-                  : ''
+            : list.find((c) => c.needs)?.needs ||
+              (charges > sheet.value.resource.count
+                ? `Needs ${charges} ${resource.value?.diceName.toLowerCase() || 'charge'}${charges === 1 ? '' : 's'}`
+                : mana > manaPool(sheet.value)
+                  ? `Needs ${mana} mana`
+                  : list.some((c) => c.short)
+                    ? 'Not enough actions'
+                    : '')
       return {
         key: `${a.key}:${name}`,
         ability: a.key,
@@ -839,6 +843,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const text = sheet.value.abilities.find((a) => a.name === name)?.desc ?? ''
     if (amount > 0 && offTurn.value && !usableOffTurn(counter.cost, counter.text || text))
       return report(`${label}: not your turn.`)
+    const needs = amount > 0 ? stateNeeded(sheet.value, counter.text || text) : ''
+    if (needs) return report(`${label}: ${needs.toLowerCase()}.`)
     const mana = amount > 0 ? manaCost(counter.text || text) : 0
     if (mana > manaPool(sheet.value)) return report(`${label} needs ${mana} mana.`)
     let paid = ''
@@ -1340,6 +1346,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     startTurn: () => canEdit.value && act(startTurn(sheet.value, draft.value.level)),
     rage: (values?: number[]) => {
       if (!canEdit.value) return
+      if (offTurn.value) return report(`${resource.value?.name ?? 'Rage'}: not your turn.`)
       if (left.value === 0) return report(NO_ACTIONS)
       const message = rage(sheet.value, draft.value.level, false, Math.random, values)
       if (message && !/already used|enter what you rolled/.test(message)) spendActions(sheet.value)
@@ -1361,6 +1368,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       if (!canEdit.value) return
       const before = sheet.value.actionsSpent
       const move = resource.value?.moves.find((m) => m.name === name)
+      if (offTurn.value && !usableOffTurn(counterCost(move?.desc ?? ''), move?.desc ?? ''))
+        return report(`${name}: not your turn.`)
       const message = spendResourceMove(sheet.value, draft.value.level, name)
       act(message)
       paidFor(counterCost(move?.desc ?? ''), before, move?.desc, name)

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { NIMBLE_CLASSES } from '../data/nimble/classes'
 import type { BattleTile } from '../composables/useBattleActions'
 import type { NimbleSheet } from '../types/sheets'
-import { beginEncounter, startTurn } from '../utils/nimblePlay'
+import { beginEncounter, counterCost, endTurn, startTurn, usableOffTurn } from '../utils/nimblePlay'
 import { addSummon } from '../utils/nimbleSummons'
 import { character, withSheet } from './helpers/board'
 import { build, levelTo } from './helpers/nimble'
@@ -140,4 +140,118 @@ describe('a tile that says it is ready is never refused', () => {
       it(`${cls.name} · ${sub.name}`, () => {
         expect(inTurn(ready(cls, sub.slug))).toEqual([])
       })
+})
+
+/** Ready tiles that would spend an action while it isn't the hero's turn (Core p. 15). */
+function offTurnSpenders(base: NimbleSheet): string[] {
+  endTurn(base, 20)
+  return withSheet(character(base, 'nimble', 20), () =>
+    (g.useBattleActions!() as ReturnType<typeof useBattleActions>).actions.value
+      .filter(
+        (t) =>
+          t.unavailable === '' &&
+          t.kind !== 'reaction' &&
+          t.actions > 0 &&
+          !usableOffTurn(counterCost(t.desc) ?? { actions: t.actions }, t.desc),
+      )
+      .map((t) => t.name),
+  )
+}
+
+describe('off your turn, only reactions and free uses are ready', () => {
+  for (const cls of NIMBLE_CLASSES)
+    for (const sub of cls.subclasses)
+      it(`${cls.name} · ${sub.name}`, () => {
+        expect(offTurnSpenders(ready(cls, sub.slug))).toEqual([])
+      })
+})
+
+/** A level `level` hero of `slug` (subclass `sub`), with these pool options added. */
+function hero(slug: string, level: number, extra: string[] = [], sub = 0): NimbleSheet {
+  const cls = NIMBLE_CLASSES.find((c) => c.slug === slug)!
+  const sheet = build(cls)
+  levelTo(sheet, level, cls.subclasses[sub]!.slug)
+  for (const name of extra) {
+    const o = cls.pools.flatMap((p) => p.options).find((x) => x.name === name)!
+    sheet.abilities.push({ name: o.name, src: 'test', desc: o.desc })
+  }
+  return sheet
+}
+
+/** The board's tiles for `sheet` in `play`, with what they said. */
+function board(
+  sheet: NimbleSheet,
+  level: number,
+  play: (tile: (name: string) => BattleTile | undefined, said: string[]) => void,
+) {
+  const said: string[] = []
+  withSheet(character(sheet, 'nimble', level), () => {
+    const b = g.useBattleActions!({ onResult: (m: string) => said.push(m) }) as ReturnType<
+      typeof useBattleActions
+    >
+    play((name) => b.actions.value.find((x) => x.name === name), said)
+  })
+}
+
+function onTurn(sheet: NimbleSheet, level: number) {
+  beginEncounter(sheet)
+  sheet.inEncounter = true
+  sheet.awaitingInitiative = false
+  startTurn(sheet, level)
+}
+
+describe('played at the table', () => {
+  it('Berserker: Rage waits for your turn, off-turn it is not ready', () => {
+    const sheet = hero('berserker', 7)
+    onTurn(sheet, 7)
+    endTurn(sheet, 7)
+    const spent = sheet.actionsSpent
+    board(sheet, 7, (tile) => {
+      expect(tile('Rage')!.unavailable).toBe('Not your turn')
+      g.useNimbleActions!().rage()
+    })
+    expect(sheet.resource.active).toBe(false)
+    expect(sheet.actionsSpent).toBe(spent)
+  })
+
+  it('Berserker: "Rage (2)" changes Rage, it is not a button that adds Fury Dice', () => {
+    const sheet = hero('berserker', 7)
+    onTurn(sheet, 7)
+    board(sheet, 7, (tile) => expect(tile('Rage (2)')).toBeUndefined())
+  })
+
+  it('Berserker: Deathless Rage only while Dying, Unbreakable only while Raging', () => {
+    const sheet = hero('berserker', 7, ['Deathless Rage'])
+    onTurn(sheet, 7)
+    board(sheet, 7, (tile) => {
+      expect(tile('Deathless Rage')!.unavailable).toBe('Only while Dying')
+      expect(tile('Unbreakable')!.unavailable).toBe('Only while Raging')
+    })
+    sheet.dying = true
+    sheet.resource.active = true
+    board(sheet, 7, (tile) => {
+      expect(tile('Deathless Rage')!.unavailable).toBe('')
+      expect(tile('Unbreakable')!.unavailable).toBe('')
+    })
+  })
+
+  it('Commander: I Can Do This ALL DAY! waits until you drop to 0 HP, not spending Hit Dice at full', () => {
+    const sheet = hero('commander', 7)
+    onTurn(sheet, 7)
+    board(sheet, 7, (tile) =>
+      expect(tile('I Can Do This ALL DAY!')!.unavailable).toBe('Only at 0 HP'),
+    )
+    sheet.hp = 0
+    sheet.dying = true
+    board(sheet, 7, (tile) => {
+      tile('I Can Do This ALL DAY!')!.use()
+    })
+    expect(sheet.hp).toBeGreaterThan(0)
+  })
+
+  it('The Cheat: stealing actions shows as a gain, not as actions it costs', () => {
+    const sheet = hero('cheat', 7, ['“Creative” Accounting'])
+    onTurn(sheet, 7)
+    board(sheet, 7, (tile) => expect(tile('“Creative” Accounting')!.actions).toBe(0))
+  })
 })

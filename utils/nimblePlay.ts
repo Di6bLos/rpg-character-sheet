@@ -619,8 +619,8 @@ const TRIGGERS: {
     fire: (m, sheet) => gainAction(sheet, Number(m[1])),
   },
   {
-    pattern: /\bgain (\d+) Fury Dice?\b/,
-    label: (m) => `Gain ${m[1]} Fury Die`,
+    pattern: /\bgain (\d+) Fury Dice?\b(?! instead)/,
+    label: (m) => `Gain ${m[1]} Fury Di${m[1] === '1' ? 'e' : 'ce'}`,
     fire: (m, sheet, level) =>
       sheet.resource.active ? addFury(sheet, level, Number(m[1])) : 'Not raging: no Fury Die.',
   },
@@ -1125,6 +1125,18 @@ export function counterCost(text: string): CounterCost | undefined {
  * no actions (free), rides on a reaction (Defend, Interpose), or is a reaction itself
  * ("Reaction:", "Action/Reaction"). Anything else that costs actions waits for your turn.
  */
+/**
+ * A use that only works in a state its text names ("While Dying, …", "While Raging, …",
+ * "Reaction (when you would drop to 0 HP)"): why it can't be used now, or ''.
+ */
+export function stateNeeded(sheet: NimbleSheet, text: string): string {
+  const body = text.replace(/^\s*\([^)]*\)\s*/, '')
+  if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'
+  if (/^While Raging\b/.test(body) && !sheet.resource.active) return 'Only while Raging'
+  if (/\bReaction \(when you would drop to 0 HP\)/.test(body) && sheet.hp > 0) return 'Only at 0 HP'
+  return ''
+}
+
 export function usableOffTurn(cost: CounterCost | undefined, text: string): boolean {
   if (!cost || cost.actions <= 0 || cost.reaction) return true
   return REACTION_COST.test(text) || /\bAction\/Reaction\b/.test(text)
