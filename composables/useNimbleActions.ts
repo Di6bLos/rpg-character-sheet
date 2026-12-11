@@ -1121,13 +1121,16 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const mana = manaCost(a.desc)
       const short = costShort(sheet.value, cost)
       const notNow = offTurn.value && !usableOffTurn(cost, a.desc)
+      const needs = stateNeeded(sheet.value, a.desc)
       const why = notNow
         ? NOT_TURN
-        : short
-          ? 'Not enough actions'
-          : mana > manaPool(sheet.value)
-            ? `Needs ${mana} mana`
-            : ''
+        : needs
+          ? needs
+          : short
+            ? 'Not enough actions'
+            : mana > manaPool(sheet.value)
+              ? `Needs ${mana} mana`
+              : ''
       return [
         {
           name: a.name,
@@ -1143,6 +1146,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             if (!canEdit.value) return
             if (offTurn.value && !usableOffTurn(cost, a.desc))
               return report(`${a.name}: not your turn.`)
+            if (needs) return report(`${a.name}: ${needs.toLowerCase()}.`)
             if (mana > manaPool(sheet.value)) return report(`${a.name} needs ${mana} mana.`)
             const before = sheet.value.actionsSpent
             const paid = payCost(sheet.value, cost)

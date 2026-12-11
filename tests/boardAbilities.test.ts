@@ -312,6 +312,18 @@ describe('played at the table', () => {
     )
   })
 
+  it('Berserker: Unstoppable Brutality only takes its Wound while Raging', () => {
+    const sheet = hero('berserker', 9, [], 1)
+    onTurn(sheet, 9)
+    board(sheet, 9, (tile) => {
+      expect(tile('Unstoppable Brutality')!.unavailable).toBe('Only while Raging')
+      tile('Unstoppable Brutality')!.use()
+    })
+    expect(sheet.wounds).toBe(0)
+    sheet.resource.active = true
+    board(sheet, 9, (tile) => expect(tile('Unstoppable Brutality')!.unavailable).toBe(''))
+  })
+
   it('The Cheat: stealing actions shows as a gain, not as actions it costs', () => {
     const sheet = hero('cheat', 7, ['“Creative” Accounting'])
     onTurn(sheet, 7)
