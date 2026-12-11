@@ -18,6 +18,7 @@ import {
   turnActions,
   usableOffTurn,
 } from '../utils/nimblePlay'
+import { addCondition } from '../utils/nimbleConditions'
 import { addSummon } from '../utils/nimbleSummons'
 import { character, withSheet } from './helpers/board'
 import { build, levelTo } from './helpers/nimble'
@@ -283,6 +284,16 @@ describe('played at the table', () => {
     const before = sheet.resource.count
     gainWounds(sheet, 1, 7)
     expect(sheet.resource.count).toBe(before + 1)
+  })
+
+  it('Shadowmancer: Incapacitated can cast, use or react with nothing', () => {
+    const sheet = hero('shadowmancer', 7)
+    onTurn(sheet, 7)
+    addCondition(sheet, 'Incapacitated')
+    board(sheet, 7, (tile) => {
+      for (const name of ['Summon Shadows', 'Defend', 'Help', 'Dread Visage'])
+        expect(tile(name)!.unavailable, name).toBe('Incapacitated')
+    })
   })
 
   it('The Cheat: stealing actions shows as a gain, not as actions it costs', () => {

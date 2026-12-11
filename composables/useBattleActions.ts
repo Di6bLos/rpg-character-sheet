@@ -1057,14 +1057,27 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     const status = statusTiles.value.filter(
       (t) => !t.key.startsWith('effect:') || !named.has(abilityBaseName(t.name)),
     )
-    return [...rest, ...status].map((t) => ({
-      ...t,
-      ...gadgetDice(t),
-      pool: t.pool ?? (t.mana > 0 ? manaLeft.value : undefined),
-      keyValue: keyStatValue(sheet.value),
-      use: undoable(t.name, t.use),
-      choices: t.choices?.map((c) => ({ ...c, use: undoable(t.name, c.use) })),
-    }))
+    // Incapacitated (Stunned, Paralyzed…) can't do anything: no attack, cast, use or reaction.
+    const stop = incapacitated.value
+    return [...rest, ...status]
+      .map((t) =>
+        stop && t.unavailable === ''
+          ? {
+              ...t,
+              unavailable: stop,
+              offTurn: false,
+              choices: t.choices?.map((c) => ({ ...c, unavailable: c.unavailable || stop })),
+            }
+          : t,
+      )
+      .map((t) => ({
+        ...t,
+        ...gadgetDice(t),
+        pool: t.pool ?? (t.mana > 0 ? manaLeft.value : undefined),
+        keyValue: keyStatValue(sheet.value),
+        use: undoable(t.name, t.use),
+        choices: t.choices?.map((c) => ({ ...c, use: undoable(t.name, c.use) })),
+      }))
   })
 
   const mana = computed(() => {
