@@ -117,7 +117,7 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
   sheet.reactionsUsed = []
   refill(sheet, ['turn', 'encounter'])
   for (const key of Object.keys(sheet.uses))
-    if (/@(?:stolen|cooldown)$|~ready$/.test(key)) sheet.uses[key] = { used: 0 }
+    if (/@(?:stolen|cooldown|offTurn)$|~ready$/.test(key)) sheet.uses[key] = { used: 0 }
   expireSoulDice(sheet)
   const expired = expireGrants(sheet) + clearConditionsAt(sheet, 'encounter')
   const r = sheetResource(sheet, level)
@@ -584,7 +584,20 @@ export function stealActions(sheet: NimbleSheet): string {
   if (steal.pending) return `${steal.key}: already stole from your next turn.`
   if (steal.cooldown) return `${steal.key}: you cannot use this 2 turns in a row.`
   sheet.uses[`${steal.key}@stolen`] = { used: steal.max }
+  // Taken while waiting: the turn coming up is the next one, so its start pays it back.
+  if (sheet.inEncounter && !sheet.turnActive) sheet.uses[`${steal.key}@offTurn`] = { used: 1 }
   return `${steal.key}: ${gainAction(sheet, steal.max)} Your next turn starts ${steal.max} short.`
+}
+
+/** A steal taken off-turn comes out of the turn that starts next (Start turn, not End turn). */
+function settleStolenAtStart(sheet: NimbleSheet): string {
+  const steal = stealState(sheet)
+  if (!steal?.pending || !sheet.uses[`${steal.key}@offTurn`]?.used) return ''
+  sheet.uses[`${steal.key}@offTurn`] = { used: 0 }
+  sheet.uses[`${steal.key}@stolen`] = { used: 0 }
+  sheet.uses[`${steal.key}@cooldown`] = { used: 1 }
+  sheet.actionsSpent = Math.min(turnActions(sheet), steal.pending)
+  return ` ${steal.pending} action${steal.pending === 1 ? '' : 's'} stolen earlier.`
 }
 
 function settleStolen(sheet: NimbleSheet): string {
@@ -937,6 +950,7 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
   sheet.inEncounter = true
   sheet.turnDone = false
   refillTurn(sheet, level, false)
+  const stolen = settleStolenAtStart(sheet)
   const intensify = sheet.resource.active && hasAbility(sheet, 'Intensifying Fury')
   const enduring = sheet.dying && !sheet.resource.active && hasAbility(sheet, 'Enduring Rage')
   let fury = ''
@@ -956,7 +970,7 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
     summonsGone(endSummons(sheet, 'turn')) +
     clearConditionsAt(sheet, 'turnStart')
   const n = actionsLeft(sheet)
-  return `Your turn: ${n} action${n === 1 ? '' : 's'}.${dazed}${fury}${casting}${charge}${ended}`
+  return `Your turn: ${n} action${n === 1 ? '' : 's'}.${stolen}${dazed}${fury}${casting}${charge}${ended}`
 }
 
 export function endTurn(sheet: NimbleSheet, level: number): string {

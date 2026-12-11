@@ -9,11 +9,13 @@ import { NIMBLE_CLASSES } from '../data/nimble/classes'
 import type { BattleTile } from '../composables/useBattleActions'
 import type { NimbleSheet } from '../types/sheets'
 import {
+  actionsLeft,
   beginEncounter,
   counterCost,
   endTurn,
   gainWounds,
   rollInitiative,
+  spendActions,
   startTurn,
   turnActions,
   usableOffTurn,
@@ -294,6 +296,20 @@ describe('played at the table', () => {
       for (const name of ['Summon Shadows', 'Defend', 'Help', 'Dread Visage'])
         expect(tile(name)!.unavailable, name).toBe('Incapacitated')
     })
+  })
+
+  it('The Cheat: actions stolen off-turn come out of the very next turn', () => {
+    const sheet = hero('cheat', 7, ['“Creative” Accounting'])
+    onTurn(sheet, 7)
+    endTurn(sheet, 7)
+    board(sheet, 7, (tile) => tile('“Creative” Accounting')!.use())
+    expect(actionsLeft(sheet)).toBe(5)
+    spendActions(sheet, 1)
+    startTurn(sheet, 7)
+    expect(actionsLeft(sheet)).toBe(1)
+    board(sheet, 7, (tile) =>
+      expect(tile('“Creative” Accounting')!.unavailable).toBe('Not 2 turns in a row'),
+    )
   })
 
   it('The Cheat: stealing actions shows as a gain, not as actions it costs', () => {
