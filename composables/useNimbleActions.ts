@@ -990,14 +990,20 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               .flatMap((a) => (a.key === e.form?.cost ? a.counters : []))
               .find((c) => c.period === 'rest')
           : undefined
-      // What using it pays: the form's charge counter, else the ability's own cost.
+      // What using it pays: the form's charge counter, else the ability's own cost. A form
+      // taken without a charge (Friend of Beasts) still costs what transforming does (Beastshift:
+      // an action).
       const desc =
-        sheet.value.abilities.find((a) => abilityBaseName(a.name) === e.source)?.desc ?? ''
+        sheet.value.abilities.find(
+          (a) => abilityBaseName(a.name) === (e.form && !cost ? e.form.cost : e.source),
+        )?.desc ?? ''
       const pays = cost ? cost.cost : counterCost(desc)
       return {
         ...e,
         on: sheet.value.effects.some((x) => x.source === e.source),
         cost,
+        /** What using it pays: the charge's cost, else the ability's own (Beastshift's action). */
+        pays,
         /** 'Not your turn' while waiting in combat, unless it's free or a reaction. */
         notNow: offTurn.value && !usableOffTurn(pays, cost?.text || desc) ? NOT_TURN : '',
       }
@@ -1018,7 +1024,9 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const own = effect.cost
       ? undefined
       : counterCost(
-          sheet.value.abilities.find((a) => abilityBaseName(a.name) === source)?.desc ?? '',
+          sheet.value.abilities.find(
+            (a) => abilityBaseName(a.name) === (effect.form ? effect.form.cost : source),
+          )?.desc ?? '',
         )
     if (own) {
       const before = sheet.value.actionsSpent

@@ -946,13 +946,14 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         group: 'support',
         detail: e.on ? `${e.condition} now` : `Become ${e.condition}`,
         desc,
+        actions: e.pays?.actions ?? 0,
         offTurn: waiting.value && !e.notNow && !e.on,
         unavailable: e.on
           ? `${e.condition} now`
           : e.notNow ||
             (e.cost && e.cost.left < 1
               ? 'No charges left'
-              : costShort(sheet.value, e.cost ? e.cost.cost : counterCost(desc))
+              : costShort(sheet.value, e.pays)
                 ? 'Not enough actions'
                 : ''),
         use: () => nimble.useEffect(e.source),
