@@ -1261,10 +1261,30 @@ function hintAfter(desc: string, from: number): string {
   return rest.length > HINT_LENGTH ? `${rest.slice(0, HINT_LENGTH).trimEnd()}…` : rest
 }
 
+/** Where a granted attack's own text runs: "Gain the Sting attack ((1/round) Action: …)". */
+function grantedAttackSpans(desc: string): [number, number][] {
+  const spans: [number, number][] = []
+  for (const m of desc.matchAll(/\bGain the [\w ]+ attack \(/g)) {
+    const open = m.index + m[0].length - 1
+    let depth = 0
+    for (let i = open; i < desc.length; i++) {
+      if (desc[i] === '(') depth++
+      else if (desc[i] === ')' && --depth === 0) {
+        spans.push([open, i])
+        break
+      }
+    }
+  }
+  return spans
+}
+
 function readLimits(ability: NimbleAbility, sheet: NimbleSheet, level: number): AbilityCounter[] {
   const base = abilityBaseName(ability.name)
   const found: AbilityCounter[] = []
-  const matches = [...ability.desc.matchAll(LIMIT)]
+  const granted = grantedAttackSpans(ability.desc)
+  const matches = [...ability.desc.matchAll(LIMIT)].filter(
+    (m) => !granted.some(([from, to]) => m.index > from && m.index < to),
+  )
   const optionStart = (at: number) => {
     const named = OPTION_NAME.exec(ability.desc.slice(0, at))
     return named ? named.index : at
