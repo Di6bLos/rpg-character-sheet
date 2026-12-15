@@ -3,16 +3,8 @@ import type { NimbleSheet } from '~/types/sheets'
 
 const { draft, canEdit } = useSheet<NimbleSheet>()
 const sheet = computed(() => draft.value.sheet)
-const {
-  reactions,
-  toggleReaction,
-  abilities,
-  abilityActions,
-  inventions,
-  opportunityOptions,
-  reroll,
-  forceRerollWith,
-} = useNimbleActions()
+const { reactions, toggleReaction, abilities, abilityActions, inventions, opportunityOptions } =
+  useNimbleActions()
 const { reactionSpells, cast, maxTier, setUpcast } = useNimbleSpells()
 const { allies, help } = useHelpAlly()
 const { claim, resultIn, unclaimed } = useResultOwner()
@@ -131,32 +123,6 @@ const message = computed(
           </button>
           <NimbleModifiers :target="r.name" />
         </div>
-        <details v-if="reroll" class="tile card reaction oa">
-          <summary class="reaction__head">
-            <strong>{{ reroll.name }}: force a reroll</strong>
-            <em>Spend {{ reroll.mana }} mana</em>
-          </summary>
-          <span class="oa__desc"
-            >Whenever you Interpose or Defend, spend {{ reroll.mana }} mana to force the attacker to
-            reroll the attack; you choose either result. Tell the GM.</span
-          >
-          <div class="oa__list">
-            <div v-for="o in reroll.options" :key="o.name" class="oa__opt">
-              <span class="oa__name"
-                ><strong>{{ o.label }}</strong></span
-              >
-              <button
-                type="button"
-                class="btn btn--sm btn--wrap"
-                :disabled="!canEdit || !!o.why"
-                :title="o.why || undefined"
-                @click="claim(`reaction:${reroll.name}`, () => forceRerollWith(o.name))"
-              >
-                {{ o.why || 'Reroll' }}
-              </button>
-            </div>
-          </div>
-        </details>
         <div v-for="s in reactionSpells" :key="s.name" class="stack" style="gap: 4px">
           <button
             type="button"
