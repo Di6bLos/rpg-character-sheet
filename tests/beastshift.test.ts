@@ -206,4 +206,57 @@ describe('Beastshift on the board', () => {
     rollInitiative(sheet, 7)
     expect(tile(sheet, 'Fearsome Beast')!.actions).toBe(1)
   })
+
+  const reroll = (sheet: ReturnType<typeof fangClaw>) => tile(sheet, 'Fearsome: force a reroll')
+  const pick = (sheet: ReturnType<typeof fangClaw>, name: string) => {
+    const said: string[] = []
+    withSheet(character(sheet, 'nimble', 7), () =>
+      g
+        .useBattleActions({ onResult: (m) => said.push(m) })
+        .actions.value.find((t) => t.name === 'Fearsome: force a reroll')!
+        .choices!.find((c) => c.key === name)!
+        .use(),
+    )
+    return said.join(' ')
+  }
+
+  it('Fearsome: Defend or Interpose and spend 1 mana to force a reroll, said for the GM', () => {
+    const sheet = fangClaw('sky-storm')
+    expect(reroll(sheet)).toBeUndefined()
+    use(sheet, 'Fearsome Beast')
+    endTurn(sheet, 7)
+    const mana = sheet.mana.current
+    const t = reroll(sheet)!
+    expect(t.unavailable).toBe('')
+    expect(t.mana).toBe(1)
+    expect(t.choices!.map((c) => c.label)).toEqual([
+      'Defend and reroll · 1 mana',
+      'Interpose and reroll · 1 mana',
+    ])
+    const said = pick(sheet, 'Defend')
+    expect(said).toMatch(/^Fearsome: .+ forces the attacker to reroll and keeps either result/)
+    expect(sheet.reactionsUsed).toEqual(['Defend'])
+    expect(sheet.mana.current).toBe(mana - 1)
+    expect(reroll(sheet)!.choices![0]!.label).toBe('With the Defend you took · 1 mana')
+    pick(sheet, 'Defend')
+    expect(sheet.reactionsUsed).toEqual(['Defend'])
+    expect(sheet.mana.current).toBe(mana - 2)
+  })
+
+  it('Fearsome: needs the mana, and says so', () => {
+    const sheet = fangClaw('sky-storm')
+    use(sheet, 'Fearsome Beast')
+    sheet.mana.current = 0
+    const t = reroll(sheet)!
+    expect(t.unavailable).toBe('Needs 1 mana')
+    expect(t.choices!.every((c) => c.unavailable === 'Needs 1 mana')).toBe(true)
+    expect(pick(sheet, 'Interpose')).toBe('Fearsome: Needs 1 mana.')
+    expect(sheet.reactionsUsed).toEqual([])
+  })
+
+  it('Fearsome: only in the Fearsome Beast form', () => {
+    const sheet = fangClaw('sky-storm')
+    use(sheet, 'Beast of the Pack')
+    expect(reroll(sheet)).toBeUndefined()
+  })
 })

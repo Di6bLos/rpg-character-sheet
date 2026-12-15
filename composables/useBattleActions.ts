@@ -516,6 +516,33 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     }),
   )
 
+  const rerollTiles = computed<BattleTile[]>(() => {
+    const r = nimble.reroll.value
+    if (!r) return []
+    const open = r.options.find((o) => !o.why)
+    return [
+      {
+        ...base,
+        key: `react:reroll:${r.name}`,
+        name: `${r.name}: force a reroll`,
+        kind: 'reaction' as const,
+        group: 'react' as const,
+        mana: r.mana,
+        detail: `Spend ${r.mana} mana with Defend or Interpose`,
+        desc: `Whenever you Interpose or Defend, you may spend ${r.mana} mana to force the attacker to reroll the attack; you choose either result.`,
+        offTurn: true,
+        unavailable: open ? '' : (r.options[0]?.why ?? ''),
+        choices: r.options.map((o) => ({
+          key: o.name,
+          label: `${o.label} · ${r.mana} mana`,
+          unavailable: o.why,
+          use: () => nimble.forceRerollWith(o.name),
+        })),
+        use: () => {},
+      },
+    ]
+  })
+
   /**
    * The Mage's Spellshaper options (the sheet's Spellshaper panel), 1/turn: an option with a
    * variable cost picks its mana; each calls the sheet's `spellshape`.
@@ -1077,6 +1104,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       ...resourceTiles.value,
       ...inventionTiles.value,
       ...reactionTiles.value,
+      ...rerollTiles.value,
     ]
     // An ability tile that already applies its status (useEffect's own path) stands for it.
     const named = new Set(rest.map((t) => abilityBaseName(t.name)))

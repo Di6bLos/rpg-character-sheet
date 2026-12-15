@@ -75,6 +75,20 @@ export function reactionBarredBy(sheet: NimbleSheet, reaction: string): string {
   )
 }
 
+const FORCE_REROLL =
+  /\b(\w+) \(whenever you Interpose or Defend, you may spend (\d+) mana to force them to reroll the attack; you choose either result\)/
+const SHIFT_INTO = /\bBeastshift into an? ([A-Z][\w ]+?) \(/
+
+export function forceReroll(sheet: NimbleSheet): { name: string; mana: number } | null {
+  for (const a of sheet.abilities) {
+    const m = FORCE_REROLL.exec(a.desc)
+    const form = SHIFT_INTO.exec(a.desc)?.[1]
+    if (m && form && sheet.effects.some((e) => e.source === form))
+      return { name: m[1] ?? '', mana: Number(m[2]) }
+  }
+  return null
+}
+
 export function swiftshiftTo(sheet: NimbleSheet, source: string): boolean {
   const target = effectDef(source)?.form
   if (!target || target.rank < 1 || !has(sheet, 'Swiftshift')) return false

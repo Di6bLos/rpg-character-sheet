@@ -19,6 +19,7 @@ import {
   reactionBarredBy,
   setMalfunction,
   swiftshiftTo,
+  forceReroll,
 } from '~/utils/nimbleEffects'
 import { itemAttack, rollRiders } from '~/utils/nimbleItems'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
@@ -715,6 +716,40 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       }
     }),
   )
+
+  const reroll = computed(() => {
+    const r = forceReroll(sheet.value)
+    if (!r) return null
+    const short = manaPool(sheet.value) < r.mana ? `Needs ${r.mana} mana` : ''
+    return {
+      ...r,
+      options: (['Defend', 'Interpose'] as const).map((name) => {
+        const view = reactions.value.find((x) => x.name === name)
+        const taken = reactionCount(name) > 0
+        const why = short || (taken ? '' : view?.barred || (view?.blocked ? 'No actions left' : ''))
+        return {
+          name,
+          taken,
+          label: taken ? `With the ${name} you took` : `${name} and reroll`,
+          why,
+        }
+      }),
+    }
+  })
+
+  function forceRerollWith(name: 'Defend' | 'Interpose') {
+    const r = reroll.value
+    if (!canEdit.value || !r) return
+    const option = r.options.find((o) => o.name === name)
+    if (!option) return
+    if (option.why) return report(`${r.name}: ${option.why}.`)
+    const paid = option.taken ? 'already taken' : toggleReaction(name, true)
+    if (paid === null) return
+    spendMana(sheet.value, r.mana)
+    report(
+      `${r.name}: ${draft.value.name} forces the attacker to reroll and keeps either result (${name} ${paid}, spent ${r.mana} mana).`,
+    )
+  }
 
   /**
    * Uses a reaction, or undoes it when it's already used. Returns what using it
@@ -1486,6 +1521,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     left,
     effects,
     useEffect,
+    reroll,
+    forceRerollWith,
     stopEffect,
     ...resourceActions,
   }
