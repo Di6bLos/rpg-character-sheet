@@ -575,8 +575,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     if (result.miss) {
       let back = ''
       if (backfire) {
-        const hurt = takeDamage(sheet.value, result.total, draft.value.level).trim()
-        back = ` It strikes you instead: ${result.total}${type} damage.${hurt ? ` ${hurt}` : ''}`
+        const struck = result.dice.reduce((a, b) => a + b, 0) + (parseDice(damage.dice)?.mod ?? 0)
+        const hurt = takeDamage(sheet.value, struck, draft.value.level).trim()
+        back = ` It strikes you instead: ${struck}${type} damage.${hurt ? ` ${hurt}` : ''}`
       }
       showOutcome({ label: s.name, total: 0, detail: `Miss (first die rolled a 1).${back}` })
       return `Miss (first die rolled a 1)${rush} [${result.detail}].${back}`

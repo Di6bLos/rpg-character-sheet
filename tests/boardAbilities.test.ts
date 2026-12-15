@@ -4,7 +4,7 @@
 // change to the sheet. A tile that offers itself and then does nothing is a dead button.
 // PARITY_OUT=<file> writes each class's tiles and what they did (the PR's checklist).
 import { appendFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { NIMBLE_CLASSES } from '../data/nimble/classes'
 import type { BattleTile } from '../composables/useBattleActions'
 import type { NimbleSheet } from '../types/sheets'
@@ -358,5 +358,18 @@ describe('played at the table', () => {
     })
     expect(said.join(' ')).toContain('30 radiant damage, no roll')
     expect(said.join(' ')).not.toContain('Roll 30')
+  })
+
+  it('Stormshifter: a missed Zap strikes you for the damage it rolled', () => {
+    const sheet = hero('stormshifter', 9)
+    onTurn(sheet, 9)
+    const hp = sheet.hp
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0)
+    try {
+      board(sheet, 9, (tile) => tile('Zap')!.use())
+    } finally {
+      random.mockRestore()
+    }
+    expect(sheet.hp).toBe(hp - 8)
   })
 })
