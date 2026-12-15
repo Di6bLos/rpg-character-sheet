@@ -323,6 +323,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const oaDisadvantage = oa && !frenzyOpportunity.value ? 1 : 0
       const odds = rushed + cond.value.disadvantage + oaDisadvantage
       const meleeOnly = oa && !w.melee
+      const perRound = /\(1\/round\)/.test(w.props) ? `${w.name}@turn` : ''
+      const roundUsed = !!perRound && !!sheet.value.uses[perRound]?.used
       const r = resource.value
       const powered = poweredBy(r, w.props) && readied.value > 0
       const judged = r?.kind === 'judgment' && w.melee && held.value > 0
@@ -460,29 +462,34 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         blocked:
           !!cond.value.incapacitated ||
           meleeOnly ||
+          roundUsed ||
           ((left.value === 0 || offTurn.value) && prepaid.value === 0),
         why: cond.value.incapacitated
           ? cond.value.incapacitated
-          : meleeOnly
-            ? 'Opportunity attacks are melee'
-            : prepaid.value > 0
-              ? ''
-              : offTurn.value
-                ? NOT_TURN
-                : left.value === 0
-                  ? 'No actions left'
-                  : '',
+          : roundUsed
+            ? 'Used this round'
+            : meleeOnly
+              ? 'Opportunity attacks are melee'
+              : prepaid.value > 0
+                ? ''
+                : offTurn.value
+                  ? NOT_TURN
+                  : left.value === 0
+                    ? 'No actions left'
+                    : '',
         roll: () => {
           if (!canEdit.value) return
           const onTurn = sheet.value.turnActive && !oa
           if (cond.value.incapacitated)
             return report(`${w.name}: you are ${cond.value.incapacitated} and can’t act.`)
           if (meleeOnly) return report(`${w.name}: an opportunity attack has to be a melee attack.`)
+          if (roundUsed) return report(`${w.name}: once per round.`)
           if (offTurn.value && prepaid.value === 0)
             return report(
               `${w.name}: not your turn. Start your turn to attack (reactions still work).`,
             )
           if (left.value === 0 && prepaid.value === 0) return report(NO_ACTIONS)
+          if (perRound) sheet.value.uses[perRound] = { used: 1 }
           if (sheet.value.ownDice) {
             const notes: string[] = []
             if (powered && readied.value > 0) {

@@ -147,4 +147,18 @@ describe('Beastshift on the board', () => {
       expect(sheet.mana.current, name).toBeLessThan(mana)
     }
   })
+
+  it('Beast of Nightmares: the Sting attack is 1/round', () => {
+    const sheet = fangClaw()
+    use(sheet, 'Beast of Nightmares')
+    expect(tile(sheet, 'Sting')!.unavailable).toBe('')
+    use(sheet, 'Sting')
+    expect(tile(sheet, 'Sting')!.unavailable).toBe('Used this round')
+    const left = actionsLeft(sheet)
+    use(sheet, 'Sting')
+    expect(actionsLeft(sheet)).toBe(left)
+    endTurn(sheet, 7)
+    startTurn(sheet, 7)
+    expect(tile(sheet, 'Sting')!.unavailable).toBe('')
+  })
 })
