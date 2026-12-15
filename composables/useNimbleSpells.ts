@@ -550,6 +550,14 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     if (target.value.condemned) target.value = { ...target.value, condemned: 0 }
     if (!sheet.value.inEncounter) attackOdds.value = { disadvantage: 0, advantage: 0 }
     const backfire = missHitsCaster(s)
+    const fixed = /^\d+$/.test(damage.text) ? Number(damage.text) : 0
+    if (fixed) {
+      const effects = spellOnHit(s, { miss: false, crit: false }, target.value, s.at)
+      target.value = { ...target.value, ...effects.target }
+      const line = `${fixed}${type} damage, no roll${/\bCannot be reduced\b/.test(s.desc) ? ' and it cannot be reduced' : ''}.${effects.note}`
+      showOutcome({ label: s.name, total: fixed, detail: line })
+      return line
+    }
     if (sheet.value.ownDice || !damage.rollable) {
       const onHit = spellOnHit(s, { miss: false, crit: false }, target.value, s.at)
       const chips = onHit.chips.length

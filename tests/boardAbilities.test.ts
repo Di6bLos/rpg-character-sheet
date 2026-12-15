@@ -347,4 +347,16 @@ describe('played at the table', () => {
     expect(spellshape(sheet, 9, 'Elemental Destruction', wil + 1)).toMatch(/at most/)
     expect(sheet.mana.current).toBe(mana)
   })
+
+  it('Oathsworn: Condemn deals its 30 damage, it is not a roll', () => {
+    const sheet = hero('oathsworn', 15)
+    onTurn(sheet, 15)
+    const said: string[] = []
+    board(sheet, 15, (tile, out) => {
+      tile('Condemn')!.use()
+      said.push(...out)
+    })
+    expect(said.join(' ')).toContain('30 radiant damage, no roll')
+    expect(said.join(' ')).not.toContain('Roll 30')
+  })
 })
