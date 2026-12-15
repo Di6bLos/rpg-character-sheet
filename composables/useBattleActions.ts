@@ -650,6 +650,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         desc: a.desc,
         unavailable: a.why,
         use: a.use,
+        ...(a.move ? { pool: resourceLeft.value } : {}),
         ...up({ target: a.name }),
       })),
     ].map((a) => ({ ...a, group: 'attack' as const, offTurn: false }))
@@ -843,7 +844,10 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           use: nimble.expendJudgment,
         })
     }
-    for (const m of r?.moves ?? []) {
+    const attackMoves = new Set(
+      nimble.attackAbilities.value.filter((a) => a.move).map((a) => a.name),
+    )
+    for (const m of (r?.moves ?? []).filter((x) => !attackMoves.has(x.name))) {
       const cost = counterCost(m.desc)
       const short = costShort(sheet.value, cost)
       tile({

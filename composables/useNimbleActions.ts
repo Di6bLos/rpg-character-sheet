@@ -1289,6 +1289,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           costText: a.costText,
           why: a.why,
           use: a.use,
+          move: false,
         })),
       ...(r?.moves ?? [])
         .filter((m) => ATTACK_TEXT.test(m.desc))
@@ -1306,9 +1307,12 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             key: `move:${m.name}`,
             name: m.name,
             desc: m.desc,
-            costText: [costLabel(cost) || 'free', `1 ${word}`].join(' · '),
+            costText: [costLabel(cost) || 'free', `1 ${word}`, m.src === 'Maneuver' && '1/turn']
+              .filter(Boolean)
+              .join(' · '),
             why,
             use: () => resourceActions.useMove(m.name),
+            move: true,
           }
         }),
       ...abilities.value
@@ -1322,6 +1326,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           costText: [o.uses, o.costText].filter(Boolean).join(' · '),
           why: o.why,
           use: o.use,
+          move: false,
         })),
     ]
     return list.map((a) => ({

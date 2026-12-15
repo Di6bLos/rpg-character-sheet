@@ -30,6 +30,8 @@ type Need =
   | 'react'
   | 'pool'
   | 'dice'
+  | 'limit'
+  | 'single'
 
 interface Play {
   name: string
@@ -85,7 +87,13 @@ function sheetPlays(sheet: NimbleSheet): Play[] {
     for (const c of a.counters) add(c.name || a.name, 'limited use')
   for (const o of nimble.linkedOptions.value) add(o.name, 'resource option', ['pool'])
   for (const o of nimble.companionOptions.value) add(o.name, 'companion option', ['pool'])
-  for (const m of nimble.resource.value?.moves ?? []) add(m.name, 'resource move', ['pool'])
+  const attackMoves = new Set(nimble.attackAbilities.value.map((a) => a.name))
+  for (const m of nimble.resource.value?.moves ?? [])
+    add(
+      m.name,
+      attackMoves.has(m.name) ? 'resource move (attack)' : 'resource move',
+      attackMoves.has(m.name) ? ['pool', 'single', m.src === 'Maneuver' && 'limit'] : ['pool'],
+    )
   for (const a of sheet.abilities) {
     if (abilityTrigger(sheet, 7, a.desc)) add(a.name, 'trigger')
     if (spellshapeCost(a.desc)) add(a.name, 'spellshaper')
@@ -131,6 +139,10 @@ function hasNeed(t: BattleTile, need: Need): boolean {
       return !!t.dice
     case 'pool':
       return !!t.pool || !!t.manaDice
+    case 'limit':
+      return t.group === 'attack' && t.detail.includes('1/turn')
+    case 'single':
+      return t.group === 'attack'
   }
 }
 
@@ -149,6 +161,7 @@ function missing(sheet: NimbleSheet, level: number, summonAll = false): string[]
     return plays.flatMap((p) => {
       const found = named(p)
       if (!found.length) return [`${p.from}: ${p.name}`]
+      if (p.needs.includes('single') && found.length > 1) return [`${p.from}: ${p.name} (twice)`]
       return p.needs
         .filter((n) => !found.some((t) => hasNeed(t, n)))
         .map((n) => `${p.from}: ${p.name} (${n})`)
@@ -332,6 +345,25 @@ describe('the new board tiles do what the sheet did', () => {
       const before = sheet.actionsSpent
       tile('Light').use()
       expect(sheet.actionsSpent).toBe(before + 1)
+    })
+  })
+
+  it("plays Swiftstrike from its one attack tile, with the maneuver's resource and 1/turn", () => {
+    const sheet = hero('zephyr', 2)
+    sheet.inEncounter = true
+    sheet.turnActive = true
+    sheet.resource.count = 2
+    onBoard(sheet, 2, (tile, tiles) => {
+      expect(tiles().filter((t) => t.name === 'Swiftstrike')).toHaveLength(1)
+      const strike = tile('Swiftstrike')
+      expect(strike.group).toBe('attack')
+      expect(strike.detail).toContain('1/turn')
+      expect(strike.pool).toBeDefined()
+      expect(strike.unavailable).toBe('')
+      strike.use()
+      expect(sheet.resource.count).toBe(1)
+      expect(tile('Swiftstrike').unavailable).toBe('Maneuver used this turn')
+      expect(tile('Windstep').unavailable).toBe('A maneuver already this turn')
     })
   })
 })
