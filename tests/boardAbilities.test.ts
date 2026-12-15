@@ -436,5 +436,10 @@ describe('played at the table', () => {
     })
     expect(actionsLeft(sheet)).toBe(left - 1)
     board(sheet, 5, (tile) => expect(tile('Lay on Hands')!.detail).toMatch(/^15\/25 /))
+    const songweaver = hero('songweaver', 15)
+    onTurn(songweaver, 15)
+    board(songweaver, 15, (tile) =>
+      expect(tile('Songweaver’s Inspiration')!.choices).toBeUndefined(),
+    )
   })
 })

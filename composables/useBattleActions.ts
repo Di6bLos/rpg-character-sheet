@@ -654,8 +654,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
               ? usedUpLabel(c)
               : c.notNow || c.needs || (c.short ? 'Not enough actions' : ''),
           use: () => nimble.spend(c, a.name, 1),
-          // A pool (Lay on Hands) spends any amount at once, as the sheet's Spend field does.
-          ...(c.pips || c.left < 2
+          // A pool of "any amount" (Lay on Hands) spends several at once, as the sheet's Spend
+          // field does; a count of uses (Songweaver's Inspiration) goes one at a time.
+          ...(c.pips || c.left < 2 || !/\bany amount\b/i.test(c.text || a.desc)
             ? {}
             : {
                 choices: poolAmounts(c.left).map((n) => ({
