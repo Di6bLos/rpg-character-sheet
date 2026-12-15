@@ -7,9 +7,13 @@
  *
  * `/monsters/cairn-*.webp` are Oozejar's Illustrated Bestiary (CC BY-SA 4.0, credited by `ArtCredit`
  * from `public/monsters/credits.json` wherever the image shows); the other `/monsters/*.webp` are
- * Lantern's own painted portraits of the Nimble GM's Guide monsters.
+ * Lantern's own painted portraits of the Nimble GM's Guide monsters. Monsters no portrait here fits
+ * take web art picked by hand (`data/monsterWebArt.json`, `/monsters/web-*.webp`, each credited from
+ * `credits.json`'s `images`).
  */
-export const BESTIARY_PORTRAITS: Record<string, [image: string, why: string]> = {
+import webArt from './monsterWebArt.json'
+
+const MATCHED: Record<string, [image: string, why: string]> = {
   'dnd5e-srd-adult-black-dragon': [
     '/monsters/cairn-black-dragon.webp',
     'family: dragon of that colour',
@@ -483,4 +487,16 @@ export const BESTIARY_PORTRAITS: Record<string, [image: string, why: string]> = 
   'pf2e-orc-zombie-hulk': ['/monsters/giant-zombie.webp', 'family: giant undead'],
   'pf2e-orc-zombie-shambler': ['/monsters/zombie.webp', 'family: zombie'],
   'pf2e-orc-zyss-serpentfolk': ['/monsters/snakeman.webp', 'family: serpentfolk'],
+}
+
+const WEB_ART: Record<string, [image: string, why: string]> = Object.fromEntries(
+  Object.entries(webArt.monsters as Record<string, string>).map(([slug, file]) => [
+    slug,
+    [`/monsters/${file}.webp`, 'web art picked by hand'],
+  ]),
+)
+
+export const BESTIARY_PORTRAITS: Record<string, [image: string, why: string]> = {
+  ...WEB_ART,
+  ...MATCHED,
 }
