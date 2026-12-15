@@ -16,6 +16,7 @@ import {
 import {
   abilityCounters,
   actionsLeft,
+  spendActions,
   armorNow,
   castingBlocks,
   castSpell,
@@ -92,6 +93,9 @@ export function allyOfferSent(offer: Ref<NimbleAllyOffer | null>, what: 'heal' |
   offer.value = left.heal || left.effect ? left : null
 }
 
+const REACTION_CAST =
+  /^Reaction \(when [^)]*\): you may cast ([A-Z][\w ]+?) at them(?:; it deals (double) damage)?/
+
 export function useNimbleSpells(options: NimbleResultOptions = {}) {
   const { draft, canEdit, say } = useSheet<NimbleSheet>()
   const sheet = computed(() => draft.value.sheet)
@@ -153,7 +157,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     has(/\bWhenever you cast a spell, you can choose to spend 1 less mana\b/),
   )
 
-  type AltKey = 'chaos' | 'self' | 'temp' | 'hp' | 'free' | 'wounds' | 'initiative'
+  type AltKey = 'chaos' | 'self' | 'temp' | 'hp' | 'free' | 'wounds' | 'initiative' | 'reaction'
   interface SpellAlt {
     key: AltKey
     label: string
@@ -162,9 +166,30 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     free?: boolean
   }
 
+  /** "Reaction (when an enemy … misses an attack): you may cast Vicious Mockery at them" (Snark). */
+  function reactionCast(s: SpellDef) {
+    const m = abilityMatch(REACTION_CAST)
+    return m?.m[1] === s.name ? { name: m.name, double: !!m.m[2] } : null
+  }
+
   function spellAlts(s: SpellDef, mana: number, plain: boolean): SpellAlt[] {
-    if (s.tier === 0) return []
-    const alts: SpellAlt[] = []
+    const reaction = reactionCast(s)
+    const asReaction: SpellAlt[] = reaction
+      ? [
+          {
+            key: 'reaction',
+            label: `Cast · reaction${reaction.double ? ', double damage' : ''} (${reaction.name})`,
+            why: sheet.value.reactionsUsed.includes(reaction.name)
+              ? 'Used this round'
+              : actionsLeft(sheet.value) < 1
+                ? 'No actions left'
+                : '',
+            free: true,
+          },
+        ]
+      : []
+    if (s.tier === 0) return asReaction
+    const alts: SpellAlt[] = [...asReaction]
     const pool = manaPool(sheet.value)
     if (chaos.value && plain && mana >= 1)
       alts.push({
@@ -381,7 +406,8 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     const notes: string[] = []
     const option = alt ? s.alts.find((a) => a.key === alt) : undefined
     if (alt && (!option || option.why)) return option?.why && say(`${s.name}: ${option.why}.`)
-    if (s.tier === 0) notes.push(`Cast ${s.name} (cantrip).`)
+    if (alt === 'reaction') notes.push(`Cast ${s.name} · ${payAlt(s, alt)}`)
+    else if (s.tier === 0) notes.push(`Cast ${s.name} (cantrip).`)
     else if (alt) {
       const paid = payAlt(s, alt)
       if (!paid) return
@@ -440,7 +466,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     ).trim()
     if (progress) notes.push(progress)
     if (ONCE_PER_TURN.test(s.desc)) sheet.value.uses[`${s.name}@turn`] = { used: 1 }
-    if (roll) notes.push(damageNote(s))
+    if (roll) notes.push(damageNote(s, alt === 'reaction' && reactionCast(s)?.double ? 2 : 1))
     if (sheet.value.ownDice && spellDamage(sheet.value, draft.value.level, s, s.at))
       critReady.value = { ...critReady.value, [`spell:${s.name}`]: 1 }
     if (spellDamage(sheet.value, draft.value.level, s, s.at)) {
@@ -464,6 +490,12 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
 
   function payAlt(s: CastableSpell, alt: AltKey): string {
     const v = sheet.value
+    if (alt === 'reaction') {
+      const reaction = reactionCast(s)!
+      spendActions(v, 1)
+      v.reactionsUsed = [...v.reactionsUsed, reaction.name]
+      return `as a reaction (${reaction.name}), spent 1 action${reaction.double ? ', double damage' : ''}.`
+    }
     if (alt === 'chaos') {
       if (!spendMana(v, s.mana - 1)) return ''
       const twice = has(/\bWhenever you Invoke Chaos, you may roll twice\b/) ? ', twice' : ''
@@ -531,7 +563,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     return line
   }
 
-  function damageNote(s: CastableSpell): string {
+  function damageNote(s: CastableSpell, mult = 1): string {
     const damage = spellDamage(sheet.value, draft.value.level, s, s.at)
     if (!damage) return ''
     const type = damage.type ? ` ${damage.type}` : ''
@@ -568,7 +600,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       const anyMax = rules.critOnAnyMax
         ? ' Any die at its max counts as a crit (the target is Hampered).'
         : ''
-      return `Roll ${damage.text}${type}${rush} yourself${damage.single ? ' (a 1 on the first die misses)' : ''}.${armorRule(armorOf(s))}${anyMax}${bump}${onHit.note}${chips}${strikesYou}`
+      return `Roll ${damage.text}${type}${rush} yourself${damage.single ? ' (a 1 on the first die misses)' : ''}${mult > 1 ? `, then double the damage` : ''}.${armorRule(armorOf(s))}${anyMax}${bump}${onHit.note}${chips}${strikesYou}`
     }
     const result = rollSpellDamage(damage, Math.random, rushed, rules)
     if (!result) return ''
@@ -587,11 +619,11 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     const maxCrit = isCrit && !!rules.critOnAnyMax && result.dice[0] !== expr?.sides
     const bonus = isCrit ? critBonus(s, s.at) : 0
     const crit = isCrit ? ` ${critTriggers(sheet.value, draft.value.level, s.name)}` : ''
-    const hit = armorHit(result.total + bonus, expr?.mod ?? 0, armorOf(s), isCrit)
+    const hit = armorHit((result.total + bonus) * mult, (expr?.mod ?? 0) * mult, armorOf(s), isCrit)
     const effects = spellOnHit(s, { miss: false, crit: isCrit }, target.value, s.at)
     target.value = { ...target.value, ...effects.target }
     const why = maxCrit ? ' (a max die against a Hampered target)' : ''
-    const extra = `${rules.bump ? `, upcast +${rules.bump} to the dice` : ''}${bonus ? `, +${bonus} on the crit` : ''}`
+    const extra = `${rules.bump ? `, upcast +${rules.bump} to the dice` : ''}${bonus ? `, +${bonus} on the crit` : ''}${mult > 1 ? `, ×${mult}` : ''}`
     const line = `${hit.damage}${type} damage${hit.note}${isCrit ? ` · critical${why}` : ''}${rush} [${damage.dice}: ${result.detail}${extra}].${effects.note}${crit.trimEnd()}`
     // The tray's total: modifiers, crit damage and armor, not just the dice.
     showOutcome({ label: s.name, total: hit.damage, detail: line })

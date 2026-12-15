@@ -120,6 +120,8 @@ function resourcePattern(r: { name: string; ability: string; kind: string; diceN
 const CLASS_REACTION = /^(?:\([^)]*\)\s*)?Reaction\b/
 /** An ability usable as an action or a reaction (Reposition!): listed in both places. */
 const ACTION_OR_REACTION = /^Action\/Reaction\b/
+/** A reaction that casts a spell (Opportunistic Snark): the spell's own card casts it that way. */
+const REACTION_CAST = /^Reaction \([^)]*\): you may cast [A-Z]/
 const STARTS_AS_ACTION =
   /^(?:\([^)]*\)\s*)?(?:Action(?::|\/Reaction\b)|\d+ actions?:|Spend \d+ actions?\b|You may spend \d+ actions?\b)/
 const WOUND_USE = /\byou may (?:gain|suffer) (?:1|a) Wound to (?!gain\b|double\b)/
@@ -617,6 +619,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       .filter(
         (a) =>
           (CLASS_REACTION.test(a.desc) || ACTION_OR_REACTION.test(a.desc)) &&
+          !REACTION_CAST.test(a.desc) &&
           !limitedNames.value.has(abilityBaseName(a.name)) &&
           !summonBySource(abilityBaseName(a.name)),
       )

@@ -165,6 +165,7 @@ function offTurnSpenders(base: NimbleSheet): string[] {
           t.unavailable === '' &&
           t.kind !== 'reaction' &&
           t.actions > 0 &&
+          !t.choices?.filter((c) => c.unavailable === '').every((c) => c.key === 'reaction') &&
           !usableOffTurn(counterCost(t.desc) ?? { actions: t.actions }, t.desc),
       )
       .map((t) => t.name),
@@ -371,5 +372,42 @@ describe('played at the table', () => {
       random.mockRestore()
     }
     expect(sheet.hp).toBe(hp - 8)
+  })
+
+  it('Songweaver: Opportunistic Snark casts Vicious Mockery off your turn, for double damage', () => {
+    const cls = NIMBLE_CLASSES.find((c) => c.slug === 'songweaver')!
+    const sheet = hero(
+      'songweaver',
+      5,
+      [],
+      cls.subclasses.findIndex((s) => s.slug === 'snark'),
+    )
+    onTurn(sheet, 5)
+    endTurn(sheet, 5)
+    const left = actionsLeft(sheet)
+    const said: string[] = []
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    try {
+      board(sheet, 5, (tile, out) => {
+        expect(tile('Opportunistic Snark')).toBeUndefined()
+        const mockery = tile('Vicious Mockery')!
+        expect(mockery.unavailable).toBe('')
+        const way = mockery.choices!.find((c) => c.key === 'reaction')!
+        expect(way.label).toMatch(/double damage \(Opportunistic Snark\)/)
+        expect(way.unavailable).toBe('')
+        way.use()
+        said.push(...out)
+      })
+    } finally {
+      random.mockRestore()
+    }
+    expect(said.join(' ')).toContain(`${(3 + sheet.stats.INT + 2) * 2} psychic damage`)
+    expect(sheet.reactionsUsed).toContain('Opportunistic Snark')
+    expect(actionsLeft(sheet)).toBe(left - 1)
+    board(sheet, 5, (tile) =>
+      expect(tile('Vicious Mockery')!.choices!.find((c) => c.key === 'reaction')!.unavailable).toBe(
+        'Used this round',
+      ),
+    )
   })
 })
