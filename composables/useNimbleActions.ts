@@ -83,6 +83,9 @@ import {
   endRage,
   spendFury,
   usedUpLabel,
+  initiativeShift,
+  initiativeShiftReady,
+  spendInitiativeShift,
 } from '~/utils/nimblePlay'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
@@ -1006,6 +1009,16 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   const effects = computed(() =>
     effectSources(sheet.value).map((e) => {
       const on = sheet.value.effects.some((x) => x.source === e.source)
+      if (!on && e.form && initiativeShiftReady(sheet.value))
+        return {
+          ...e,
+          on,
+          cost: undefined,
+          pays: undefined,
+          swiftshift: true,
+          initiative: initiativeShift(sheet.value),
+          notNow: '',
+        }
       if (!on && swiftshiftTo(sheet.value, e.source)) {
         const short = offTurn.value && manaPool(sheet.value) < 1
         return {
@@ -1014,6 +1027,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           cost: undefined,
           pays: undefined,
           swiftshift: true,
+          initiative: '',
           notNow: short ? 'Needs 1 mana' : '',
         }
       }
@@ -1037,6 +1051,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         on,
         cost,
         swiftshift: false,
+        initiative: '',
         /** What using it pays: the charge's cost, else the ability's own (Beastshift's action). */
         pays,
         /** 'Not your turn' while waiting in combat, unless it's free or a reaction. */
@@ -1050,6 +1065,13 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const effect = effects.value.find((e) => e.source === source)
     if (!effect) return
     if (effect.notNow) return report(`${source}: ${effect.notNow}.`)
+    if (effect.initiative) {
+      spendInitiativeShift(sheet.value)
+      const shifted = applyEffect(sheet.value, draft.value.level, source, true)
+      return report(
+        `${shifted} ${effect.initiative}: for free when you roll Initiative, no actions, no charge, no temp HP.`,
+      )
+    }
     if (effect.swiftshift) {
       const reaction = offTurn.value
       if (reaction) spendMana(sheet.value, 1)

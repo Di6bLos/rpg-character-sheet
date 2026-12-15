@@ -961,7 +961,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         name: e.source,
         kind: 'ability',
         group: 'support',
-        detail: e.on ? `${e.condition} now` : `Become ${e.condition}`,
+        detail: e.on
+          ? `${e.condition} now`
+          : `Become ${e.condition}${e.initiative ? ` · free (${e.initiative})` : ''}`,
         desc,
         actions: e.pays?.actions ?? 0,
         offTurn: waiting.value && !e.notNow && !e.on,

@@ -28,6 +28,8 @@ function fangClaw(sub = 'fang-claw', level = 7) {
   beginEncounter(sheet)
   rollInitiative(sheet, 7)
   startTurn(sheet, 7)
+  endTurn(sheet, 7)
+  startTurn(sheet, 7)
   sheet.actionsSpent = 0
   return sheet
 }
@@ -160,5 +162,48 @@ describe('Beastshift on the board', () => {
     endTurn(sheet, 7)
     startTurn(sheet, 7)
     expect(tile(sheet, 'Sting')!.unavailable).toBe('')
+  })
+
+  it('Swiftshift: when you roll Initiative, Beastshift is free until your first turn ends', () => {
+    const cls = NIMBLE_CLASSES.find((c) => c.slug === 'stormshifter')!
+    const sheet = build(cls)
+    levelTo(sheet, 7, 'fang-claw')
+    beginEncounter(sheet)
+    const before = tile(sheet, 'Fearsome Beast')!
+    expect(before.actions).toBe(1)
+    rollInitiative(sheet, 7)
+    const free = tile(sheet, 'Fearsome Beast')!
+    expect(free.actions).toBe(0)
+    expect(free.unavailable).toBe('')
+    expect(free.detail).toContain('free (Swiftshift)')
+    const uses = JSON.stringify({ ...sheet.uses, 'Beastshift~ready': { used: 0 } })
+    const spent = sheet.actionsSpent
+    use(sheet, 'Fearsome Beast')
+    expect(forms(sheet)).toEqual(['Fearsome Beast'])
+    expect(sheet.actionsSpent).toBe(spent)
+    expect(sheet.tempHp).toBe(0)
+    expect(JSON.stringify(sheet.uses)).toBe(uses)
+    expect(tile(sheet, 'Harmless beast')!.actions).toBe(1)
+  })
+
+  it('Swiftshift: the free Beastshift lapses when your first turn ends', () => {
+    const cls = NIMBLE_CLASSES.find((c) => c.slug === 'stormshifter')!
+    const sheet = build(cls)
+    levelTo(sheet, 7, 'fang-claw')
+    beginEncounter(sheet)
+    rollInitiative(sheet, 7)
+    startTurn(sheet, 7)
+    expect(tile(sheet, 'Fearsome Beast')!.actions).toBe(0)
+    endTurn(sheet, 7)
+    expect(tile(sheet, 'Fearsome Beast')!.actions).toBe(1)
+  })
+
+  it('without Swiftshift, rolling Initiative leaves Beastshift at its action', () => {
+    const cls = NIMBLE_CLASSES.find((c) => c.slug === 'stormshifter')!
+    const sheet = build(cls)
+    levelTo(sheet, 7, 'sky-storm')
+    beginEncounter(sheet)
+    rollInitiative(sheet, 7)
+    expect(tile(sheet, 'Fearsome Beast')!.actions).toBe(1)
   })
 })

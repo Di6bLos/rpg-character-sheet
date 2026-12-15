@@ -1002,6 +1002,7 @@ export function endTurn(sheet: NimbleSheet, level: number): string {
   sheet.reactionsUsed = []
   const stolen = settleStolen(sheet)
   for (const c of initiativeCasts(sheet)) sheet.uses[`${c.spell}~ready`] = { used: 0 }
+  sheet.uses[INITIATIVE_SHIFT_KEY] = { used: 0 }
   const n = turnActions(sheet)
   const recharged = refillResource(sheet, level, 'turnEnd')
   const ended = endEffects(sheet, 'turnEnd') + clearConditionsAt(sheet, 'turnEnd')
@@ -1613,6 +1614,22 @@ export function initiativeCastReady(sheet: NimbleSheet, spell: string): boolean 
   return !!sheet.uses[`${spell}~ready`]?.used
 }
 
+const INITIATIVE_SHIFT = /\bWhen you roll Initiative, you may Beastshift\b/
+const INITIATIVE_SHIFT_KEY = 'Beastshift~ready'
+
+export function initiativeShift(sheet: NimbleSheet): string {
+  const a = sheet.abilities.find((x) => INITIATIVE_SHIFT.test(x.desc))
+  return a ? abilityBaseName(a.name) : ''
+}
+
+export function initiativeShiftReady(sheet: NimbleSheet): boolean {
+  return !!sheet.uses[INITIATIVE_SHIFT_KEY]?.used
+}
+
+export function spendInitiativeShift(sheet: NimbleSheet): void {
+  sheet.uses[INITIATIVE_SHIFT_KEY] = { used: 0 }
+}
+
 const REMINDER =
   /\bWhen you roll Initiative(?: or [^,]+)?,? (?:you may )?(?!regain\b|gain (?:STR|DEX|INT|WIL)\b|give yourself and an ally advantage)([^.]+)\./
 
@@ -1771,6 +1788,7 @@ export function initiativeRoll(
   const start = sheet.classicInitiative ? max : initiativeActions(roll, natural, max)
   sheet.actionsSpent = max - start
   for (const c of initiativeCasts(sheet)) sheet.uses[`${c.spell}~ready`] = { used: 1 }
+  if (initiativeShift(sheet)) sheet.uses[INITIATIVE_SHIFT_KEY] = { used: 1 }
   const extra = [
     poisoned
       ? advantage
