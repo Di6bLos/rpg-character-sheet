@@ -23,6 +23,7 @@ import {
   counterCost,
   encounterMana,
   freeMove,
+  manaCost,
   manaPool,
   spendActions,
   spellshape,
@@ -672,33 +673,42 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     const counters = nimble.abilities.value
       .filter((a) => !a.linked && !a.companion && !nimble.attackAbilityKeys.value.has(a.key))
       .flatMap((a) =>
-        a.counters.map((c) => ({
-          ...base,
-          key: `counter:${c.id}`,
-          name: c.name || a.name,
-          actions: c.cost?.actions ?? 0,
-          mana: 0,
-          detail: `${c.left}/${c.max} ${c.label}`,
-          desc: a.desc,
-          unavailable:
-            c.left === 0
-              ? usedUpLabel(c)
-              : c.notNow || c.needs || (c.short ? 'Not enough actions' : ''),
-          use: () => nimble.spend(c, a.name, 1),
-          // A pool of "any amount" (Lay on Hands) spends several at once, as the sheet's Spend
-          // field does; a count of uses (Songweaver's Inspiration) goes one at a time.
-          ...(c.pips || c.left < 2 || !/\bany amount\b/i.test(c.text || a.desc)
-            ? {}
-            : {
-                choices: poolAmounts(c.left).map((n) => ({
-                  key: String(n),
-                  label: `Spend ${n}`,
-                  unavailable: '',
-                  use: () => nimble.spend(c, a.name, n),
-                })),
-              }),
-          ...up({ target: a.name }),
-        })),
+        a.counters.map((c) => {
+          const mana = manaCost(c.text || a.desc)
+          return {
+            ...base,
+            key: `counter:${c.id}`,
+            name: c.name || a.name,
+            actions: c.cost?.actions ?? 0,
+            mana,
+            detail: `${c.left}/${c.max} ${c.label}`,
+            desc: a.desc,
+            unavailable:
+              c.left === 0
+                ? usedUpLabel(c)
+                : c.notNow ||
+                  c.needs ||
+                  (mana > manaPool(sheet.value)
+                    ? `Needs ${mana} mana`
+                    : c.short
+                      ? 'Not enough actions'
+                      : ''),
+            use: () => nimble.spend(c, a.name, 1),
+            // A pool of "any amount" (Lay on Hands) spends several at once, as the sheet's Spend
+            // field does; a count of uses (Songweaver's Inspiration) goes one at a time.
+            ...(c.pips || c.left < 2 || !/\bany amount\b/i.test(c.text || a.desc)
+              ? {}
+              : {
+                  choices: poolAmounts(c.left).map((n) => ({
+                    key: String(n),
+                    label: `Spend ${n}`,
+                    unavailable: '',
+                    use: () => nimble.spend(c, a.name, n),
+                  })),
+                }),
+            ...up({ target: a.name }),
+          }
+        }),
       )
     const support = [...actions, ...counters, ...shaperTiles()].map((a) => ({
       ...a,
