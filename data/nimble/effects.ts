@@ -47,6 +47,13 @@ export const ABILITY_ROLLS: AbilityRollDef[] = [
     kind: 'damage',
     note: 'Explosive Framework: to the attacker, who gains Smoldering.',
   },
+  {
+    ability: 'Searing Light',
+    count: ['WIL'],
+    die: 8,
+    kind: 'either',
+    note: 'Heal a Dying creature, or deal it as radiant damage to an undead or Bloodied enemy (Reach 6).',
+  },
 ]
 
 export const INVENTIONS: InventionDef[] = [

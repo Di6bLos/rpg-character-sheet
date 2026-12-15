@@ -288,7 +288,8 @@ function rollShape(sheet: NimbleSheet, ability: string) {
 export function abilityRollDice(sheet: NimbleSheet, ability: string): string {
   const shape = rollShape(sheet, ability)
   if (!shape || shape.count < 1) return ''
-  const heal = shape.def.kind === 'healing' ? ' healing' : ''
+  const heal =
+    shape.def.kind === 'healing' ? ' healing' : shape.def.kind === 'either' ? ' heal or harm' : ''
   return `${shape.count}d${shape.die}${shape.mult > 1 ? ` ×${shape.mult}` : ''}${heal}`
 }
 
@@ -352,7 +353,7 @@ export function abilityRoll(
   const notes = [def.note, ...ups.map((u) => u.note)]
     .filter((n): n is string => !!n)
     .map((n) => n.replace('{dc}', String(dc)))
-  const word = `${def.kind === 'healing' ? 'HP healed' : 'damage'}${crit ? ' · critical' : ''}`
+  const word = `${def.kind === 'healing' ? 'HP healed' : def.kind === 'either' ? 'HP of healing or radiant damage' : 'damage'}${crit ? ' · critical' : ''}`
   const shown = def.each ? `${rolls.join(', ')}` : rolls.join(' + ')
   const times = mult > 1 ? ` ×${mult}` : ''
   return ` ${ability}: ${total} ${word}${hit.note} (${count}d${die}${oddsText}: ${shown}${times}).${notes.length ? ` ${notes.join(' ')}` : ''}`

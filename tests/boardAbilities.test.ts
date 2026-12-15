@@ -410,4 +410,18 @@ describe('played at the table', () => {
       ),
     )
   })
+
+  it('Shepherd: Searing Light rolls its WIL d8', () => {
+    const sheet = hero('shepherd', 9)
+    onTurn(sheet, 9)
+    const said: string[] = []
+    board(sheet, 9, (tile, out) => {
+      expect(tile('Searing Light')!.dice).toBe(`${sheet.stats.WIL}d8 heal or harm`)
+      tile('Searing Light')!.use()
+      said.push(...out)
+    })
+    expect(said.join(' ')).toMatch(
+      new RegExp(`Searing Light: \\d+ HP of healing or radiant damage \\(${sheet.stats.WIL}d8: `),
+    )
+  })
 })
