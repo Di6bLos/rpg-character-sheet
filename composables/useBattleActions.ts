@@ -654,6 +654,17 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
               ? usedUpLabel(c)
               : c.notNow || c.needs || (c.short ? 'Not enough actions' : ''),
           use: () => nimble.spend(c, a.name, 1),
+          // A pool (Lay on Hands) spends any amount at once, as the sheet's Spend field does.
+          ...(c.pips || c.left < 2
+            ? {}
+            : {
+                choices: poolAmounts(c.left).map((n) => ({
+                  key: String(n),
+                  label: `Spend ${n}`,
+                  unavailable: '',
+                  use: () => nimble.spend(c, a.name, n),
+                })),
+              }),
           ...up({ target: a.name }),
         })),
       )
@@ -1042,6 +1053,12 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     const text = sheet.value.abilities.find((a) => abilityBaseName(a.name) === name)?.desc ?? ''
     const ctx = { ...armor, ignore: ignoresArmor(text) ? 'ignores armor' : '' }
     return { dice, armorDice: armorDice(dice, ctx), armorWhy: armorDiceWhy(dice, ctx) }
+  }
+
+  /** Amounts to spend from a pool: small steps, then rounder ones, and all that's left. */
+  function poolAmounts(left: number): number[] {
+    const steps = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 75, 100]
+    return [...new Set([...steps.filter((n) => n < left), left])]
   }
 
   const actions = computed<BattleTile[]>(() => {

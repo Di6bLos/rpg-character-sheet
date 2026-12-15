@@ -424,4 +424,17 @@ describe('played at the table', () => {
       new RegExp(`Searing Light: \\d+ HP of healing or radiant damage \\(${sheet.stats.WIL}d8: `),
     )
   })
+
+  it('Oathsworn: Lay on Hands spends any amount of its pool for one action', () => {
+    const sheet = hero('oathsworn', 5)
+    onTurn(sheet, 5)
+    const left = actionsLeft(sheet)
+    board(sheet, 5, (tile) => {
+      const pick = tile('Lay on Hands')!.choices!.find((c) => c.label === 'Spend 10')!
+      expect(pick.unavailable).toBe('')
+      pick.use()
+    })
+    expect(actionsLeft(sheet)).toBe(left - 1)
+    board(sheet, 5, (tile) => expect(tile('Lay on Hands')!.detail).toMatch(/^15\/25 /))
+  })
 })
