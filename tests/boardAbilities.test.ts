@@ -16,6 +16,7 @@ import {
   gainWounds,
   rollInitiative,
   spendActions,
+  spellshape,
   startTurn,
   turnActions,
   usableOffTurn,
@@ -328,5 +329,22 @@ describe('played at the table', () => {
     const sheet = hero('cheat', 7, ['“Creative” Accounting'])
     onTurn(sheet, 7)
     board(sheet, 7, (tile) => expect(tile('“Creative” Accounting')!.actions).toBe(0))
+  })
+
+  it('Mage: Elemental Destruction spends up to your WIL in mana, not all of it', () => {
+    const sheet = hero('mage', 9, ['Elemental Destruction'])
+    onTurn(sheet, 9)
+    const wil = sheet.stats.WIL
+    expect(sheet.mana.current).toBeGreaterThan(wil)
+    board(sheet, 9, (tile) => {
+      const picks = tile('Elemental Destruction')!.choices!.map((c) => c.label)
+      expect(picks.at(-1)).toBe(`${wil} mana`)
+      expect(tile('Dimensional Compression')!.choices!.at(-1)!.label).toBe(
+        `${sheet.mana.current} mana`,
+      )
+    })
+    const mana = sheet.mana.current
+    expect(spellshape(sheet, 9, 'Elemental Destruction', wil + 1)).toMatch(/at most/)
+    expect(sheet.mana.current).toBe(mana)
   })
 })

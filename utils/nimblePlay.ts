@@ -731,8 +731,15 @@ export function spellshapeCost(desc: string): SpellshapeCost | null {
   }
 }
 
+/** The most mana an option takes: what you have, capped where its text says "up to your WIL". */
+export function spellshapeMax(sheet: NimbleSheet, desc: string): number {
+  const stat = /\bup to your (STR|DEX|INT|WIL)\)/.exec(desc)?.[1] as NimbleStat | undefined
+  return Math.min(manaPool(sheet), stat ? Math.max(1, sheet.stats[stat]) : Infinity)
+}
+
 export function spellshape(sheet: NimbleSheet, level: number, name: string, amount = 0): string {
-  const cost = spellshapeCost(sheet.abilities.find((a) => a.name === name)?.desc ?? '')
+  const desc = sheet.abilities.find((a) => a.name === name)?.desc ?? ''
+  const cost = spellshapeCost(desc)
   if (!cost) return ''
   const counter = abilityCounters(sheet, level).find(
     (e) => abilityBaseName(e.ability.name) === 'Spellshaper',
@@ -741,6 +748,8 @@ export function spellshape(sheet: NimbleSheet, level: number, name: string, amou
     return `${name}: you already used Spellshaper this turn.`
   const mana = cost.refund ? 0 : Math.max(cost.min, amount)
   if (mana > manaPool(sheet)) return `${name} needs ${mana} mana; you have ${manaPool(sheet)}.`
+  if (mana > spellshapeMax(sheet, desc))
+    return `${name} takes at most ${spellshapeMax(sheet, desc)} mana.`
   if (actionsLeft(sheet) < cost.actions)
     return `${name} takes ${cost.actions} more action; you have ${actionsLeft(sheet)}.`
   const notes: string[] = []

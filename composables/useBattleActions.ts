@@ -26,6 +26,7 @@ import {
   spendActions,
   spellshape,
   spellshapeCost,
+  spellshapeMax,
   usedUpLabel,
   usableOffTurn,
 } from '~/utils/nimblePlay'
@@ -532,8 +533,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       const cost = spellshapeCost(a.desc)
       if (!cost) return []
       const why = spent ? 'Used this turn' : cost.min > pool ? `Needs ${cost.min} mana` : ''
+      const most = spellshapeMax(sheet.value, a.desc)
       const amounts = cost.more
-        ? Array.from({ length: Math.max(0, pool - cost.min + 1) }, (_, i) => cost.min + i)
+        ? Array.from({ length: Math.max(0, most - cost.min + 1) }, (_, i) => cost.min + i)
         : []
       return [
         {
