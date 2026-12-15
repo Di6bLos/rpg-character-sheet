@@ -265,6 +265,7 @@ export const SELF_EFFECTS: SelfEffectDef[] = [
     condition: 'Beastshifted',
     ends: ['spell', 'zeroHp', 'damage', 'rest'],
     until: 'Tiny; speed 2, can’t Defend or Interpose; ANY damage ends it',
+    noReactions: ['Defend', 'Interpose'],
     attack: {
       name: 'Sting',
       dice: '1d4+3×LVL',

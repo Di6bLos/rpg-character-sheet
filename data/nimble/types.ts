@@ -362,6 +362,8 @@ export interface SelfEffectDef {
   dropToZero?: boolean
   transform?: boolean
   clearNegative?: boolean
+  /** Reactions the form rules out (Beast of Nightmares: Defend, Interpose). */
+  noReactions?: string[]
   form?: { requires: string; rank: number; cost: string; freeWith?: string; keepOnSpell?: string }
 }
 

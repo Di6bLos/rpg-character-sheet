@@ -64,10 +64,36 @@ export function effectDef(source: string): SelfEffectDef | undefined {
   return SELF_EFFECTS.find((e) => e.source === source)
 }
 
-function apply(sheet: NimbleSheet, level: number, effect: SelfEffectDef, upcast = 0): string {
+/**
+ * Swiftshift (Circle of Fang & Claw): while in a Direbeast form, shifting into another one is
+ * free (a reaction for 1 mana off your turn) and grants no temp HP.
+ */
+/** The form that rules out this reaction ("Beast of Nightmares"), or ''. */
+export function reactionBarredBy(sheet: NimbleSheet, reaction: string): string {
+  return (
+    sheet.effects.find((e) => effectDef(e.source)?.noReactions?.includes(reaction))?.source ?? ''
+  )
+}
+
+export function swiftshiftTo(sheet: NimbleSheet, source: string): boolean {
+  const target = effectDef(source)?.form
+  if (!target || target.rank < 1 || !has(sheet, 'Swiftshift')) return false
+  return sheet.effects.some(
+    (e) => e.source !== source && (effectDef(e.source)?.form?.rank ?? 0) >= 1,
+  )
+}
+
+function apply(
+  sheet: NimbleSheet,
+  level: number,
+  effect: SelfEffectDef,
+  upcast = 0,
+  noTempHp = false,
+): string {
   if (effect.form) endForms(sheet)
   const per = effect.tempHpPerUpcast ? value(sheet, level, effect.tempHpPerUpcast) : 0
-  const temp = effect.tempHp ? Math.max(0, value(sheet, level, effect.tempHp) + per * upcast) : 0
+  const temp =
+    effect.tempHp && !noTempHp ? Math.max(0, value(sheet, level, effect.tempHp) + per * upcast) : 0
   if (temp) sheet.tempHp = Math.max(sheet.tempHp, temp)
   if (effect.clearNegative) sheet.conditions = sheet.conditions.filter((c) => POSITIVE.includes(c))
   if (!sheet.conditions.includes(effect.condition))
@@ -89,9 +115,26 @@ function apply(sheet: NimbleSheet, level: number, effect: SelfEffectDef, upcast 
   return temp ? `${label}: ${temp} temp HP. ${effect.until}.` : `${label} ${effect.until}.`
 }
 
-export function applyEffect(sheet: NimbleSheet, level: number, source: string): string {
+export function applyEffect(
+  sheet: NimbleSheet,
+  level: number,
+  source: string,
+  noTempHp = false,
+): string {
   const effect = SELF_EFFECTS.find((e) => e.source === source)
-  return effect && available(sheet, effect) ? apply(sheet, level, effect) : ''
+  return effect && available(sheet, effect) ? apply(sheet, level, effect, 0, noTempHp) : ''
+}
+
+/**
+ * A form an ability shifts you into as part of its use ("spend 2 mana to shift into a Fearsome
+ * Beast": Windborne Protector, Storm Wake, Venomous Gaze), applied as Beastshift would.
+ */
+export function applyShiftInto(sheet: NimbleSheet, level: number, text: string): string {
+  const effect = SELF_EFFECTS.find(
+    (e) => e.form && new RegExp(`\\bshift into an? ${e.source}\\b`).test(text),
+  )
+  if (!effect || sheet.effects.some((e) => e.source === effect.source)) return ''
+  return applyEffect(sheet, level, effect.source)
 }
 
 export function applyCastEffect(

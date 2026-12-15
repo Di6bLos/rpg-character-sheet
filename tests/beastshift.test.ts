@@ -8,6 +8,7 @@ import {
   abilityCounters,
   actionsLeft,
   beginEncounter,
+  endTurn,
   rollInitiative,
   startTurn,
 } from '../utils/nimblePlay'
@@ -20,13 +21,14 @@ const g = globalThis as unknown as {
   }
 }
 
-function fangClaw(sub = 'fang-claw') {
+function fangClaw(sub = 'fang-claw', level = 7) {
   const cls = NIMBLE_CLASSES.find((c) => c.slug === 'stormshifter')!
   const sheet = build(cls)
-  levelTo(sheet, 7, sub)
+  levelTo(sheet, level, sub)
   beginEncounter(sheet)
   rollInitiative(sheet, 7)
   startTurn(sheet, 7)
+  sheet.actionsSpent = 0
   return sheet
 }
 
@@ -65,5 +67,84 @@ describe('Beastshift on the board', () => {
     )
     expect(tile(sheet, 'Direbeast Form (3)')).toBeUndefined()
     expect(tile(sheet, 'Beast of Nightmares')).toBeDefined()
+  })
+
+  const use = (sheet: ReturnType<typeof fangClaw>, name: string) =>
+    withSheet(character(sheet, 'nimble', 7), () =>
+      g
+        .useBattleActions({ onResult: () => {} })
+        .actions.value.find((t) => t.name === name)!
+        .use(),
+    )
+  const forms = (sheet: ReturnType<typeof fangClaw>) => sheet.effects.map((e) => e.source)
+
+  it('Swiftshift: from one Direbeast form to another is free on your turn, with no temp HP', () => {
+    const sheet = fangClaw()
+    use(sheet, 'Beast of the Pack')
+    const actions = actionsLeft(sheet)
+    const uses = JSON.stringify(sheet.uses)
+    const fearsome = tile(sheet, 'Fearsome Beast')!
+    expect(fearsome.actions).toBe(0)
+    expect(fearsome.unavailable).toBe('')
+    use(sheet, 'Fearsome Beast')
+    expect(forms(sheet)).toEqual(['Fearsome Beast'])
+    expect(actionsLeft(sheet)).toBe(actions)
+    expect(JSON.stringify(sheet.uses)).toBe(uses)
+    expect(sheet.tempHp).toBe(0)
+  })
+
+  it('Swiftshift: off your turn it is a reaction for 1 mana, and needs the mana', () => {
+    const sheet = fangClaw()
+    use(sheet, 'Beast of the Pack')
+    endTurn(sheet, 7)
+    const mana = sheet.mana.current
+    expect(tile(sheet, 'Beast of Nightmares')!.unavailable).toBe('')
+    use(sheet, 'Beast of Nightmares')
+    expect(forms(sheet)).toEqual(['Beast of Nightmares'])
+    expect(sheet.mana.current).toBe(mana - 1)
+    sheet.mana.current = 0
+    expect(tile(sheet, 'Beast of the Pack')!.unavailable).toBe('Needs 1 mana')
+  })
+
+  it('without Swiftshift, a new Direbeast form still costs its action and a charge', () => {
+    const sheet = fangClaw('sky-storm')
+    use(sheet, 'Beast of the Pack')
+    const actions = actionsLeft(sheet)
+    const uses = JSON.stringify(sheet.uses)
+    expect(tile(sheet, 'Fearsome Beast')!.actions).toBe(1)
+    use(sheet, 'Fearsome Beast')
+    expect(actionsLeft(sheet)).toBe(actions - 1)
+    expect(JSON.stringify(sheet.uses)).not.toBe(uses)
+  })
+
+  it('a Beast of Nightmares cannot Defend or Interpose', () => {
+    const sheet = fangClaw()
+    use(sheet, 'Beast of Nightmares')
+    const actions = actionsLeft(sheet)
+    expect(tile(sheet, 'Defend')!.unavailable).toBe('Not as a Beast of Nightmares')
+    expect(tile(sheet, 'Interpose')!.unavailable).toBe('Not as a Beast of Nightmares')
+    use(sheet, 'Defend')
+    expect(sheet.reactionsUsed).toEqual([])
+    expect(actionsLeft(sheet)).toBe(actions)
+  })
+
+  it('Windborne Protector, Storm Wake and Venomous Gaze shift you into their form', () => {
+    for (const [name, form, offTurn] of [
+      ['Windborne Protector', 'Fearsome Beast', true],
+      ['Storm Wake', 'Beast of the Pack', false],
+      ['Venomous Gaze', 'Beast of Nightmares', false],
+    ] as const) {
+      const sheet = fangClaw('fang-claw', 11)
+      if (offTurn) endTurn(sheet, 11)
+      const mana = sheet.mana.current
+      withSheet(character(sheet, 'nimble', 11), () =>
+        g
+          .useBattleActions({ onResult: () => {} })
+          .actions.value.find((t) => t.name === name)!
+          .use(),
+      )
+      expect(forms(sheet), name).toEqual([form])
+      expect(sheet.mana.current, name).toBeLessThan(mana)
+    }
   })
 })

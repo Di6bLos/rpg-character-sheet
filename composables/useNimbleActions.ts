@@ -11,11 +11,14 @@ import {
   isAttackRoll,
   afterEffectAttack,
   applyEffect,
+  applyShiftInto,
   effectAttacks,
   effectSources,
   endEffect,
   endEffects,
+  reactionBarredBy,
   setMalfunction,
+  swiftshiftTo,
 } from '~/utils/nimbleEffects'
 import { itemAttack, rollRiders } from '~/utils/nimbleItems'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
@@ -684,6 +687,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const max = reactionMax(r.name)
       const used = count >= max
       const free = freeReaction(r.name)
+      const form = reactionBarredBy(sheet.value, r.name)
       return {
         ...r,
         desc:
@@ -693,7 +697,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         used,
         free,
         costText: `${free ? 'Free' : 'Costs 1 action'}${max > 1 ? ` · ${max - count} of ${max} left` : ''}`,
-        blocked: !used && !free && left.value === 0,
+        barred: form ? `Not as a ${form}` : '',
+        blocked: !used && (!!form || (!free && left.value === 0)),
       }
     }),
   )
@@ -714,6 +719,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       sheet.value.reactionsUsed = used.filter((_, i) => i !== at)
       if (!free) refundActions(sheet.value, 1)
       if (attack) prepaid.value = Math.max(0, prepaid.value - 1)
+      return null
+    }
+    const form = reactionBarredBy(sheet.value, name)
+    if (form) {
+      report(`${name}: not as a ${form}.`)
       return null
     }
     if (!free && left.value === 0) {
@@ -882,7 +892,9 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const summoned = [summonFromAbility(sheet.value, draft.value.level, base), judgment]
       .filter(Boolean)
       .join(' ')
-    const effect = applyEffect(sheet.value, draft.value.level, base)
+    const effect =
+      applyEffect(sheet.value, draft.value.level, base) ||
+      applyShiftInto(sheet.value, draft.value.level, counter.text || text)
     report(
       `${label}: ${counter.max - used} of ${counter.max} left.${paid}${summoned ? ` ${summoned}` : ''}${gadgetRoll(base)}${effect ? ` ${effect}` : ''}`,
     )
@@ -983,6 +995,18 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
 
   const effects = computed(() =>
     effectSources(sheet.value).map((e) => {
+      const on = sheet.value.effects.some((x) => x.source === e.source)
+      if (!on && swiftshiftTo(sheet.value, e.source)) {
+        const short = offTurn.value && manaPool(sheet.value) < 1
+        return {
+          ...e,
+          on,
+          cost: undefined,
+          pays: undefined,
+          swiftshift: true,
+          notNow: short ? 'Needs 1 mana' : '',
+        }
+      }
       const cost =
         e.form &&
         !(e.form.freeWith && sheet.value.abilities.some((a) => a.name === e.form?.freeWith))
@@ -1000,8 +1024,9 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const pays = cost ? cost.cost : counterCost(desc)
       return {
         ...e,
-        on: sheet.value.effects.some((x) => x.source === e.source),
+        on,
         cost,
+        swiftshift: false,
         /** What using it pays: the charge's cost, else the ability's own (Beastshift's action). */
         pays,
         /** 'Not your turn' while waiting in combat, unless it's free or a reaction. */
@@ -1015,6 +1040,14 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const effect = effects.value.find((e) => e.source === source)
     if (!effect) return
     if (effect.notNow) return report(`${source}: ${effect.notNow}.`)
+    if (effect.swiftshift) {
+      const reaction = offTurn.value
+      if (reaction) spendMana(sheet.value, 1)
+      const shifted = applyEffect(sheet.value, draft.value.level, source, true)
+      return report(
+        `${shifted} Swiftshift: ${reaction ? 'as a reaction, spent 1 mana' : 'for free'}, no temp HP.`,
+      )
+    }
     const limited = !effect.cost && abilities.value.find((a) => a.key === source)
     const counter = limited ? limited.counters[0] : undefined
     if (limited && counter) {
