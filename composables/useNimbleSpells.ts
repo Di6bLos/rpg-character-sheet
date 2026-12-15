@@ -474,7 +474,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       notes.push(spendHelp(sheet.value).trim())
     }
     if (sheet.value.dying) notes.push('Dying: DC 10 STR save or take 1 Wound.')
-    if (/\bdamage\b/i.test(s.desc)) notes.push(endEffects(sheet.value, 'attack').trim())
+    // A Defend-for-free reaction that burns melee attackers isn't you attacking (Invisible stays).
+    if (/\bdamage\b/i.test(s.desc) && !REACTION.test(s.desc))
+      notes.push(endEffects(sheet.value, 'attack').trim())
     notes.push(endEffects(sheet.value, 'spell').trim())
     const message = notes.filter(Boolean).join(' ')
     say(message)

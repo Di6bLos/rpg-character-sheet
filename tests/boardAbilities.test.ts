@@ -463,4 +463,15 @@ describe('played at the table', () => {
       expect(tile('Manabolt Cannon: Overload Dampener')!.unavailable).toBe(''),
     )
   })
+
+  it('Shadowmancer: a Defend-for-free reaction spell keeps One with Shadows', () => {
+    const sheet = hero('shadowmancer', 15, [], 0)
+    onTurn(sheet, 15)
+    board(sheet, 15, (tile) => tile('One with Shadows')!.use())
+    expect(sheet.effects.some((e) => e.source === 'One with Shadows')).toBe(true)
+    board(sheet, 15, (tile) => tile('Dread Visage')!.use())
+    expect(sheet.effects.some((e) => e.source === 'One with Shadows')).toBe(true)
+    board(sheet, 15, (tile) => tile('Flame Dart')!.use())
+    expect(sheet.effects.some((e) => e.source === 'One with Shadows')).toBe(false)
+  })
 })
