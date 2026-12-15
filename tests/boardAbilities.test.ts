@@ -442,4 +442,25 @@ describe('played at the table', () => {
       expect(tile('Songweaver’s Inspiration')!.choices).toBeUndefined(),
     )
   })
+
+  it('Artificer: a repair check’s action back waits for the repair', () => {
+    const sheet = hero('artificer', 15)
+    if (!sheet.abilities.some((a) => a.name === 'Manabolt Cannon: Overload Dampener'))
+      sheet.abilities.push({
+        name: 'Manabolt Cannon: Overload Dampener',
+        src: 'test',
+        desc: '−3 repair DC. If you get a 20 or more, gain 1 action back.',
+      })
+    onTurn(sheet, 15)
+    const left = actionsLeft(sheet)
+    board(sheet, 15, (tile) => {
+      const t = tile('Manabolt Cannon: Overload Dampener')!
+      expect(t.unavailable).toBe('Only while repairing Manabolt Cannon')
+    })
+    expect(actionsLeft(sheet)).toBe(left)
+    sheet.malfunctions = ['Manabolt Cannon']
+    board(sheet, 15, (tile) =>
+      expect(tile('Manabolt Cannon: Overload Dampener')!.unavailable).toBe(''),
+    )
+  })
 })

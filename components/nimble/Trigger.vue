@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import type { NimbleSheet } from '~/types/sheets'
-import { abilityTrigger } from '~/utils/nimblePlay'
+import { abilityTrigger, triggerWhy } from '~/utils/nimblePlay'
 
 const props = defineProps<{ name: string; text: string }>()
 
 const { draft, canEdit, say } = useSheet<NimbleSheet>()
 const trigger = computed(() => abilityTrigger(draft.value.sheet, draft.value.level, props.text))
+const why = computed(() => triggerWhy(draft.value.sheet, props.name, props.text))
 
 function fire() {
-  if (canEdit.value && trigger.value) say(`${props.name}: ${trigger.value.fire()}`)
+  if (canEdit.value && trigger.value && !why.value) say(`${props.name}: ${trigger.value.fire()}`)
 }
 </script>
 
@@ -17,8 +18,8 @@ function fire() {
     v-if="trigger"
     type="button"
     class="btn btn--ghost btn--sm btn--wrap trigger"
-    :disabled="!canEdit"
-    :title="`Apply ${name} when it triggers`"
+    :disabled="!canEdit || !!why"
+    :title="why || `Apply ${name} when it triggers`"
     @click="fire"
   >
     {{ trigger.label }}

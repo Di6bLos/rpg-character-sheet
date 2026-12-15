@@ -17,6 +17,7 @@ import { conditionMods } from '~/utils/nimbleConditions'
 import {
   abilityCounters,
   abilityTrigger,
+  triggerWhy,
   costLabel,
   costShort,
   counterCost,
@@ -583,7 +584,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           offTurn: waiting.value,
           // Fury Dice only come while raging (the trigger itself says so when fired).
           unavailable:
-            /Fury Di/.test(trigger.label) && !sheet.value.resource.active ? 'Not raging' : '',
+            /Fury Di/.test(trigger.label) && !sheet.value.resource.active
+              ? 'Not raging'
+              : triggerWhy(sheet.value, a.name, a.desc),
           use: () => {
             if (canEdit.value) onResult(`${a.name}: ${trigger.fire()}`)
           },

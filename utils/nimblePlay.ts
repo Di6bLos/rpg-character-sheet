@@ -670,6 +670,16 @@ export function abilityTrigger(
   return null
 }
 
+/**
+ * Why a trigger can't fire now: an invention upgrade's repair-check gain ("−3 repair DC. If you
+ * get a 20 or more, gain 1 action back") only comes while that invention is being repaired.
+ */
+export function triggerWhy(sheet: NimbleSheet, name: string, text: string): string {
+  if (!/\brepair DC\b/.test(text)) return ''
+  const item = name.split(':')[0]!.trim()
+  return sheet.malfunctions.includes(item) ? '' : `Only while repairing ${item}`
+}
+
 /** Abilities "Your <spell> … whenever they would crit" names, for the Crit button. */
 export function critTriggerSources(sheet: NimbleSheet, source: string): string[] {
   const about = new RegExp(`\\bYour ${source}\\b[^.]*\\bwhenever they would crit\\b`)
