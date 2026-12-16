@@ -67,6 +67,12 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-16 — No automatic Claude review on PRs
+
+- Removed `.github/workflows/claude-code-review.yml`, which started a Claude review on every
+  pull request. The Claude GitHub app was taken off the repo, so the job could only fail. The
+  workflow is also disabled in GitHub, so branches that still have the file don't run it.
+
 ## 2026-12-15 — dev:local applies new migrations
 
 - [x] `npm run dev:local` applies the migrations a running local stack hasn't run before seeding.
