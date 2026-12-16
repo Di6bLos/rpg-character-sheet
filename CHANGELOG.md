@@ -90,8 +90,7 @@ against later work.
       rewritten from their live definitions. Hidden journal entries and images, invites, roles,
       campaign settings and the Scribe's GM context stay GM-only.
 - [x] Local seed: wren assists at Test Table.
-- [ ] Apply `20261216120000_campaign_assistants.sql` to the hosted project (before
-      `20261216130000`).
+- [x] Applied `20261216120000_campaign_assistants.sql` to the hosted project (2026-12-16).
 - [x] Assistants record sessions too (`20261216130000_assistant_recorder.sql`). The
       `session_recordings` rules and the `recordings/` storage rules are widened to
       `can_assist_campaign`; the "● Recording" sign and the consent note go through
@@ -116,8 +115,9 @@ against later work.
       and Settings say this.
 - [ ] Try a Claude-written recap with a working Claude key. The local `player` account's
       saved key was rejected; the step reached Claude, and Gemini transcribed fine.
-- [ ] Apply `20261212120000_session_recordings.sql` and `20261216130000_assistant_recorder.sql`
-      to the hosted project, and deploy `session-recap`.
+- [x] Applied `20261212120000_session_recordings.sql` and `20261216130000_assistant_recorder.sql`
+      to the hosted project (dry run first, then one transaction with their history rows), and
+      deployed `session-recap` (2026-12-16).
 - [x] A full recap ran locally: two steps, the GM's "Session 1 recap" entry, audio deleted.
       A stack started before #142 answers 404 for `session-recap` ("Edge Function returned a
       non-2xx status code"); `supabase stop && supabase start` keeps the data and serves it.
