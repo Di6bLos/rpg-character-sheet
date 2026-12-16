@@ -1,6 +1,7 @@
 import type DiceBox from '@3d-dice/dice-box-threejs'
 import { DICE_BASE_SPEED } from '~/composables/useDiceAnimation'
 import { onAccent } from '~/utils/contrast'
+import { MAX_PANELS } from '~/utils/diceStack'
 
 /**
  * One 3D dice table: a dice-box instance (its own WebGL context) and the Primary Die's colour
@@ -16,7 +17,9 @@ export interface DiceSlot {
 }
 
 const free: DiceSlot[] = []
+const waiters: ((slot: DiceSlot) => void)[] = []
 const made = ref(0)
+let tables = 0
 
 function colorset(hex: string) {
   const ink = onAccent(hex)
@@ -80,9 +83,13 @@ function colourPrimaries(slot: DiceSlot) {
 export function useDiceBoxes() {
   const prefs = useDiceAnimation()
 
-  /** A table drawn into `el` (which needs an id), in the dice and Primary colours given. */
+  /**
+   * A table drawn into `el` (which needs an id), in the dice and Primary colours given. Tables
+   * still being made count toward `MAX_PANELS`; past it the call waits for the next released.
+   */
   async function acquire(el: HTMLElement, dice: string, primary: string): Promise<DiceSlot> {
     let slot = free.pop()
+    if (!slot && tables >= MAX_PANELS) slot = await new Promise<DiceSlot>((r) => waiters.push(r))
     if (slot) {
       if (slot.box.container !== el) {
         el.appendChild(slot.box.renderer.domElement)
@@ -92,18 +99,24 @@ export function useDiceBoxes() {
       if (slot.color !== dice) await slot.box.updateConfig({ theme_customColorset: colorset(dice) })
       slot.color = dice
     } else {
-      const { default: Box } = await import('@3d-dice/dice-box-threejs')
-      const box = new Box(`#${el.id}`, {
-        theme_customColorset: colorset(dice),
-        sounds: false,
-        shadows: true,
-        light_intensity: 0.9,
-        strength: 1.3,
-      })
-      await box.initialize()
-      made.value += 1
-      slot = { box, color: dice, primarySet: null, primarySetFor: '', primaryAt: new Set() }
-      scaleSpeed(box, () => prefs.speed.value)
+      tables += 1
+      try {
+        const { default: Box } = await import('@3d-dice/dice-box-threejs')
+        const box = new Box(`#${el.id}`, {
+          theme_customColorset: colorset(dice),
+          sounds: false,
+          shadows: true,
+          light_intensity: 0.9,
+          strength: 1.3,
+        })
+        await box.initialize()
+        made.value += 1
+        slot = { box, color: dice, primarySet: null, primarySetFor: '', primaryAt: new Set() }
+      } catch (e) {
+        tables -= 1
+        throw e
+      }
+      scaleSpeed(slot.box, () => prefs.speed.value)
       colourPrimaries(slot)
     }
     if (!slot.primarySet || slot.primarySetFor !== primary) {
@@ -116,7 +129,9 @@ export function useDiceBoxes() {
   function release(slot: DiceSlot) {
     slot.box.clearDice()
     slot.primaryAt = new Set()
-    free.push(slot)
+    const next = waiters.shift()
+    if (next) next(slot)
+    else free.push(slot)
   }
 
   return { acquire, release, made: readonly(made) }

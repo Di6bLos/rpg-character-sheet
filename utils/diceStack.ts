@@ -111,12 +111,14 @@ export function createDiceStack(opts: DiceStackOptions) {
       waiting = []
       opts.onChange()
     },
-    /** Your newest roll on screen, which a late result line updates. */
+    /** Your newest roll, on screen or waiting, which a late result line updates. */
     latestOwn(): StackRoll | undefined {
-      return shown.findLast((r) => !r.from)
+      return waiting.findLast((r) => !r.from) ?? shown.findLast((r) => !r.from)
     },
     setOutcome(id: number, outcome: RollOutcome) {
-      shown = shown.map((r) => (r.id === id ? { ...r, outcome } : r))
+      const update = (r: StackRoll) => (r.id === id ? { ...r, outcome } : r)
+      shown = shown.map(update)
+      waiting = waiting.map(update)
       opts.onChange()
     },
   }

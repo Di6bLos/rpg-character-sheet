@@ -110,6 +110,17 @@ describe('dice tray panels', () => {
     expect(stack.shown.find((r) => r.id === last)?.outcome?.total).toBe(9)
     expect(stack.shown.find((r) => r.id === first)?.outcome).toBeNull()
   })
+
+  it('keeps a late result with your queued roll when every panel is yours', () => {
+    const ids = Array.from({ length: MAX_PANELS }, () => stack.add(roll()))
+    const queued = stack.add(roll())
+    expect(stack.waiting.map((r) => r.id)).toEqual([queued])
+    expect(stack.latestOwn()?.id).toBe(queued)
+    stack.setOutcome(queued, { label: 'Staff', total: 7, detail: 'Hit' })
+    expect(stack.shown.find((r) => r.id === ids.at(-1))?.outcome).toBeNull()
+    stack.close(ids[0]!)
+    expect(stack.shown.at(-1)).toMatchObject({ id: queued, outcome: { total: 7 } })
+  })
 })
 
 describe('gridFor', () => {
