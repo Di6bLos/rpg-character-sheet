@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import type { NimbleSheet } from '~/types/sheets'
 import { abilityBaseName, keyStatValue } from '~/utils/nimbleBuild'
-import { abilityCounters, manaPool, spellshape, spellshapeCost } from '~/utils/nimblePlay'
+import {
+  abilityCounters,
+  manaPool,
+  spellshape,
+  spellshapeCost,
+  spellshapeMax,
+} from '~/utils/nimblePlay'
 
 const { draft, canEdit, say } = useSheet<NimbleSheet>()
 const sheet = computed(() => draft.value.sheet)
@@ -28,14 +34,16 @@ const options = computed(() =>
       : amount > manaPool(sheet.value)
         ? `Needs ${amount} mana`
         : ''
-    return [{ name: a.name, cost, amount, text, label, why }]
+    return [
+      { name: a.name, cost, amount, text, label, why, max: spellshapeMax(sheet.value, a.desc) },
+    ]
   }),
 )
 
-function setAmount(name: string, value: number, min: number) {
+function setAmount(name: string, value: number, min: number, max: number) {
   amounts.value = {
     ...amounts.value,
-    [name]: Math.max(min, Math.min(manaPool(sheet.value), value)),
+    [name]: Math.max(min, Math.min(max, value)),
   }
 }
 
@@ -64,7 +72,7 @@ function use(name: string, amount: number) {
               class="step step--xs"
               :aria-label="`Spend 1 less mana on ${o.name}`"
               :disabled="!canEdit || o.amount <= o.cost.min"
-              @click="setAmount(o.name, o.amount - 1, o.cost.min)"
+              @click="setAmount(o.name, o.amount - 1, o.cost.min, o.max)"
             >
               −
             </button>
@@ -73,8 +81,8 @@ function use(name: string, amount: number) {
               type="button"
               class="step step--xs"
               :aria-label="`Spend 1 more mana on ${o.name}`"
-              :disabled="!canEdit || o.amount >= manaPool(sheet)"
-              @click="setAmount(o.name, o.amount + 1, o.cost.min)"
+              :disabled="!canEdit || o.amount >= o.max"
+              @click="setAmount(o.name, o.amount + 1, o.cost.min, o.max)"
             >
               +
             </button>

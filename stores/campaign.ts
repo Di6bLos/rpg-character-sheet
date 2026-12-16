@@ -65,7 +65,7 @@ export const useCampaignStore = defineStore('campaign', () => {
         supabase
           .from('campaign_invites')
           .select(
-            '*, campaign:campaigns(name, system, next_session_at), inviter:profiles!campaign_invites_invited_by_fkey(display_name)',
+            '*, campaign:campaigns(name, system, next_session_at, recording_notice_at), inviter:profiles!campaign_invites_invited_by_fkey(display_name)',
           )
           .eq('invitee_id', me)
           .eq('status', 'pending')
@@ -231,7 +231,17 @@ export const useCampaignStore = defineStore('campaign', () => {
 
   async function update(
     campaignId: string,
-    patch: Partial<Pick<Campaign, 'name' | 'pitch' | 'next_session_at' | 'share_dice'>>,
+    patch: Partial<
+      Pick<
+        Campaign,
+        | 'name'
+        | 'pitch'
+        | 'next_session_at'
+        | 'share_dice'
+        | 'recording_notice_at'
+        | 'recording_since'
+      >
+    >,
   ) {
     const { error } = await supabase.from('campaigns').update(patch).eq('id', campaignId)
     if (error) throw error

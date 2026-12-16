@@ -11,6 +11,8 @@ declare module '@3d-dice/dice-box-threejs' {
   export default class DiceBox {
     constructor(selector: string, config?: Record<string, unknown>)
     diceList: DiceMesh[]
+    /** The element the canvas sits in; its size sets the table's on `setDimensions`. */
+    container: HTMLElement
     /** Makes each die; its colour set is the one applied when the die is made. */
     DiceFactory: {
       create(type: string): DiceMesh | null
@@ -25,7 +27,7 @@ declare module '@3d-dice/dice-box-threejs' {
     animstate: string
     camera: unknown
     scene: unknown
-    renderer: { render(scene: unknown, camera: unknown): void }
+    renderer: { domElement: HTMLCanvasElement; render(scene: unknown, camera: unknown): void }
     initialize(): Promise<void>
     /** "2d20+1d6@17,5,3" throws dice that land on the listed values, in order. */
     roll(notation: string): Promise<unknown>

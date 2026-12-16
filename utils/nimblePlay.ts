@@ -115,9 +115,9 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
   sheet.actionsSpent = 0
   sheet.rushed = 0
   sheet.reactionsUsed = []
-  refill(sheet, ['turn', 'encounter'])
+  refill(sheet, ['turn', 'encounter', 'round', 'reaction'])
   for (const key of Object.keys(sheet.uses))
-    if (/@(?:stolen|cooldown)$|~ready$/.test(key)) sheet.uses[key] = { used: 0 }
+    if (/@(?:stolen|cooldown|offTurn)$|~ready$/.test(key)) sheet.uses[key] = { used: 0 }
   expireSoulDice(sheet)
   const expired = expireGrants(sheet) + clearConditionsAt(sheet, 'encounter')
   const r = sheetResource(sheet, level)
@@ -135,6 +135,7 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
 export function newRound(sheet: NimbleSheet, level: number): string {
   sheet.turnDone = false
   for (const id of roundCounters(sheet, level)) if (sheet.uses[id]) sheet.uses[id]!.used = 0
+  refill(sheet, ['round'])
   return `New round: per-round uses are back; start your turn when it comes.${clearConditionsAt(sheet, 'round')}`
 }
 
@@ -584,7 +585,21 @@ export function stealActions(sheet: NimbleSheet): string {
   if (steal.pending) return `${steal.key}: already stole from your next turn.`
   if (steal.cooldown) return `${steal.key}: you cannot use this 2 turns in a row.`
   sheet.uses[`${steal.key}@stolen`] = { used: steal.max }
+  // Taken while waiting: the turn coming up is the next one, so its start pays it back.
+  if (sheet.inEncounter && !sheet.turnActive) sheet.uses[`${steal.key}@offTurn`] = { used: 1 }
   return `${steal.key}: ${gainAction(sheet, steal.max)} Your next turn starts ${steal.max} short.`
+}
+
+/** A steal taken off-turn comes out of the turn that starts next (Start turn, not End turn). */
+function settleStolenAtStart(sheet: NimbleSheet): string {
+  const steal = stealState(sheet)
+  if (!steal?.pending || !sheet.uses[`${steal.key}@offTurn`]?.used) return ''
+  sheet.uses[`${steal.key}@offTurn`] = { used: 0 }
+  sheet.uses[`${steal.key}@stolen`] = { used: 0 }
+  sheet.uses[`${steal.key}@cooldown`] = { used: 1 }
+  sheet.actionsSpent = Math.max(0, sheet.actionsSpent)
+  spendActions(sheet, steal.pending)
+  return ` ${steal.pending} action${steal.pending === 1 ? '' : 's'} stolen earlier.`
 }
 
 function settleStolen(sheet: NimbleSheet): string {
@@ -619,8 +634,8 @@ const TRIGGERS: {
     fire: (m, sheet) => gainAction(sheet, Number(m[1])),
   },
   {
-    pattern: /\bgain (\d+) Fury Dice?\b/,
-    label: (m) => `Gain ${m[1]} Fury Die`,
+    pattern: /\bgain (\d+) Fury Dice?\b(?! instead)/,
+    label: (m) => `Gain ${m[1]} Fury Di${m[1] === '1' ? 'e' : 'ce'}`,
     fire: (m, sheet, level) =>
       sheet.resource.active ? addFury(sheet, level, Number(m[1])) : 'Not raging: no Fury Die.',
   },
@@ -641,16 +656,47 @@ const TRIGGERS: {
   },
 ]
 
+/** Gains the rules already make on their own (woundCharges, critTaken): no button for them. */
+const AUTOMATIC_GAINS = [...WOUND_CHARGE, /\bWhenever an enemy crits you, gain 1 Fury Die\b/]
+
 export function abilityTrigger(
   sheet: NimbleSheet,
   level: number,
   text: string,
 ): { label: string; fire: () => string } | null {
+  if (AUTOMATIC_GAINS.some((p) => p.test(text))) return null
   for (const t of TRIGGERS) {
     const m = t.pattern.exec(text)
     if (m) return { label: t.label(m, sheet, level), fire: () => t.fire(m, sheet, level) }
   }
   return null
+}
+
+/**
+ * Why a trigger can't fire now: an invention upgrade's repair-check gain ("−3 repair DC. If you
+ * get a 20 or more, gain 1 action back") only comes while that invention is being repaired.
+ */
+export function triggerWhy(sheet: NimbleSheet, name: string, text: string): string {
+  if (!/\brepair DC\b/.test(text)) return ''
+  const item = repairedItem(name)
+  return sheet.malfunctions.includes(item) ? '' : `Only while repairing ${item}`
+}
+
+const repairedItem = (name: string) => name.split(':')[0]!.trim()
+
+export function namedTrigger(
+  sheet: NimbleSheet,
+  level: number,
+  name: string,
+  text: string,
+): { label: string; fire: () => string } | null {
+  const trigger = abilityTrigger(sheet, level, text)
+  if (!trigger || !/\brepair DC\b/.test(text)) return trigger
+  const item = repairedItem(name)
+  return {
+    label: `Repaired on a 20+: ${trigger.label.toLowerCase()}`,
+    fire: () => `${trigger.fire()} ${setMalfunction(sheet, item, false)}`,
+  }
 }
 
 /** Abilities "Your <spell> … whenever they would crit" names, for the Crit button. */
@@ -714,8 +760,15 @@ export function spellshapeCost(desc: string): SpellshapeCost | null {
   }
 }
 
+/** The most mana an option takes: what you have, capped where its text says "up to your WIL". */
+export function spellshapeMax(sheet: NimbleSheet, desc: string): number {
+  const stat = /\bup to your (STR|DEX|INT|WIL)\)/.exec(desc)?.[1] as NimbleStat | undefined
+  return Math.min(manaPool(sheet), stat ? Math.max(1, sheet.stats[stat]) : Infinity)
+}
+
 export function spellshape(sheet: NimbleSheet, level: number, name: string, amount = 0): string {
-  const cost = spellshapeCost(sheet.abilities.find((a) => a.name === name)?.desc ?? '')
+  const desc = sheet.abilities.find((a) => a.name === name)?.desc ?? ''
+  const cost = spellshapeCost(desc)
   if (!cost) return ''
   const counter = abilityCounters(sheet, level).find(
     (e) => abilityBaseName(e.ability.name) === 'Spellshaper',
@@ -724,6 +777,8 @@ export function spellshape(sheet: NimbleSheet, level: number, name: string, amou
     return `${name}: you already used Spellshaper this turn.`
   const mana = cost.refund ? 0 : Math.max(cost.min, amount)
   if (mana > manaPool(sheet)) return `${name} needs ${mana} mana; you have ${manaPool(sheet)}.`
+  if (mana > spellshapeMax(sheet, desc))
+    return `${name} takes at most ${spellshapeMax(sheet, desc)} mana.`
   if (actionsLeft(sheet) < cost.actions)
     return `${name} takes ${cost.actions} more action; you have ${actionsLeft(sheet)}.`
   const notes: string[] = []
@@ -933,6 +988,7 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
   sheet.inEncounter = true
   sheet.turnDone = false
   refillTurn(sheet, level, false)
+  const stolen = settleStolenAtStart(sheet)
   const intensify = sheet.resource.active && hasAbility(sheet, 'Intensifying Fury')
   const enduring = sheet.dying && !sheet.resource.active && hasAbility(sheet, 'Enduring Rage')
   let fury = ''
@@ -952,7 +1008,7 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
     summonsGone(endSummons(sheet, 'turn')) +
     clearConditionsAt(sheet, 'turnStart')
   const n = actionsLeft(sheet)
-  return `Your turn: ${n} action${n === 1 ? '' : 's'}.${dazed}${fury}${casting}${charge}${ended}`
+  return `Your turn: ${n} action${n === 1 ? '' : 's'}.${stolen}${dazed}${fury}${casting}${charge}${ended}`
 }
 
 export function endTurn(sheet: NimbleSheet, level: number): string {
@@ -963,8 +1019,10 @@ export function endTurn(sheet: NimbleSheet, level: number): string {
   sheet.actionsSpent = 0
   sheet.rushed = 0
   sheet.reactionsUsed = []
+  refill(sheet, ['reaction'])
   const stolen = settleStolen(sheet)
   for (const c of initiativeCasts(sheet)) sheet.uses[`${c.spell}~ready`] = { used: 0 }
+  sheet.uses[INITIATIVE_SHIFT_KEY] = { used: 0 }
   const n = turnActions(sheet)
   const recharged = refillResource(sheet, level, 'turnEnd')
   const ended = endEffects(sheet, 'turnEnd') + clearConditionsAt(sheet, 'turnEnd')
@@ -1125,6 +1183,18 @@ export function counterCost(text: string): CounterCost | undefined {
  * no actions (free), rides on a reaction (Defend, Interpose), or is a reaction itself
  * ("Reaction:", "Action/Reaction"). Anything else that costs actions waits for your turn.
  */
+/**
+ * A use that only works in a state its text names ("While Dying, …", "While Raging, …",
+ * "Reaction (when you would drop to 0 HP)"): why it can't be used now, or ''.
+ */
+export function stateNeeded(sheet: NimbleSheet, text: string): string {
+  const body = text.replace(/^\s*\([^)]*\)\s*/, '')
+  if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'
+  if (/^While Raging\b/.test(body) && !sheet.resource.active) return 'Only while Raging'
+  if (/\bReaction \(when you would drop to 0 HP\)/.test(body) && sheet.hp > 0) return 'Only at 0 HP'
+  return ''
+}
+
 export function usableOffTurn(cost: CounterCost | undefined, text: string): boolean {
   if (!cost || cost.actions <= 0 || cost.reaction) return true
   return REACTION_COST.test(text) || /\bAction\/Reaction\b/.test(text)
@@ -1231,10 +1301,30 @@ function hintAfter(desc: string, from: number): string {
   return rest.length > HINT_LENGTH ? `${rest.slice(0, HINT_LENGTH).trimEnd()}…` : rest
 }
 
+/** Where a granted attack's own text runs: "Gain the Sting attack ((1/round) Action: …)". */
+function grantedAttackSpans(desc: string): [number, number][] {
+  const spans: [number, number][] = []
+  for (const m of desc.matchAll(/\bGain the [\w ]+ attack \(/g)) {
+    const open = m.index + m[0].length - 1
+    let depth = 0
+    for (let i = open; i < desc.length; i++) {
+      if (desc[i] === '(') depth++
+      else if (desc[i] === ')' && --depth === 0) {
+        spans.push([open, i])
+        break
+      }
+    }
+  }
+  return spans
+}
+
 function readLimits(ability: NimbleAbility, sheet: NimbleSheet, level: number): AbilityCounter[] {
   const base = abilityBaseName(ability.name)
   const found: AbilityCounter[] = []
-  const matches = [...ability.desc.matchAll(LIMIT)]
+  const granted = grantedAttackSpans(ability.desc)
+  const matches = [...ability.desc.matchAll(LIMIT)].filter(
+    (m) => !granted.some(([from, to]) => m.index > from && m.index < to),
+  )
   const optionStart = (at: number) => {
     const named = OPTION_NAME.exec(ability.desc.slice(0, at))
     return named ? named.index : at
@@ -1356,7 +1446,7 @@ export function abilityCounters(
 }
 
 /** Refills the counters of the given periods. */
-function refill(sheet: NimbleSheet, periods: UsePeriod[]): void {
+function refill(sheet: NimbleSheet, periods: (UsePeriod | 'round' | 'reaction')[]): void {
   for (const [id, tracker] of Object.entries(sheet.uses)) {
     const period = id.slice(id.lastIndexOf('@') + 1).replace(/#\d+$/, '')
     if (periods.some((p) => p === period)) tracker.used = 0
@@ -1544,6 +1634,22 @@ export function initiativeCastReady(sheet: NimbleSheet, spell: string): boolean 
   return !!sheet.uses[`${spell}~ready`]?.used
 }
 
+const INITIATIVE_SHIFT = /\bWhen you roll Initiative, you may Beastshift\b/
+const INITIATIVE_SHIFT_KEY = 'Beastshift~ready'
+
+export function initiativeShift(sheet: NimbleSheet): string {
+  const a = sheet.abilities.find((x) => INITIATIVE_SHIFT.test(x.desc))
+  return a ? abilityBaseName(a.name) : ''
+}
+
+export function initiativeShiftReady(sheet: NimbleSheet): boolean {
+  return !!sheet.uses[INITIATIVE_SHIFT_KEY]?.used
+}
+
+export function spendInitiativeShift(sheet: NimbleSheet): void {
+  sheet.uses[INITIATIVE_SHIFT_KEY] = { used: 0 }
+}
+
 const REMINDER =
   /\bWhen you roll Initiative(?: or [^,]+)?,? (?:you may )?(?!regain\b|gain (?:STR|DEX|INT|WIL)\b|give yourself and an ally advantage)([^.]+)\./
 
@@ -1599,7 +1705,7 @@ export function beginEncounter(sheet: NimbleSheet): string {
   sheet.turnDone = false
   sheet.awaitingInitiative = true
   sheet.initiative = null
-  refill(sheet, ['turn', 'encounter'])
+  refill(sheet, ['turn', 'encounter', 'round', 'reaction'])
   expireGrants(sheet)
   sheet.casting = { ...NOT_CASTING }
   sheet.rushed = 0
@@ -1702,6 +1808,7 @@ export function initiativeRoll(
   const start = sheet.classicInitiative ? max : initiativeActions(roll, natural, max)
   sheet.actionsSpent = max - start
   for (const c of initiativeCasts(sheet)) sheet.uses[`${c.spell}~ready`] = { used: 1 }
+  if (initiativeShift(sheet)) sheet.uses[INITIATIVE_SHIFT_KEY] = { used: 1 }
   const extra = [
     poisoned
       ? advantage
@@ -1772,7 +1879,7 @@ function refillResource(
     (r.refill === 'turn' && when !== 'turn') || (r.refill === 'initiative' && when === 'initiative')
   if (!fills || res.count === r.max) return ''
   res.count = r.max
-  return ` ${r.diceName} Dice: ${r.max}d${r.die} ready.`
+  return r.die ? ` ${r.diceName} Dice: ${r.max}d${r.die} ready.` : ` ${r.name}: ${r.max} ready.`
 }
 
 export function rollResourceDice(

@@ -26,6 +26,9 @@ function pick(choice: BattleChoice, close: (refocus?: boolean) => void) {
         @click="pick(c, close)"
       >
         <span>{{ c.label }}</span>
+        <small v-if="c.mishap" class="pick__mishap"
+          >Mishap · {{ c.mishap.name }}: {{ c.mishap.text }}</small
+        >
         <small v-if="c.unavailable">{{ c.unavailable }}</small>
       </button>
     </template>
@@ -60,6 +63,10 @@ function pick(choice: BattleChoice, close: (refocus?: boolean) => void) {
   small {
     font-size: 11px;
     color: var(--page-muted);
+  }
+
+  .pick__mishap {
+    color: var(--danger, #e2735f);
   }
 }
 </style>

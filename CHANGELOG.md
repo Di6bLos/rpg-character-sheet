@@ -8,6 +8,17 @@ multiple commits; later changes to an earlier phase are listed under their own d
 The following items were still open in the former feature list; some may need re-evaluation
 against later work.
 
+- When i rolled highest initiative in an encounter the GM still had to maually make it my turn even tho it said i was "acting"
+- party loot that distributes money evenly to all party members
+- Make the custom NPC generator a toggle, default closed so the GMs dont get confused when adding monsters
+  and make it more obvious to use the library/index first
+- Add the ability to make an NPC an ally when adding creatures
+- Make all journal entries fully editable after submission by any player
+- Add a custom item creator to inventory
+- Add player selection to the 'Add Party' button, every player is checked by default and GM and go through and remove players from an encounter before starting
+- Add portrait to summons
+- [x] Refresh a campaign creature before adding it to initiative, so new tokens and journal entries
+      use its latest portrait instead of a stale cached copy.
 - [ ] Complete the responsive and accessibility pass at phone width.
 - [ ] Review the older Phase 6.4 requests: a party-visible portrait initiative tracker, PDF page
       selection and zoom, map drag-to-pan, and an AI monster creator. Phase 7 later recorded a
@@ -83,6 +94,13 @@ against later work.
 - [ ] Once PR #142 (session recorder) is on stage, let assistants start and stop recordings:
       `session_recordings` RLS, the `recordings/` storage policies, the `session-recap` caller
       check, and the recap entry authored as the GM so it stays GM-only.
+
+## 2026-12-15 — dev:local applies new migrations
+
+- [x] `npm run dev:local` applies the migrations a running local stack hasn't run before seeding.
+      A stack started before a pull kept its old schema, so the campaign list's query (asking
+      for newer columns) failed and the seeded campaigns didn't show. A database ahead of the
+      checkout (another branch's migrations) is a warning that suggests `supabase db reset`.
 
 ## 2026-12-09 — 5e SRD bestiary
 

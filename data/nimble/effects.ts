@@ -47,6 +47,13 @@ export const ABILITY_ROLLS: AbilityRollDef[] = [
     kind: 'damage',
     note: 'Explosive Framework: to the attacker, who gains Smoldering.',
   },
+  {
+    ability: 'Searing Light',
+    count: ['WIL'],
+    die: 8,
+    kind: 'either',
+    note: 'Heal a Dying creature, or deal it as radiant damage to an undead or Bloodied enemy (Reach 6).',
+  },
 ]
 
 export const INVENTIONS: InventionDef[] = [
@@ -265,6 +272,7 @@ export const SELF_EFFECTS: SelfEffectDef[] = [
     condition: 'Beastshifted',
     ends: ['spell', 'zeroHp', 'damage', 'rest'],
     until: 'Tiny; speed 2, can’t Defend or Interpose; ANY damage ends it',
+    noReactions: ['Defend', 'Interpose'],
     attack: {
       name: 'Sting',
       dice: '1d4+3×LVL',

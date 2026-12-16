@@ -7,7 +7,8 @@
 // "Open GM console", and the GM console gets Table (invites, session, players). Then the
 // round chip and, for players, a link to the full sheet; for the GM, a ⋯ menu with the
 // encounter tools, End encounter and the initiative rules (GmPhoneMenu).
-// The `tools` slot holds the frame's own buttons at the right end.
+// Then the session recorder (BoardRecorder, compact). The `tools` slot holds the frame's own
+// buttons at the right end.
 import type { useInitiative } from '~/composables/useInitiative'
 import type { PhoneRole } from '~/utils/boardLayout'
 
@@ -113,6 +114,8 @@ function openTable() {
     </div>
 
     <span class="pbar__space" />
+
+    <BoardRecorder compact />
 
     <span v-if="init && hasOrder" class="pbar__round" role="status">
       <span>Round</span> <b>{{ init.round.value }}</b>
