@@ -159,8 +159,9 @@ export function weaponReason(w: { why: string; blocked: boolean }): string {
 }
 
 /** Why a reaction can't be used now; '' when it can. */
-export function reactionReason(r: { used: boolean; blocked: boolean }): string {
+export function reactionReason(r: { used: boolean; blocked: boolean; barred?: string }): string {
   if (r.used) return 'Used this round'
+  if (r.barred) return r.barred
   return r.blocked ? 'No actions left' : ''
 }
 

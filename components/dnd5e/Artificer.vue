@@ -11,7 +11,6 @@ import {
   replicate,
   storableSpells,
   storeSpell,
-  useStoredSpell,
 } from '~/utils/dnd5eArtificer'
 import { dnd5eHero } from '~/utils/dnd5ePlay'
 
@@ -49,21 +48,9 @@ function store() {
 function castStored() {
   const st = sheet.value.storedSpell
   if (!canEdit.value || !st) return
-  const ref = casting.spells.value.find((r) => r.slug === st.slug) ?? {
-    slug: st.slug,
-    name: st.name,
-    level: st.level,
-    from: 'Spell-Storing Item',
-    ability: 'INT' as const,
-    atWill: true,
-  }
-  const stored = { ...ref, atWill: true, book: false, always: true }
-  delete stored.free
-  const why = casting.why(stored)
+  const why = casting.storedWhy()
   if (why) return claim('art:', () => say(`${st.name}: ${why}.`))
-  const line = useStoredSpell(sheet.value)
-  claim('art:', () => say(line))
-  casting.cast(stored)
+  casting.castStored('art:')
 }
 </script>
 

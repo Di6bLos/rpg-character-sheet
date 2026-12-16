@@ -27,6 +27,7 @@ const transforms = computed(() => {
     ...cast.map((e) => ({
       ...e,
       shift: false,
+      endWhy: sheet.value.inEncounter && !sheet.value.turnActive ? 'Not your turn' : '',
       on: sheet.value.effects.some((x) => x.source === e.source),
       cost: undefined,
       notNow: '',
@@ -111,7 +112,8 @@ async function removeImage(source: string) {
               v-if="t.on"
               type="button"
               class="btn btn--ghost btn--sm"
-              :disabled="!canEdit"
+              :disabled="!canEdit || !!t.endWhy"
+              :title="t.endWhy || undefined"
               @click="stopEffect(t.source)"
             >
               End

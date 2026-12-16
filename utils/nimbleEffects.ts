@@ -2,7 +2,13 @@ import { ABILITY_ROLLS, SELF_EFFECTS } from '~/data/nimble/effects'
 import type { EffectEnd, Mishap, SelfEffectDef } from '~/data/nimble/types'
 import type { NimbleAttack, NimbleSheet } from '~/types/sheets'
 import { rollDie, type Rng } from '~/utils/dice'
-import { armorHit, armorLabel, ignoresArmor, type ArmorContext } from '~/utils/nimbleTargetArmor'
+import {
+  armorHit,
+  armorLabel,
+  armorRule,
+  ignoresArmor,
+  type ArmorContext,
+} from '~/utils/nimbleTargetArmor'
 import {
   abilityBaseName,
   keyStatValue,
@@ -64,10 +70,50 @@ export function effectDef(source: string): SelfEffectDef | undefined {
   return SELF_EFFECTS.find((e) => e.source === source)
 }
 
-function apply(sheet: NimbleSheet, level: number, effect: SelfEffectDef, upcast = 0): string {
+/**
+ * Swiftshift (Circle of Fang & Claw): while in a Direbeast form, shifting into another one is
+ * free (a reaction for 1 mana off your turn) and grants no temp HP.
+ */
+/** The form that rules out this reaction ("Beast of Nightmares"), or ''. */
+export function reactionBarredBy(sheet: NimbleSheet, reaction: string): string {
+  return (
+    sheet.effects.find((e) => effectDef(e.source)?.noReactions?.includes(reaction))?.source ?? ''
+  )
+}
+
+const FORCE_REROLL =
+  /\b(\w+) \(whenever you Interpose or Defend, you may spend (\d+) mana to force them to reroll the attack; you choose either result\)/
+const SHIFT_INTO = /\bBeastshift into an? ([A-Z][\w ]+?) \(/
+
+export function forceReroll(sheet: NimbleSheet): { name: string; mana: number } | null {
+  for (const a of sheet.abilities) {
+    const m = FORCE_REROLL.exec(a.desc)
+    const form = SHIFT_INTO.exec(a.desc)?.[1]
+    if (m && form && sheet.effects.some((e) => e.source === form))
+      return { name: m[1] ?? '', mana: Number(m[2]) }
+  }
+  return null
+}
+
+export function swiftshiftTo(sheet: NimbleSheet, source: string): boolean {
+  const target = effectDef(source)?.form
+  if (!target || target.rank < 1 || !has(sheet, 'Swiftshift')) return false
+  return sheet.effects.some(
+    (e) => e.source !== source && (effectDef(e.source)?.form?.rank ?? 0) >= 1,
+  )
+}
+
+function apply(
+  sheet: NimbleSheet,
+  level: number,
+  effect: SelfEffectDef,
+  upcast = 0,
+  noTempHp = false,
+): string {
   if (effect.form) endForms(sheet)
   const per = effect.tempHpPerUpcast ? value(sheet, level, effect.tempHpPerUpcast) : 0
-  const temp = effect.tempHp ? Math.max(0, value(sheet, level, effect.tempHp) + per * upcast) : 0
+  const temp =
+    effect.tempHp && !noTempHp ? Math.max(0, value(sheet, level, effect.tempHp) + per * upcast) : 0
   if (temp) sheet.tempHp = Math.max(sheet.tempHp, temp)
   if (effect.clearNegative) sheet.conditions = sheet.conditions.filter((c) => POSITIVE.includes(c))
   if (!sheet.conditions.includes(effect.condition))
@@ -89,9 +135,26 @@ function apply(sheet: NimbleSheet, level: number, effect: SelfEffectDef, upcast 
   return temp ? `${label}: ${temp} temp HP. ${effect.until}.` : `${label} ${effect.until}.`
 }
 
-export function applyEffect(sheet: NimbleSheet, level: number, source: string): string {
+export function applyEffect(
+  sheet: NimbleSheet,
+  level: number,
+  source: string,
+  noTempHp = false,
+): string {
   const effect = SELF_EFFECTS.find((e) => e.source === source)
-  return effect && available(sheet, effect) ? apply(sheet, level, effect) : ''
+  return effect && available(sheet, effect) ? apply(sheet, level, effect, 0, noTempHp) : ''
+}
+
+/**
+ * A form an ability shifts you into as part of its use ("spend 2 mana to shift into a Fearsome
+ * Beast": Windborne Protector, Storm Wake, Venomous Gaze), applied as Beastshift would.
+ */
+export function applyShiftInto(sheet: NimbleSheet, level: number, text: string): string {
+  const effect = SELF_EFFECTS.find(
+    (e) => e.form && new RegExp(`\\bshift into an? ${e.source}\\b`).test(text),
+  )
+  if (!effect || sheet.effects.some((e) => e.source === effect.source)) return ''
+  return applyEffect(sheet, level, effect.source)
 }
 
 export function applyCastEffect(
@@ -221,19 +284,10 @@ export function isAttackRoll(sheet: NimbleSheet, ability: string): boolean {
   return !!def?.attack && (!def.requires || has(sheet, def.requires))
 }
 
-/**
- * Rolls an ability's dice. `disadvantage` (negative: advantage) adds that many
- * dice and keeps the lowest (highest), as for Rushed attacks.
- */
-export function abilityRoll(
-  sheet: NimbleSheet,
-  ability: string,
-  rng: Rng = Math.random,
-  disadvantage = 0,
-  armor: ArmorContext = { armor: 'none' },
-): string {
+/** An ability's dice with its upgrades: how many, which die, and a multiplier; null if none. */
+function rollShape(sheet: NimbleSheet, ability: string) {
   const def = ABILITY_ROLLS.find((r) => r.ability === ability)
-  if (!def || (def.requires && !has(sheet, def.requires))) return ''
+  if (!def || (def.requires && !has(sheet, def.requires))) return null
   const ups = (def.upgrades ?? []).filter((u) => has(sheet, u.name))
   const base = def.count.reduce<number>(
     (n, c) => n + (typeof c === 'number' ? c : Math.max(0, sheet.stats[c])),
@@ -244,6 +298,41 @@ export function abilityRoll(
   const at = DIE_STEPS.indexOf(def.die)
   const die = at < 0 ? def.die : (DIE_STEPS[Math.min(at + steps, DIE_STEPS.length - 1)] ?? def.die)
   const mult = ups.reduce((n, u) => n * (u.mult ?? 1), 1)
+  return { def, ups, count, die, mult }
+}
+
+/**
+ * An ability's dice as its card shows them ("11d8", "6d8 ×2", "1d20 healing"), what abilityRoll
+ * rolls; '' for an ability without dice.
+ */
+export function abilityRollDice(sheet: NimbleSheet, ability: string): string {
+  const shape = rollShape(sheet, ability)
+  if (!shape || shape.count < 1) return ''
+  const heal =
+    shape.def.kind === 'healing' ? ' healing' : shape.def.kind === 'either' ? ' heal or harm' : ''
+  return `${shape.count}d${shape.die}${shape.mult > 1 ? ` ×${shape.mult}` : ''}${heal}`
+}
+
+/**
+ * Rolls an ability's dice. `disadvantage` (negative: advantage) adds that many
+ * dice and keeps the lowest (highest), as for Rushed attacks.
+ */
+export function rollsEither(sheet: NimbleSheet, ability: string): boolean {
+  return rollShape(sheet, ability)?.def.kind === 'either'
+}
+
+export function abilityRoll(
+  sheet: NimbleSheet,
+  ability: string,
+  rng: Rng = Math.random,
+  disadvantage = 0,
+  armor: ArmorContext = { armor: 'none' },
+  as?: 'healing' | 'damage',
+): string {
+  const shape = rollShape(sheet, ability)
+  if (!shape) return ''
+  const { ups, count, die, mult } = shape
+  const def = { ...shape.def, kind: shape.def.kind === 'either' && as ? as : shape.def.kind }
   const odds = disadvantage - (ups.some((u) => u.advantage) ? 1 : 0)
   const stepsOf = (n: number) => (n > 1 ? `${n}× ` : '')
   const oddsText =
@@ -259,7 +348,9 @@ export function abilityRoll(
       .filter((n): n is string => !!n)
       .map((n) => n.replace('{dc}', String(dc)))
     const extra = `${oddsText}${mult > 1 ? `, ×${mult}` : ''}`
-    return ` ${ability}: roll ${count}d${die}${extra} yourself.${notes.length ? ` ${notes.join(' ')}` : ''}`
+    const what =
+      as && shape.def.kind === 'either' ? (as === 'healing' ? ' healing' : ' radiant damage') : ''
+    return ` ${ability}: roll ${count}d${die}${what}${extra} yourself.${notes.length ? ` ${notes.join(' ')}` : ''}${what === ' radiant damage' ? armorRule(armor) : ''}`
   }
   const rolled = Array.from({ length: count + Math.abs(odds) }, () => rollDie(die, rng))
   const rolls = odds
@@ -290,7 +381,7 @@ export function abilityRoll(
   const notes = [def.note, ...ups.map((u) => u.note)]
     .filter((n): n is string => !!n)
     .map((n) => n.replace('{dc}', String(dc)))
-  const word = `${def.kind === 'healing' ? 'HP healed' : 'damage'}${crit ? ' · critical' : ''}`
+  const word = `${def.kind === 'healing' ? 'HP healed' : def.kind === 'either' ? 'HP of healing or radiant damage' : shape.def.kind === 'either' ? 'radiant damage' : 'damage'}${crit ? ' · critical' : ''}`
   const shown = def.each ? `${rolls.join(', ')}` : rolls.join(' + ')
   const times = mult > 1 ? ` ×${mult}` : ''
   return ` ${ability}: ${total} ${word}${hit.note} (${count}d${die}${oddsText}: ${shown}${times}).${notes.length ? ` ${notes.join(' ')}` : ''}`

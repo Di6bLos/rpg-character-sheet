@@ -1119,7 +1119,7 @@ describe('limited-use abilities', () => {
       ...BACKGROUNDS,
     ]
     const missed = all
-      .filter((a) => written.test(a.desc))
+      .filter((a) => written.test(a.desc.replace(/(Gain the [\w ]+ attack \()\([^)]*\)/g, '$1')))
       .filter((a) => counters(withAbilities([[a.name, a.desc]]), 20).length === 0)
       .map((a) => a.name)
     expect(missed).toEqual([])

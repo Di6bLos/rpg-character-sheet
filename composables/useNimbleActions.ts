@@ -11,11 +11,15 @@ import {
   isAttackRoll,
   afterEffectAttack,
   applyEffect,
+  applyShiftInto,
   effectAttacks,
   effectSources,
   endEffect,
   endEffects,
+  reactionBarredBy,
   setMalfunction,
+  swiftshiftTo,
+  forceReroll,
 } from '~/utils/nimbleEffects'
 import { itemAttack, rollRiders } from '~/utils/nimbleItems'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
@@ -42,6 +46,7 @@ import {
   counterCost,
   type CounterCost,
   usableOffTurn,
+  stateNeeded,
   dyingAttackSave,
   endTurn,
   expendJudgment,
@@ -79,6 +84,9 @@ import {
   endRage,
   spendFury,
   usedUpLabel,
+  initiativeShift,
+  initiativeShiftReady,
+  spendInitiativeShift,
 } from '~/utils/nimblePlay'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
@@ -116,6 +124,8 @@ function resourcePattern(r: { name: string; ability: string; kind: string; diceN
 const CLASS_REACTION = /^(?:\([^)]*\)\s*)?Reaction\b/
 /** An ability usable as an action or a reaction (Reposition!): listed in both places. */
 const ACTION_OR_REACTION = /^Action\/Reaction\b/
+/** A reaction that casts a spell (Opportunistic Snark): the spell's own card casts it that way. */
+const REACTION_CAST = /^Reaction \([^)]*\): you may cast [A-Z]/
 const STARTS_AS_ACTION =
   /^(?:\([^)]*\)\s*)?(?:Action(?::|\/Reaction\b)|\d+ actions?:|Spend \d+ actions?\b|You may spend \d+ actions?\b)/
 const WOUND_USE = /\byou may (?:gain|suffer) (?:1|a) Wound to (?!gain\b|double\b)/
@@ -317,6 +327,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const oaDisadvantage = oa && !frenzyOpportunity.value ? 1 : 0
       const odds = rushed + cond.value.disadvantage + oaDisadvantage
       const meleeOnly = oa && !w.melee
+      const perRound = /\(1\/round\)/.test(w.props) ? `${w.name}@round` : ''
+      const roundUsed = !!perRound && !!sheet.value.uses[perRound]?.used
       const r = resource.value
       const powered = poweredBy(r, w.props) && readied.value > 0
       const judged = r?.kind === 'judgment' && w.melee && held.value > 0
@@ -447,6 +459,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         oddsWhy: oddsReasons(rushed, cond.value, oaDisadvantage ? 'Opportunity Attack' : ''),
         zealot: zealous,
         melee: w.melee,
+        roundUsed,
         rushed: Math.max(0, odds),
         advantage: Math.max(0, -odds),
         poweredBy: poweredBy(r, w.props),
@@ -454,29 +467,34 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         blocked:
           !!cond.value.incapacitated ||
           meleeOnly ||
+          roundUsed ||
           ((left.value === 0 || offTurn.value) && prepaid.value === 0),
         why: cond.value.incapacitated
           ? cond.value.incapacitated
-          : meleeOnly
-            ? 'Opportunity attacks are melee'
-            : prepaid.value > 0
-              ? ''
-              : offTurn.value
-                ? NOT_TURN
-                : left.value === 0
-                  ? 'No actions left'
-                  : '',
+          : roundUsed
+            ? 'Used this round'
+            : meleeOnly
+              ? 'Opportunity attacks are melee'
+              : prepaid.value > 0
+                ? ''
+                : offTurn.value
+                  ? NOT_TURN
+                  : left.value === 0
+                    ? 'No actions left'
+                    : '',
         roll: () => {
           if (!canEdit.value) return
           const onTurn = sheet.value.turnActive && !oa
           if (cond.value.incapacitated)
             return report(`${w.name}: you are ${cond.value.incapacitated} and can’t act.`)
           if (meleeOnly) return report(`${w.name}: an opportunity attack has to be a melee attack.`)
+          if (roundUsed) return report(`${w.name}: once per round.`)
           if (offTurn.value && prepaid.value === 0)
             return report(
               `${w.name}: not your turn. Start your turn to attack (reactions still work).`,
             )
           if (left.value === 0 && prepaid.value === 0) return report(NO_ACTIONS)
+          if (perRound) sheet.value.uses[perRound] = { used: 1 }
           if (sheet.value.ownDice) {
             const notes: string[] = []
             if (powered && readied.value > 0) {
@@ -585,13 +603,14 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         odds: (frenzyOpportunity.value ? 0 : 1) + cond.value.disadvantage,
         why: cond.value.incapacitated
           ? cond.value.incapacitated
-          : used && !paid
+          : (used && !paid) || w.roundUsed
             ? 'Used this round'
             : !paid && left.value === 0
               ? 'No actions left'
               : '',
         roll: () => {
           if (!canEdit.value) return
+          if (w.roundUsed) return report(`${w.name}: once per round.`)
           if (!paid) {
             if (used || left.value === 0) return report(NO_ACTIONS)
             toggleReaction('Opportunity Attack')
@@ -613,6 +632,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       .filter(
         (a) =>
           (CLASS_REACTION.test(a.desc) || ACTION_OR_REACTION.test(a.desc)) &&
+          !REACTION_CAST.test(a.desc) &&
           !limitedNames.value.has(abilityBaseName(a.name)) &&
           !summonBySource(abilityBaseName(a.name)),
       )
@@ -683,6 +703,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const max = reactionMax(r.name)
       const used = count >= max
       const free = freeReaction(r.name)
+      const form = reactionBarredBy(sheet.value, r.name)
       return {
         ...r,
         desc:
@@ -692,10 +713,57 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         used,
         free,
         costText: `${free ? 'Free' : 'Costs 1 action'}${max > 1 ? ` · ${max - count} of ${max} left` : ''}`,
-        blocked: !used && !free && left.value === 0,
+        barred: form ? `Not as a ${form}` : '',
+        blocked: !used && (!!form || (!free && left.value === 0)),
       }
     }),
   )
+
+  const rerollKey = (source: string, name: string) => `${source}~${name}@reaction`
+  const rerollsWith = (source: string, name: string) =>
+    sheet.value.uses[rerollKey(source, name)]?.used ?? 0
+
+  const reroll = computed(() => {
+    const r = forceReroll(sheet.value)
+    if (!r) return null
+    const short = manaPool(sheet.value) < r.mana ? `Needs ${r.mana} mana` : ''
+    return {
+      ...r,
+      options: (['Defend', 'Interpose'] as const).map((name) => {
+        const view = reactions.value.find((x) => x.name === name)
+        const taken = reactionCount(name) > 0
+        const rerolled = taken && rerollsWith(r.name, name) >= reactionCount(name)
+        const why =
+          short ||
+          (rerolled
+            ? `Already rerolled with this ${name}`
+            : taken
+              ? ''
+              : view?.barred || (view?.blocked ? 'No actions left' : ''))
+        return {
+          name,
+          taken,
+          label: taken ? `With the ${name} you took` : `${name} and reroll`,
+          why,
+        }
+      }),
+    }
+  })
+
+  function forceRerollWith(name: 'Defend' | 'Interpose') {
+    const r = reroll.value
+    if (!canEdit.value || !r) return
+    const option = r.options.find((o) => o.name === name)
+    if (!option) return
+    if (option.why) return report(`${r.name}: ${option.why}.`)
+    const paid = option.taken ? 'already taken' : toggleReaction(name, true)
+    if (paid === null) return
+    spendMana(sheet.value, r.mana)
+    sheet.value.uses[rerollKey(r.name, name)] = { used: rerollsWith(r.name, name) + 1 }
+    report(
+      `${r.name}: ${draft.value.name} forces the attacker to reroll and keeps either result (${name} ${paid}, spent ${r.mana} mana).`,
+    )
+  }
 
   /**
    * Uses a reaction, or undoes it when it's already used. Returns what using it
@@ -713,6 +781,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       sheet.value.reactionsUsed = used.filter((_, i) => i !== at)
       if (!free) refundActions(sheet.value, 1)
       if (attack) prepaid.value = Math.max(0, prepaid.value - 1)
+      return null
+    }
+    const form = reactionBarredBy(sheet.value, name)
+    if (form) {
+      report(`${name}: not as a ${form}.`)
       return null
     }
     if (!free && left.value === 0) {
@@ -756,6 +829,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             short: costShort(sheet.value, c.cost),
             /** 'Not your turn' while waiting in combat, unless it's free or a reaction. */
             notNow: offTurn.value && !usableOffTurn(c.cost, c.text || ability.desc) ? NOT_TURN : '',
+            /** What its text needs that isn't so ("While Dying"). */
+            needs: stateNeeded(sheet.value, c.text || ability.desc),
             linked: !!linkedTo.value?.test(c.text || ability.desc),
           }
         })
@@ -791,13 +866,14 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           ? usedUpLabel(list.find((c) => c.left === 0))
           : list.some((c) => c.notNow)
             ? NOT_TURN
-            : charges > sheet.value.resource.count
-              ? `Needs ${charges} ${resource.value?.diceName.toLowerCase() || 'charge'}${charges === 1 ? '' : 's'}`
-              : mana > manaPool(sheet.value)
-                ? `Needs ${mana} mana`
-                : list.some((c) => c.short)
-                  ? 'Not enough actions'
-                  : ''
+            : list.find((c) => c.needs)?.needs ||
+              (charges > sheet.value.resource.count
+                ? `Needs ${charges} ${resource.value?.diceName.toLowerCase() || 'charge'}${charges === 1 ? '' : 's'}`
+                : mana > manaPool(sheet.value)
+                  ? `Needs ${mana} mana`
+                  : list.some((c) => c.short)
+                    ? 'Not enough actions'
+                    : '')
       return {
         key: `${a.key}:${name}`,
         ability: a.key,
@@ -824,6 +900,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     name: string,
     amount: number,
     also: AbilityCounterView[] = [],
+    as?: 'healing' | 'damage',
   ) {
     if (!canEdit.value) return
     const base = abilityBaseName(name)
@@ -839,6 +916,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const text = sheet.value.abilities.find((a) => a.name === name)?.desc ?? ''
     if (amount > 0 && offTurn.value && !usableOffTurn(counter.cost, counter.text || text))
       return report(`${label}: not your turn.`)
+    const needs = amount > 0 ? stateNeeded(sheet.value, counter.text || text) : ''
+    if (needs) return report(`${label}: ${needs.toLowerCase()}.`)
     const mana = amount > 0 ? manaCost(counter.text || text) : 0
     if (mana > manaPool(sheet.value)) return report(`${label} needs ${mana} mana.`)
     let paid = ''
@@ -876,22 +955,26 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const summoned = [summonFromAbility(sheet.value, draft.value.level, base), judgment]
       .filter(Boolean)
       .join(' ')
-    const effect = applyEffect(sheet.value, draft.value.level, base)
+    const effect =
+      applyEffect(sheet.value, draft.value.level, base) ||
+      applyShiftInto(sheet.value, draft.value.level, counter.text || text)
     report(
-      `${label}: ${counter.max - used} of ${counter.max} left.${paid}${summoned ? ` ${summoned}` : ''}${gadgetRoll(base)}${effect ? ` ${effect}` : ''}`,
+      `${label}: ${counter.max - used} of ${counter.max} left.${paid}${summoned ? ` ${summoned}` : ''}${gadgetRoll(base, as)}${effect ? ` ${effect}` : ''}`,
     )
   }
 
   /** An ability's dice; a damaging gadget used on your turn is an attack, so Rushed applies. */
-  function gadgetRoll(source: string): string {
-    const attack = isAttackRoll(sheet.value, source) && sheet.value.turnActive
+  function gadgetRoll(source: string, as?: 'healing' | 'damage'): string {
+    const harm = as === 'damage' || isAttackRoll(sheet.value, source)
+    const attack = harm && sheet.value.turnActive
     const odds = attack ? sheet.value.rushed + cond.value.disadvantage : 0
     const line = abilityRoll(
       sheet.value,
       source,
       Math.random,
       odds,
-      attack ? armorFor({}) : { armor: 'none' },
+      harm ? armorFor({}) : { armor: 'none' },
+      as,
     )
     if (!attack || !line) return line
     sheet.value.rushed += 1
@@ -976,26 +1059,59 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   }
 
   const effects = computed(() =>
-    effectSources(sheet.value).map((e) => {
-      const cost =
-        e.form &&
-        !(e.form.freeWith && sheet.value.abilities.some((a) => a.name === e.form?.freeWith))
-          ? abilities.value
-              .flatMap((a) => (a.key === e.form?.cost ? a.counters : []))
-              .find((c) => c.period === 'rest')
-          : undefined
-      // What using it pays: the form's charge counter, else the ability's own cost.
-      const desc =
-        sheet.value.abilities.find((a) => abilityBaseName(a.name) === e.source)?.desc ?? ''
-      const pays = cost ? cost.cost : counterCost(desc)
-      return {
-        ...e,
-        on: sheet.value.effects.some((x) => x.source === e.source),
-        cost,
-        /** 'Not your turn' while waiting in combat, unless it's free or a reaction. */
-        notNow: offTurn.value && !usableOffTurn(pays, cost?.text || desc) ? NOT_TURN : '',
-      }
-    }),
+    effectSources(sheet.value)
+      .map((e) => {
+        const on = sheet.value.effects.some((x) => x.source === e.source)
+        if (!on && e.form && initiativeShiftReady(sheet.value))
+          return {
+            ...e,
+            on,
+            cost: undefined,
+            pays: undefined,
+            swiftshift: true,
+            initiative: initiativeShift(sheet.value),
+            notNow: '',
+          }
+        if (!on && swiftshiftTo(sheet.value, e.source)) {
+          const short = offTurn.value && manaPool(sheet.value) < 1
+          return {
+            ...e,
+            on,
+            cost: undefined,
+            pays: undefined,
+            swiftshift: true,
+            initiative: '',
+            notNow: short ? 'Needs 1 mana' : '',
+          }
+        }
+        const cost =
+          e.form &&
+          !(e.form.freeWith && sheet.value.abilities.some((a) => a.name === e.form?.freeWith))
+            ? abilities.value
+                .flatMap((a) => (a.key === e.form?.cost ? a.counters : []))
+                .find((c) => c.period === 'rest')
+            : undefined
+        // What using it pays: the form's charge counter, else the ability's own cost. A form
+        // taken without a charge (Friend of Beasts) still costs what transforming does (Beastshift:
+        // an action).
+        const desc =
+          sheet.value.abilities.find(
+            (a) => abilityBaseName(a.name) === (e.form && !cost ? e.form.cost : e.source),
+          )?.desc ?? ''
+        const pays = cost ? cost.cost : counterCost(desc)
+        return {
+          ...e,
+          on,
+          cost,
+          swiftshift: false,
+          initiative: '',
+          /** What using it pays: the charge's cost, else the ability's own (Beastshift's action). */
+          pays,
+          /** 'Not your turn' while waiting in combat, unless it's free or a reaction. */
+          notNow: offTurn.value && !usableOffTurn(pays, cost?.text || desc) ? NOT_TURN : '',
+        }
+      })
+      .map((e) => ({ ...e, endWhy: e.transform && offTurn.value ? NOT_TURN : '' })),
   )
 
   function useEffect(source: string) {
@@ -1003,6 +1119,21 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const effect = effects.value.find((e) => e.source === source)
     if (!effect) return
     if (effect.notNow) return report(`${source}: ${effect.notNow}.`)
+    if (effect.initiative) {
+      spendInitiativeShift(sheet.value)
+      const shifted = applyEffect(sheet.value, draft.value.level, source, true)
+      return report(
+        `${shifted} ${effect.initiative}: for free when you roll Initiative, no actions, no charge, no temp HP.`,
+      )
+    }
+    if (effect.swiftshift) {
+      const reaction = offTurn.value
+      if (reaction) spendMana(sheet.value, 1)
+      const shifted = applyEffect(sheet.value, draft.value.level, source, true)
+      return report(
+        `${shifted} Swiftshift: ${reaction ? 'as a reaction, spent 1 mana' : 'for free'}, no temp HP.`,
+      )
+    }
     const limited = !effect.cost && abilities.value.find((a) => a.key === source)
     const counter = limited ? limited.counters[0] : undefined
     if (limited && counter) {
@@ -1012,7 +1143,9 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const own = effect.cost
       ? undefined
       : counterCost(
-          sheet.value.abilities.find((a) => abilityBaseName(a.name) === source)?.desc ?? '',
+          sheet.value.abilities.find(
+            (a) => abilityBaseName(a.name) === (effect.form ? effect.form.cost : source),
+          )?.desc ?? '',
         )
     if (own) {
       const before = sheet.value.actionsSpent
@@ -1035,7 +1168,9 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   }
 
   function stopEffect(source: string) {
-    if (canEdit.value) report(endEffect(sheet.value, source))
+    if (!canEdit.value) return
+    if (offTurn.value) return report(`End ${source}: ${NOT_TURN}.`)
+    report(endEffect(sheet.value, source))
   }
 
   const inventions = computed(() =>
@@ -1059,7 +1194,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               : `${i.actions} action${i.actions === 1 ? '' : 's'}`,
         why: inoperable
           ? 'Inoperable'
-          : attack && offTurn.value
+          : (attack || i.use === 'tether') && offTurn.value
             ? NOT_TURN
             : readied.value < i.min
               ? `Ready at least ${i.min} ${r?.diceName ?? 'Mana'} Die`
@@ -1115,13 +1250,16 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const mana = manaCost(a.desc)
       const short = costShort(sheet.value, cost)
       const notNow = offTurn.value && !usableOffTurn(cost, a.desc)
+      const needs = stateNeeded(sheet.value, a.desc)
       const why = notNow
         ? NOT_TURN
-        : short
-          ? 'Not enough actions'
-          : mana > manaPool(sheet.value)
-            ? `Needs ${mana} mana`
-            : ''
+        : needs
+          ? needs
+          : short
+            ? 'Not enough actions'
+            : mana > manaPool(sheet.value)
+              ? `Needs ${mana} mana`
+              : ''
       return [
         {
           name: a.name,
@@ -1137,6 +1275,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             if (!canEdit.value) return
             if (offTurn.value && !usableOffTurn(cost, a.desc))
               return report(`${a.name}: not your turn.`)
+            if (needs) return report(`${a.name}: ${needs.toLowerCase()}.`)
             if (mana > manaPool(sheet.value)) return report(`${a.name} needs ${mana} mana.`)
             const before = sheet.value.actionsSpent
             const paid = payCost(sheet.value, cost)
@@ -1171,6 +1310,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           costText: a.costText,
           why: a.why,
           use: a.use,
+          move: false,
         })),
       ...(r?.moves ?? [])
         .filter((m) => ATTACK_TEXT.test(m.desc))
@@ -1188,9 +1328,12 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             key: `move:${m.name}`,
             name: m.name,
             desc: m.desc,
-            costText: [costLabel(cost) || 'free', `1 ${word}`].join(' · '),
+            costText: [costLabel(cost) || 'free', `1 ${word}`, m.src === 'Maneuver' && '1/turn']
+              .filter(Boolean)
+              .join(' · '),
             why,
             use: () => resourceActions.useMove(m.name),
+            move: true,
           }
         }),
       ...abilities.value
@@ -1204,6 +1347,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           costText: [o.uses, o.costText].filter(Boolean).join(' · '),
           why: o.why,
           use: o.use,
+          move: false,
         })),
     ]
     return list.map((a) => ({
@@ -1280,9 +1424,14 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   function operate(name: string, mode?: 'tether' | 'coil') {
     if (!canEdit.value) return
     const invention = inventions.value.find((i) => i.name === name)
-    if (invention?.attack && offTurn.value) return report(`${name}: ${NOT_TURN}.`)
+    if ((invention?.attack || invention?.use === 'tether') && offTurn.value)
+      return report(`${name}: ${NOT_TURN}.`)
     const actions = mode === 'coil' ? 2 : mode === 'tether' ? 1 : (invention?.actions ?? 0)
-    if (mode ? left.value < actions : invention?.noActions)
+    // Plate and Jerkin ride a Defend: once it's taken, its action is already paid.
+    const defended =
+      (invention?.use === 'plate' || invention?.use === 'jerkin') &&
+      sheet.value.reactionsUsed.includes('Defend')
+    if (mode ? left.value < actions : invention?.noActions && !defended)
       return report(
         actions
           ? `${name} takes ${actions} action${actions === 1 ? '' : 's'}; you have ${left.value}.`
@@ -1336,6 +1485,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     startTurn: () => canEdit.value && act(startTurn(sheet.value, draft.value.level)),
     rage: (values?: number[]) => {
       if (!canEdit.value) return
+      if (offTurn.value) return report(`${resource.value?.name ?? 'Rage'}: not your turn.`)
       if (left.value === 0) return report(NO_ACTIONS)
       const message = rage(sheet.value, draft.value.level, false, Math.random, values)
       if (message && !/already used|enter what you rolled/.test(message)) spendActions(sheet.value)
@@ -1357,6 +1507,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       if (!canEdit.value) return
       const before = sheet.value.actionsSpent
       const move = resource.value?.moves.find((m) => m.name === name)
+      if (offTurn.value && !usableOffTurn(counterCost(move?.desc ?? ''), move?.desc ?? ''))
+        return report(`${name}: not your turn.`)
       const message = spendResourceMove(sheet.value, draft.value.level, name)
       act(message)
       paidFor(counterCost(move?.desc ?? ''), before, move?.desc, name)
@@ -1396,6 +1548,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     left,
     effects,
     useEffect,
+    reroll,
+    forceRerollWith,
     stopEffect,
     ...resourceActions,
   }

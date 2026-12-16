@@ -297,7 +297,8 @@ export interface AbilityRollDef {
   requires?: string
   count: (NimbleStat | number)[]
   die: number
-  kind: 'damage' | 'healing'
+  /** 'either': healing or damage, the player's pick (Searing Light). */
+  kind: 'damage' | 'healing' | 'either'
   /** The hero harms an enemy with it on their turn: an attack, so Rushed applies (Core p. 13). */
   attack?: boolean
   each?: boolean
@@ -362,6 +363,8 @@ export interface SelfEffectDef {
   dropToZero?: boolean
   transform?: boolean
   clearNegative?: boolean
+  /** Reactions the form rules out (Beast of Nightmares: Defend, Interpose). */
+  noReactions?: string[]
   form?: { requires: string; rank: number; cost: string; freeWith?: string; keepOnSpell?: string }
 }
 

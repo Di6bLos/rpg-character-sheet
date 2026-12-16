@@ -14,6 +14,7 @@ const SOURCES = [
   '../utils/nimbleSummons.ts',
   '../utils/nimbleConditions.ts',
   '../utils/nimbleSpellRules.ts',
+  '../utils/nimbleEffects.ts',
 ]
 
 const texts = [
