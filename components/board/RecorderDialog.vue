@@ -98,17 +98,20 @@ const elsewhere = (r: SessionRecording) =>
         </p>
         <template v-else>
           <p v-if="isGm" class="recd__note">
-            Record the table’s audio and Gemini writes a recap into the Journal (only you see it
-            until you share it) and posts a short version to party chat. Your browser will ask to
-            use the microphone. The audio goes to your campaign’s private storage in 5-minute pieces
-            that only you and your assistants can open, and is deleted once the recap is written.
+            Record the table’s audio: it’s transcribed, then your AI writes a recap into the Journal
+            (only you see it until you share it) and posts a short version to party chat. It runs on
+            your keys in Settings → AI providers (the recap on your default one), or a free Scribe
+            question. Your browser will ask to use the microphone. The audio goes to your campaign’s
+            private storage in 5-minute pieces that only you and your assistants can open, and is
+            deleted once the recap is written.
           </p>
           <p v-else class="recd__note">
-            Record the table’s audio and Gemini writes a recap into the GM’s Journal (the GM decides
-            when to share it) and posts a short version to party chat. It uses your own Gemini key,
-            or a free Scribe question. Your browser will ask to use the microphone. The audio goes
-            to the campaign’s private storage in 5-minute pieces that only the GM and assistants can
-            open, and is deleted once the recap is written.
+            Record the table’s audio: it’s transcribed, then your AI writes a recap into the GM’s
+            Journal (the GM decides when to share it) and posts a short version to party chat. It
+            runs on your keys in Settings → AI providers (the recap on your default one), or a free
+            Scribe question. Your browser will ask to use the microphone. The audio goes to the
+            campaign’s private storage in 5-minute pieces that only the GM and assistants can open,
+            and is deleted once the recap is written.
           </p>
           <label v-if="!rec.noticeGiven.value" class="recd__consent">
             <input v-model="told" type="checkbox" />

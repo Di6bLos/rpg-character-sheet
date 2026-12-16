@@ -79,6 +79,10 @@ async function makeDefault(p: AiProvider) {
       provider. Keys are encrypted on the server and never shown again; only the last four
       characters are kept for you to recognise them.
     </p>
+    <p class="small muted">
+      Session recaps: your default provider writes the recap. Claude can’t listen to audio, so with
+      Claude as your default, a ChatGPT or Gemini key here transcribes the recording.
+    </p>
     <p v-if="site.settings.ai_enabled && site.settings.free_ai_enabled" class="small muted">
       No key? The Scribe still works on the site's free agent, up to
       {{ site.settings.free_ai_daily_limit }} questions a day.

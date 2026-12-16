@@ -68,6 +68,14 @@ export interface ContextInput {
   npcs: string[]
 }
 
+/** Names worth spelling right in a transcript: heroes, players and the campaign's NPCs. */
+export function contextNames(c: ContextInput, max = 60): string[] {
+  const names = [...c.heroes.flatMap((h) => [h.character ?? '', h.player]), ...c.npcs]
+    .map((n) => n.replace(/[<>\r\n]/g, ' ').trim())
+    .filter((n) => n.length > 1 && n.length <= 60)
+  return [...new Set(names)].slice(0, max)
+}
+
 export function campaignContext(c: ContextInput): string {
   const heroes = c.heroes
     .map((h) => (h.character ? `${h.character} (played by ${h.player})` : `${h.player} (GM)`))
@@ -108,6 +116,65 @@ export function summaryPrompt(context: string, session: number, fromNotes: boole
   ].join('\n')
 }
 
+// --- Whose AI does what ---------------------------------------------------------------------
+
+export type AiProvider = 'anthropic' | 'google' | 'openai'
+export type KeySource = 'own' | 'free'
+export interface AiUse {
+  provider: AiProvider
+  source: KeySource
+}
+export interface RecapAi {
+  /** Transcribes the audio: a provider that takes audio (Gemini or OpenAI). */
+  listen: AiUse
+  /** Writes the summary: the account's default provider. */
+  write: AiUse
+}
+
+/** Providers that can transcribe audio, in the order an account's keys are tried. */
+const LISTENERS: AiProvider[] = ['openai', 'google']
+
+/**
+ * Which key transcribes and which writes, from the recorder's AI keys (Settings → AI
+ * providers), the same ones the Scribe uses. The summary goes to the default provider. Claude
+ * can't take audio, so with Claude as the default another key of the account transcribes
+ * (OpenAI, then Gemini), and only without one the site's free Gemini key. Returns the message
+ * to show when nothing can.
+ */
+export function planRecapAi(input: {
+  own: AiProvider[]
+  defaultProvider: AiProvider | null
+  freeAvailable: boolean
+}): RecapAi | { error: string } {
+  const own = new Set(input.own)
+  const main =
+    input.defaultProvider && own.has(input.defaultProvider)
+      ? input.defaultProvider
+      : (['anthropic', 'openai', 'google'] as AiProvider[]).find((p) => own.has(p))
+  const write: AiUse | null = main
+    ? { provider: main, source: 'own' }
+    : input.freeAvailable
+      ? { provider: 'google', source: 'free' }
+      : null
+  if (!write) return { error: 'Add an API key in Settings → AI providers first.' }
+  const ownListener =
+    write.source === 'own' && LISTENERS.includes(write.provider)
+      ? write.provider
+      : LISTENERS.find((p) => own.has(p))
+  const listen: AiUse | null = ownListener
+    ? { provider: ownListener, source: 'own' }
+    : input.freeAvailable
+      ? { provider: 'google', source: 'free' }
+      : null
+  if (!listen) {
+    return {
+      error:
+        "Claude can't listen to audio. Add a ChatGPT (OpenAI) or Gemini key in Settings → AI providers to transcribe recordings.",
+    }
+  }
+  return { listen, write }
+}
+
 export const TRANSCRIPT_SCHEMA = {
   type: 'object',
   properties: {
@@ -132,6 +199,7 @@ export const SUMMARY_SCHEMA = {
     hooks: list('Hooks for the next session'),
   },
   required: ['recap', 'events', 'npcs', 'locations', 'loot', 'threads', 'quotes', 'hooks'],
+  additionalProperties: false,
 }
 
 export interface PartResult {
@@ -195,6 +263,10 @@ export function parseSummary(text: string): RecapSummary {
 export function summaryInput(parts: PartResult[], max = MAX_SUMMARY_INPUT) {
   const transcript = parts.map((p, i) => `--- Part ${i + 1} ---\n${p.transcript}`).join('\n\n')
   if (transcript.length <= max) return { text: transcript, fromNotes: false }
+  // A transcription service writes no notes: keep the start of the transcript instead.
+  if (parts.every((p) => !p.notes.trim())) {
+    return { text: transcript.slice(0, max), fromNotes: false }
+  }
   return {
     text: parts.map((p, i) => `--- Part ${i + 1} ---\n${p.notes}`).join('\n\n'),
     fromNotes: true,

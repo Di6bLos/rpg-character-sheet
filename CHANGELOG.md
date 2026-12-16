@@ -107,6 +107,15 @@ against later work.
 - [x] A recap no longer fails when Gemini is overloaded. When the model answers 503 or gives
       nothing for 50 s, as `gemini-flash-latest` did today (52 s to say "ok"), `session-recap`
       asks `gemini-flash-lite-latest` within the same step.
+- [x] Session recaps run on the recorder's own AI keys (Settings → AI providers), as the Scribe
+      does. The audio is transcribed first, then the default provider writes the recap from
+      the text, so Claude can write recaps. Claude can't take audio, so transcription uses the
+      account's ChatGPT key (`gpt-transcribe`, with the table's names as hints) or its Gemini
+      key, and the free Gemini key only when the account has neither. A recording with no
+      speech gets "No speech was heard" rather than an invented session. The recorder dialog
+      and Settings say this.
+- [ ] Try a Claude-written recap with a working Claude key. The local `player` account's
+      saved key was rejected; the step reached Claude, and Gemini transcribed fine.
 - [ ] Apply `20261212120000_session_recordings.sql` and `20261216130000_assistant_recorder.sql`
       to the hosted project, and deploy `session-recap`.
 - [x] A full recap ran locally: two steps, the GM's "Session 1 recap" entry, audio deleted.
