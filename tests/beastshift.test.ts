@@ -9,6 +9,7 @@ import {
   actionsLeft,
   beginEncounter,
   endTurn,
+  newRound,
   rollInitiative,
   startTurn,
 } from '../utils/nimblePlay'
@@ -161,7 +162,29 @@ describe('Beastshift on the board', () => {
     expect(actionsLeft(sheet)).toBe(left)
     endTurn(sheet, 7)
     startTurn(sheet, 7)
+    expect(tile(sheet, 'Sting')!.unavailable).toBe('Used this round')
+    endTurn(sheet, 7)
+    newRound(sheet, 7)
+    startTurn(sheet, 7)
     expect(tile(sheet, 'Sting')!.unavailable).toBe('')
+  })
+
+  it('Beast of Nightmares: an Opportunity Attack with a spent Sting keeps the reaction', () => {
+    const sheet = fangClaw()
+    use(sheet, 'Beast of Nightmares')
+    use(sheet, 'Sting')
+    endTurn(sheet, 7)
+    const oa = tile(sheet, 'Opportunity Attack')!
+    const sting = oa.choices!.find((c) => c.key === 'Sting')!
+    expect(sting.unavailable).toBe('Used this round')
+    withSheet(character(sheet, 'nimble', 7), () =>
+      g
+        .useBattleActions({ onResult: () => {} })
+        .actions.value.find((t) => t.name === 'Opportunity Attack')!
+        .choices!.find((c) => c.key === 'Sting')!
+        .use(),
+    )
+    expect(sheet.reactionsUsed).toEqual([])
   })
 
   it('Swiftshift: when you roll Initiative, Beastshift is free until your first turn ends', () => {
@@ -237,10 +260,16 @@ describe('Beastshift on the board', () => {
     expect(said).toMatch(/^Fearsome: .+ forces the attacker to reroll and keeps either result/)
     expect(sheet.reactionsUsed).toEqual(['Defend'])
     expect(sheet.mana.current).toBe(mana - 1)
-    expect(reroll(sheet)!.choices![0]!.label).toBe('With the Defend you took · 1 mana')
+    const again = reroll(sheet)!.choices![0]!
+    expect(again.label).toBe('With the Defend you took · 1 mana')
+    expect(again.unavailable).toBe('Already rerolled with this Defend')
     pick(sheet, 'Defend')
     expect(sheet.reactionsUsed).toEqual(['Defend'])
-    expect(sheet.mana.current).toBe(mana - 2)
+    expect(sheet.mana.current).toBe(mana - 1)
+    startTurn(sheet, 7)
+    expect(reroll(sheet)!.choices![0]!.unavailable).toBe('Already rerolled with this Defend')
+    endTurn(sheet, 7)
+    expect(reroll(sheet)!.choices![0]!.unavailable).toBe('')
   })
 
   it('Fearsome: needs the mana, and says so', () => {

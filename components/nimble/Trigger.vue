@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { NimbleSheet } from '~/types/sheets'
-import { abilityTrigger, triggerWhy } from '~/utils/nimblePlay'
+import { namedTrigger, triggerWhy } from '~/utils/nimblePlay'
 
 const props = defineProps<{ name: string; text: string }>()
 
 const { draft, canEdit, say } = useSheet<NimbleSheet>()
-const trigger = computed(() => abilityTrigger(draft.value.sheet, draft.value.level, props.text))
+const trigger = computed(() =>
+  namedTrigger(draft.value.sheet, draft.value.level, props.name, props.text),
+)
 const why = computed(() => triggerWhy(draft.value.sheet, props.name, props.text))
 
 function fire() {

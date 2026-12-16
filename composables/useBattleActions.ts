@@ -16,7 +16,7 @@ import { abilityBaseName, keyStatValue } from '~/utils/nimbleBuild'
 import { conditionMods } from '~/utils/nimbleConditions'
 import {
   abilityCounters,
-  abilityTrigger,
+  namedTrigger,
   triggerWhy,
   costLabel,
   costShort,
@@ -598,8 +598,12 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
   function triggerTiles(): BattleTile[] {
     const level = draft.value.level
     return sheet.value.abilities.flatMap((a) => {
-      const trigger = abilityTrigger(sheet.value, level, a.desc)
+      const trigger = namedTrigger(sheet.value, level, a.name, a.desc)
       if (!trigger) return []
+      const why =
+        /Fury Di/.test(trigger.label) && !sheet.value.resource.active
+          ? 'Not raging'
+          : triggerWhy(sheet.value, a.name, a.desc)
       return [
         {
           ...base,
@@ -610,13 +614,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           detail: trigger.label,
           desc: a.desc,
           offTurn: waiting.value,
-          // Fury Dice only come while raging (the trigger itself says so when fired).
-          unavailable:
-            /Fury Di/.test(trigger.label) && !sheet.value.resource.active
-              ? 'Not raging'
-              : triggerWhy(sheet.value, a.name, a.desc),
+          unavailable: why,
           use: () => {
-            if (canEdit.value) onResult(`${a.name}: ${trigger.fire()}`)
+            if (canEdit.value && !why) onResult(`${a.name}: ${trigger.fire()}`)
           },
         },
       ]

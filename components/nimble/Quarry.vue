@@ -17,15 +17,14 @@ const options = computed(
 </script>
 
 <template>
-  <div v-if="hasMark" class="quarry" role="radiogroup" aria-label="Target">
+  <div v-if="hasMark" class="quarry" role="group" aria-label="Target">
     <span class="caps">Target</span>
     <button
       v-for="q in options"
       :key="q.value"
       type="button"
-      role="radio"
       class="chip"
-      :aria-checked="quarry === q.value"
+      :aria-pressed="quarry === q.value"
       :class="{ 'chip--on': quarry === q.value }"
       :disabled="!canEdit"
       @click="quarry = q.value"

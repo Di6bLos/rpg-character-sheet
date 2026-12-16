@@ -115,7 +115,7 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
   sheet.actionsSpent = 0
   sheet.rushed = 0
   sheet.reactionsUsed = []
-  refill(sheet, ['turn', 'encounter'])
+  refill(sheet, ['turn', 'encounter', 'round', 'reaction'])
   for (const key of Object.keys(sheet.uses))
     if (/@(?:stolen|cooldown|offTurn)$|~ready$/.test(key)) sheet.uses[key] = { used: 0 }
   expireSoulDice(sheet)
@@ -135,6 +135,7 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
 export function newRound(sheet: NimbleSheet, level: number): string {
   sheet.turnDone = false
   for (const id of roundCounters(sheet, level)) if (sheet.uses[id]) sheet.uses[id]!.used = 0
+  refill(sheet, ['round'])
   return `New round: per-round uses are back; start your turn when it comes.${clearConditionsAt(sheet, 'round')}`
 }
 
@@ -596,7 +597,8 @@ function settleStolenAtStart(sheet: NimbleSheet): string {
   sheet.uses[`${steal.key}@offTurn`] = { used: 0 }
   sheet.uses[`${steal.key}@stolen`] = { used: 0 }
   sheet.uses[`${steal.key}@cooldown`] = { used: 1 }
-  sheet.actionsSpent = Math.min(turnActions(sheet), steal.pending)
+  sheet.actionsSpent = Math.max(0, sheet.actionsSpent)
+  spendActions(sheet, steal.pending)
   return ` ${steal.pending} action${steal.pending === 1 ? '' : 's'} stolen earlier.`
 }
 
@@ -676,8 +678,25 @@ export function abilityTrigger(
  */
 export function triggerWhy(sheet: NimbleSheet, name: string, text: string): string {
   if (!/\brepair DC\b/.test(text)) return ''
-  const item = name.split(':')[0]!.trim()
+  const item = repairedItem(name)
   return sheet.malfunctions.includes(item) ? '' : `Only while repairing ${item}`
+}
+
+const repairedItem = (name: string) => name.split(':')[0]!.trim()
+
+export function namedTrigger(
+  sheet: NimbleSheet,
+  level: number,
+  name: string,
+  text: string,
+): { label: string; fire: () => string } | null {
+  const trigger = abilityTrigger(sheet, level, text)
+  if (!trigger || !/\brepair DC\b/.test(text)) return trigger
+  const item = repairedItem(name)
+  return {
+    label: `Repaired on a 20+: ${trigger.label.toLowerCase()}`,
+    fire: () => `${trigger.fire()} ${setMalfunction(sheet, item, false)}`,
+  }
 }
 
 /** Abilities "Your <spell> … whenever they would crit" names, for the Crit button. */
@@ -1000,6 +1019,7 @@ export function endTurn(sheet: NimbleSheet, level: number): string {
   sheet.actionsSpent = 0
   sheet.rushed = 0
   sheet.reactionsUsed = []
+  refill(sheet, ['reaction'])
   const stolen = settleStolen(sheet)
   for (const c of initiativeCasts(sheet)) sheet.uses[`${c.spell}~ready`] = { used: 0 }
   sheet.uses[INITIATIVE_SHIFT_KEY] = { used: 0 }
@@ -1426,7 +1446,7 @@ export function abilityCounters(
 }
 
 /** Refills the counters of the given periods. */
-function refill(sheet: NimbleSheet, periods: UsePeriod[]): void {
+function refill(sheet: NimbleSheet, periods: (UsePeriod | 'round' | 'reaction')[]): void {
   for (const [id, tracker] of Object.entries(sheet.uses)) {
     const period = id.slice(id.lastIndexOf('@') + 1).replace(/#\d+$/, '')
     if (periods.some((p) => p === period)) tracker.used = 0
@@ -1685,7 +1705,7 @@ export function beginEncounter(sheet: NimbleSheet): string {
   sheet.turnDone = false
   sheet.awaitingInitiative = true
   sheet.initiative = null
-  refill(sheet, ['turn', 'encounter'])
+  refill(sheet, ['turn', 'encounter', 'round', 'reaction'])
   expireGrants(sheet)
   sheet.casting = { ...NOT_CASTING }
   sheet.rushed = 0

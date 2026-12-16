@@ -327,7 +327,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const oaDisadvantage = oa && !frenzyOpportunity.value ? 1 : 0
       const odds = rushed + cond.value.disadvantage + oaDisadvantage
       const meleeOnly = oa && !w.melee
-      const perRound = /\(1\/round\)/.test(w.props) ? `${w.name}@turn` : ''
+      const perRound = /\(1\/round\)/.test(w.props) ? `${w.name}@round` : ''
       const roundUsed = !!perRound && !!sheet.value.uses[perRound]?.used
       const r = resource.value
       const powered = poweredBy(r, w.props) && readied.value > 0
@@ -459,6 +459,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         oddsWhy: oddsReasons(rushed, cond.value, oaDisadvantage ? 'Opportunity Attack' : ''),
         zealot: zealous,
         melee: w.melee,
+        roundUsed,
         rushed: Math.max(0, odds),
         advantage: Math.max(0, -odds),
         poweredBy: poweredBy(r, w.props),
@@ -602,13 +603,14 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         odds: (frenzyOpportunity.value ? 0 : 1) + cond.value.disadvantage,
         why: cond.value.incapacitated
           ? cond.value.incapacitated
-          : used && !paid
+          : (used && !paid) || w.roundUsed
             ? 'Used this round'
             : !paid && left.value === 0
               ? 'No actions left'
               : '',
         roll: () => {
           if (!canEdit.value) return
+          if (w.roundUsed) return report(`${w.name}: once per round.`)
           if (!paid) {
             if (used || left.value === 0) return report(NO_ACTIONS)
             toggleReaction('Opportunity Attack')
@@ -717,6 +719,10 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     }),
   )
 
+  const rerollKey = (source: string, name: string) => `${source}~${name}@reaction`
+  const rerollsWith = (source: string, name: string) =>
+    sheet.value.uses[rerollKey(source, name)]?.used ?? 0
+
   const reroll = computed(() => {
     const r = forceReroll(sheet.value)
     if (!r) return null
@@ -726,7 +732,14 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       options: (['Defend', 'Interpose'] as const).map((name) => {
         const view = reactions.value.find((x) => x.name === name)
         const taken = reactionCount(name) > 0
-        const why = short || (taken ? '' : view?.barred || (view?.blocked ? 'No actions left' : ''))
+        const rerolled = taken && rerollsWith(r.name, name) >= reactionCount(name)
+        const why =
+          short ||
+          (rerolled
+            ? `Already rerolled with this ${name}`
+            : taken
+              ? ''
+              : view?.barred || (view?.blocked ? 'No actions left' : ''))
         return {
           name,
           taken,
@@ -746,6 +759,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const paid = option.taken ? 'already taken' : toggleReaction(name, true)
     if (paid === null) return
     spendMana(sheet.value, r.mana)
+    sheet.value.uses[rerollKey(r.name, name)] = { used: rerollsWith(r.name, name) + 1 }
     report(
       `${r.name}: ${draft.value.name} forces the attacker to reroll and keeps either result (${name} ${paid}, spent ${r.mana} mana).`,
     )

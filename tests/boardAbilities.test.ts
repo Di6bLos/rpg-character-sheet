@@ -314,6 +314,17 @@ describe('played at the table', () => {
     )
   })
 
+  it('The Cheat: actions spent past the stolen ones still count against the next turn', () => {
+    const sheet = hero('cheat', 7, ['“Creative” Accounting'])
+    onTurn(sheet, 7)
+    endTurn(sheet, 7)
+    board(sheet, 7, (tile) => tile('“Creative” Accounting')!.use())
+    spendActions(sheet, 3)
+    expect(actionsLeft(sheet)).toBe(2)
+    startTurn(sheet, 7)
+    expect(actionsLeft(sheet)).toBe(0)
+  })
+
   it('Berserker: Unstoppable Brutality only takes its Wound while Raging', () => {
     const sheet = hero('berserker', 9, [], 1)
     onTurn(sheet, 9)
@@ -459,9 +470,20 @@ describe('played at the table', () => {
     })
     expect(actionsLeft(sheet)).toBe(left)
     sheet.malfunctions = ['Manabolt Cannon']
-    board(sheet, 15, (tile) =>
-      expect(tile('Manabolt Cannon: Overload Dampener')!.unavailable).toBe(''),
-    )
+    board(sheet, 15, (tile) => {
+      const t = tile('Manabolt Cannon: Overload Dampener')!
+      expect(t.unavailable).toBe('')
+      expect(t.detail).toBe('Repaired on a 20+: gain 1 action')
+      t.use()
+    })
+    expect(actionsLeft(sheet)).toBe(left + 1)
+    expect(sheet.malfunctions).toEqual([])
+    board(sheet, 15, (tile) => {
+      const t = tile('Manabolt Cannon: Overload Dampener')!
+      expect(t.unavailable).toBe('Only while repairing Manabolt Cannon')
+      t.use()
+    })
+    expect(actionsLeft(sheet)).toBe(left + 1)
   })
 
   it('Shadowmancer: a Defend-for-free reaction spell keeps One with Shadows', () => {
