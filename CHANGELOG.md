@@ -56,6 +56,32 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-15 — Session recorder and Gemini recap
+
+- [x] The GM records a session's audio from the board bar (`components/board/Recorder.vue`,
+      `RecorderDialog.vue`, `composables/useSessionRecorder.ts`): Start, Pause/Resume, Stop, a
+      level meter, and a consent tick before the campaign's first recording; every member sees
+      ● Recording while it runs (`campaigns.recording_since`). The recorder restarts every 5
+      minutes and uploads each chunk to `campaign-files/{campaign}/recordings/{id}/`, which
+      only the campaign's GMs can read or write.
+- [x] The `session-recap` Edge Function works one step per call: about 10 minutes of audio per
+      step through Gemini's Files API, then a structured summary. The recap is a GM-only
+      "Session N recap" Journal entry with `transcript.txt` attached and a short party chat
+      post, and the audio is deleted. It runs on the GM's Gemini key, or one free Scribe
+      question per recording, given back if it fails.
+- [x] Sessions are numbered by the campaign's recaps, not every log entry; a retry after the
+      Journal entry was written only finishes the clean-up, so it never writes a second recap.
+- [x] The GM's client writes only the columns it needs (`20261212120001`): `free_ai`, `parts`
+      and `journal_entry_id` are the Edge Function's alone, so a free question can't be given
+      back for a recording that never took one.
+- [x] Leaving the board while recording asks first (it stops the recording and makes its recap),
+      and closing the tab clears the Recording indicator; the recording shows as Interrupted
+      with Make recap and Discard.
+- [ ] Apply `20261212120000_session_recordings.sql` and `20261212120001_session_recordings_columns.sql`
+      to the hosted project and deploy `session-recap`.
+- [ ] Decide whether a recap on the free key should cost more than one question: a 4-hour
+      session is about 24 Gemini calls with audio.
+
 ## 2026-12-09 — 5e SRD bestiary
 
 - [x] 341 official 5e (2024 rules) monsters in the shared NPC pool, from the SRD 5.2.1 as the

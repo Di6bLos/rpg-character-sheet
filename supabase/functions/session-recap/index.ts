@@ -50,6 +50,9 @@ interface Body {
   retry?: boolean
 }
 
+const COLUMNS =
+  'id, campaign_id, gm_id, status, mime, parts, free_ai, audio_deleted, started_at, journal_entry_id'
+
 interface Recording {
   id: string
   campaign_id: string
@@ -60,6 +63,7 @@ interface Recording {
   free_ai: boolean
   audio_deleted: boolean
   started_at: string
+  journal_entry_id: string | null
 }
 
 interface GeminiFile {
@@ -216,11 +220,12 @@ async function finish(
   model: string,
   ctx: string,
 ) {
+  // Numbered by this campaign's recaps, not every log entry the GM wrote by hand.
   const { count } = await admin
-    .from('journal_entries')
+    .from('session_recordings')
     .select('id', { count: 'exact', head: true })
     .eq('campaign_id', rec.campaign_id)
-    .eq('section', 'log')
+    .not('journal_entry_id', 'is', null)
   const session = (count ?? 0) + 1
   const input = summaryInput(rec.parts)
   const answer = await generate(
@@ -251,6 +256,7 @@ async function finish(
     .select('id')
     .single()
   if (entryError) throw entryError
+  await admin.from('session_recordings').update({ journal_entry_id: entry.id }).eq('id', rec.id)
 
   const transcript = new TextEncoder().encode(transcriptText(title, rec.parts))
   const path = `${rec.campaign_id}/journal/${entry.id}/transcript.txt`
@@ -273,19 +279,30 @@ async function finish(
     kind: 'chat',
   })
 
+  return complete(admin, rec, folder, files, entry.id as string)
+}
+
+/** The recap is in the Journal: delete the audio and mark the recording done. */
+async function complete(
+  admin: SupabaseClient,
+  rec: Recording,
+  folder: string,
+  files: string[],
+  entryId: string,
+) {
   if (files.length) await admin.storage.from(BUCKET).remove(files.map((f) => `${folder}/${f}`))
   await admin
     .from('session_recordings')
     .update({
       status: 'done',
-      journal_entry_id: entry.id,
+      journal_entry_id: entryId,
       audio_deleted: true,
       error: null,
       locked_until: null,
       updated_at: new Date().toISOString(),
     })
     .eq('id', rec.id)
-  return entry.id as string
+  return entryId
 }
 
 // --- Handler -----------------------------------------------------------------------------
@@ -314,7 +331,7 @@ Deno.serve(async (req) => {
 
     const { data: row } = await asUser
       .from('session_recordings')
-      .select('id, campaign_id, gm_id, status, mime, parts, free_ai, audio_deleted, started_at')
+      .select(COLUMNS)
       .eq('id', body.recordingId)
       .maybeSingle()
     if (!row) throw new HttpError(403, 'Only the GM can process this recording.')
@@ -339,10 +356,20 @@ Deno.serve(async (req) => {
       .eq('id', current.id)
       .eq('status', current.status)
       .or(`locked_until.is.null,locked_until.lt.${new Date().toISOString()}`)
-      .select('id, campaign_id, gm_id, status, mime, parts, free_ai, audio_deleted, started_at')
+      .select(COLUMNS)
       .maybeSingle()
     if (!claimed) return json({ status: 'processing', busy: true })
     rec = claimed as Recording
+    const folder = `${rec.campaign_id}/recordings/${rec.id}`
+
+    // The recap is already in the Journal (a step after it failed): only finish the clean-up,
+    // so a retry never writes a second recap or spends another question.
+    if (rec.journal_entry_id) {
+      const { data: left } = await admin.storage.from(BUCKET).list(folder, { limit: 1000 })
+      const names = (left ?? []).map((f) => f.name)
+      const journalEntryId = await complete(admin, rec, folder, names, rec.journal_entry_id)
+      return json({ status: 'done', journalEntryId })
+    }
 
     const { data: settings } = await admin
       .from('site_settings')
@@ -382,7 +409,6 @@ Deno.serve(async (req) => {
       await admin.from('session_recordings').update({ free_ai: true }).eq('id', rec.id)
     }
 
-    const folder = `${rec.campaign_id}/recordings/${rec.id}`
     const { data: listed, error: listError } = await admin.storage
       .from(BUCKET)
       .list(folder, { limit: 1000, sortBy: { column: 'name', order: 'asc' } })

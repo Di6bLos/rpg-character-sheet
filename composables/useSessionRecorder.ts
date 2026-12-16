@@ -1,6 +1,6 @@
 import type { InjectionKey } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { supabase } from '~/lib/supabase'
+import { supabase, supabaseEnv } from '~/lib/supabase'
 import type { SessionRecording } from '~/types'
 import { functionError } from '~/stores/aiKeys'
 import { CAMPAIGN_BUCKET } from './useBoardItems'
@@ -43,6 +43,7 @@ function createRecorder() {
   const { campaignId, campaign, gmControls } = useCampaignBoard()
   const store = useCampaignStore()
   const snackbar = useSnackbarStore()
+  const auth = useAuthStore()
 
   const live = ref(false)
   const state = ref<RecorderState>('idle')
@@ -252,7 +253,7 @@ function createRecorder() {
       state.value = 'idle'
       error.value =
         insertError?.code === '23505'
-          ? 'Another GM is already recording this session.'
+          ? 'A recording of this session is still open. If it was interrupted, make its recap or discard it under Recordings first.'
           : (insertError?.message ?? 'Could not start the recording.')
       return
     }
@@ -395,12 +396,47 @@ function createRecorder() {
     }
   }
 
+  const running = () => state.value === 'recording' || state.value === 'paused'
+
+  /**
+   * The tab closes mid-recording: clear the players' "Recording" indicator with a `keepalive`
+   * request, which outlives the page where the supabase-js call would be cut off. The row
+   * stays `recording`, so the GM sees it as Interrupted and can make its recap.
+   */
+  function clearLiveOnUnload(event: PageTransitionEvent) {
+    const token = auth.session?.access_token
+    if (event.persisted || !running() || !token) return
+    const { url, anonKey: key } = supabaseEnv()
+    if (!url || !key) return
+    void fetch(`${url}/rest/v1/campaigns?id=eq.${campaignId.value}`, {
+      method: 'PATCH',
+      keepalive: true,
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({ recording_since: null }),
+    }).catch(() => undefined)
+  }
+
+  // Leaving the board (Library, a sheet, the dashboard) unmounts the recorder, which stops the
+  // recording and starts its recap: ask first, so one session isn't split into several recaps.
+  onBeforeRouteLeave(() => {
+    if (!running()) return true
+    return window.confirm(
+      'A session recording is running. Leaving the board stops it and makes its recap now. Leave anyway?',
+    )
+  })
+
   onMounted(() => {
     subscribe()
     void loadRecordings().then(() => {
       for (const r of recordings.value) if (r.status === 'processing') void process(r.id)
     })
     window.addEventListener('beforeunload', warnUnload)
+    window.addEventListener('pagehide', clearLiveOnUnload)
   })
   watch(campaignId, () => {
     subscribe()
@@ -408,8 +444,8 @@ function createRecorder() {
   })
   onBeforeUnmount(() => {
     window.removeEventListener('beforeunload', warnUnload)
-    const done =
-      state.value === 'recording' || state.value === 'paused' ? stop() : Promise.resolve()
+    window.removeEventListener('pagehide', clearLiveOnUnload)
+    const done = running() ? stop() : Promise.resolve()
     void done.finally(() => {
       if (channel) void supabase.removeChannel(channel)
       channel = null
