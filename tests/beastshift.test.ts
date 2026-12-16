@@ -169,6 +169,40 @@ describe('Beastshift on the board', () => {
     expect(tile(sheet, 'Sting')!.unavailable).toBe('')
   })
 
+  it('ending a form waits for your turn', () => {
+    const sheet = fangClaw()
+    use(sheet, 'Beast of the Pack')
+    endTurn(sheet, 7)
+    expect(tile(sheet, 'End Beast of the Pack')!.unavailable).toBe('Not your turn')
+    use(sheet, 'End Beast of the Pack')
+    expect(forms(sheet)).toEqual(['Beast of the Pack'])
+    startTurn(sheet, 7)
+    expect(tile(sheet, 'End Beast of the Pack')!.unavailable).toBe('')
+    use(sheet, 'End Beast of the Pack')
+    expect(forms(sheet)).toEqual([])
+  })
+
+  it('utility spells: Feather Fall is a reaction, and a cast ends Beastshift', () => {
+    const sheet = fangClaw()
+    sheet.spells.utility = ['Feather Fall', 'Wind Whisper']
+    use(sheet, 'Beast of the Pack')
+    endTurn(sheet, 7)
+    expect(tile(sheet, 'Wind Whisper')!.unavailable).toBe('Not your turn')
+    const fall = tile(sheet, 'Feather Fall')!
+    expect(fall.kind).toBe('reaction')
+    expect(fall.unavailable).toBe('')
+    const spent = sheet.actionsSpent
+    use(sheet, 'Feather Fall')
+    expect(sheet.reactionsUsed).toContain('Feather Fall')
+    expect(sheet.actionsSpent).toBe(spent + 1)
+    expect(forms(sheet)).toEqual([])
+    expect(tile(sheet, 'Feather Fall')!.unavailable).toBe('Used this round')
+    startTurn(sheet, 7)
+    use(sheet, 'Beast of the Pack')
+    use(sheet, 'Wind Whisper')
+    expect(forms(sheet)).toEqual([])
+  })
+
   it('Beast of Nightmares: an Opportunity Attack with a spent Sting keeps the reaction', () => {
     const sheet = fangClaw()
     use(sheet, 'Beast of Nightmares')

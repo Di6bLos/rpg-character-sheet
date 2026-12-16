@@ -135,6 +135,21 @@ const swipe = computed(() =>
         :disabled="readonly"
         @set="a.upcast.set"
       />
+      <label v-if="a.amount" class="det__amount">
+        <span>Amount to spend</span>
+        <input
+          class="input"
+          type="number"
+          inputmode="numeric"
+          min="1"
+          step="1"
+          :max="a.amount.max"
+          :value="a.amount.at"
+          :disabled="readonly"
+          @input="a.amount.set(Number(($event.target as HTMLInputElement).value))"
+        />
+        <small>of {{ a.amount.max }}</small>
+      </label>
       <BattleGrips v-if="a.grips?.length" :name="a.name" :grips="a.grips" :disabled="readonly" />
       <div v-if="a.choices" class="det__picks" role="group" :aria-label="`Choose for ${a.name}`">
         <button
@@ -146,6 +161,9 @@ const swipe = computed(() =>
           @click="pick(c)"
         >
           <span>{{ c.label }}</span>
+          <small v-if="c.mishap" class="det__mishap"
+            >Mishap · {{ c.mishap.name }}: {{ c.mishap.text }}</small
+          >
           <small v-if="a.unavailable || c.unavailable">{{ a.unavailable || c.unavailable }}</small>
         </button>
       </div>
@@ -240,6 +258,22 @@ const swipe = computed(() =>
   color: color-mix(in srgb, var(--warn-text) 55%, var(--page-text));
 }
 
+.det__amount {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+
+  .input {
+    width: 88px;
+    min-height: 44px;
+  }
+
+  small {
+    color: var(--page-muted);
+  }
+}
+
 .det__picks {
   display: flex;
   flex-direction: column;
@@ -274,6 +308,10 @@ const swipe = computed(() =>
   small {
     font-size: 11.5px;
     color: var(--page-muted);
+  }
+
+  .det__mishap {
+    color: var(--danger, #e2735f);
   }
 }
 

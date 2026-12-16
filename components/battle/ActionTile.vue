@@ -82,6 +82,7 @@ const corner = computed(() => {
   const x = a.value
   if (x.castWith && x.castWith.options.length > 1) return x.castWith.short
   if (x.upcast) return `T${x.upcast.at}`
+  if (x.amount) return `×${x.amount.at}`
   if (gripsOn.value.length) return gripShort.value
   if (x.manaDice?.at) return `${x.manaDice.at}d${x.manaDice.die}`
   return '⋯'
@@ -90,6 +91,7 @@ const cornerSay = computed(() =>
   [
     a.value.castWith?.options.find((o) => o.key === a.value.castWith?.at)?.label ?? '',
     a.value.upcast ? `tier ${a.value.upcast.at}` : '',
+    a.value.amount ? `spend ${a.value.amount.at}` : '',
     gripsOn.value.map((g) => g.label).join(', '),
     a.value.manaDice?.at ? `${a.value.manaDice.at} ${a.value.manaDice.label} readied` : '',
   ]
@@ -170,7 +172,9 @@ function onClick() {
       ref="upBtn"
       type="button"
       class="act__up"
-      :class="{ 'act__up--on': gripsOn.length || (a.manaDice?.at ?? 0) > 0 }"
+      :class="{
+        'act__up--on': gripsOn.length || (a.manaDice?.at ?? 0) > 0 || (a.amount?.at ?? 1) > 1,
+      }"
       :aria-label="`Details and options for ${a.name}${cornerSay ? `: ${cornerSay}` : ''}`"
       aria-haspopup="dialog"
       :aria-expanded="details"

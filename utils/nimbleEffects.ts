@@ -2,7 +2,13 @@ import { ABILITY_ROLLS, SELF_EFFECTS } from '~/data/nimble/effects'
 import type { EffectEnd, Mishap, SelfEffectDef } from '~/data/nimble/types'
 import type { NimbleAttack, NimbleSheet } from '~/types/sheets'
 import { rollDie, type Rng } from '~/utils/dice'
-import { armorHit, armorLabel, ignoresArmor, type ArmorContext } from '~/utils/nimbleTargetArmor'
+import {
+  armorHit,
+  armorLabel,
+  armorRule,
+  ignoresArmor,
+  type ArmorContext,
+} from '~/utils/nimbleTargetArmor'
 import {
   abilityBaseName,
   keyStatValue,
@@ -311,16 +317,22 @@ export function abilityRollDice(sheet: NimbleSheet, ability: string): string {
  * Rolls an ability's dice. `disadvantage` (negative: advantage) adds that many
  * dice and keeps the lowest (highest), as for Rushed attacks.
  */
+export function rollsEither(sheet: NimbleSheet, ability: string): boolean {
+  return rollShape(sheet, ability)?.def.kind === 'either'
+}
+
 export function abilityRoll(
   sheet: NimbleSheet,
   ability: string,
   rng: Rng = Math.random,
   disadvantage = 0,
   armor: ArmorContext = { armor: 'none' },
+  as?: 'healing' | 'damage',
 ): string {
   const shape = rollShape(sheet, ability)
   if (!shape) return ''
-  const { def, ups, count, die, mult } = shape
+  const { ups, count, die, mult } = shape
+  const def = { ...shape.def, kind: shape.def.kind === 'either' && as ? as : shape.def.kind }
   const odds = disadvantage - (ups.some((u) => u.advantage) ? 1 : 0)
   const stepsOf = (n: number) => (n > 1 ? `${n}× ` : '')
   const oddsText =
@@ -336,7 +348,9 @@ export function abilityRoll(
       .filter((n): n is string => !!n)
       .map((n) => n.replace('{dc}', String(dc)))
     const extra = `${oddsText}${mult > 1 ? `, ×${mult}` : ''}`
-    return ` ${ability}: roll ${count}d${die}${extra} yourself.${notes.length ? ` ${notes.join(' ')}` : ''}`
+    const what =
+      as && shape.def.kind === 'either' ? (as === 'healing' ? ' healing' : ' radiant damage') : ''
+    return ` ${ability}: roll ${count}d${die}${what}${extra} yourself.${notes.length ? ` ${notes.join(' ')}` : ''}${what === ' radiant damage' ? armorRule(armor) : ''}`
   }
   const rolled = Array.from({ length: count + Math.abs(odds) }, () => rollDie(die, rng))
   const rolls = odds
@@ -367,7 +381,7 @@ export function abilityRoll(
   const notes = [def.note, ...ups.map((u) => u.note)]
     .filter((n): n is string => !!n)
     .map((n) => n.replace('{dc}', String(dc)))
-  const word = `${def.kind === 'healing' ? 'HP healed' : def.kind === 'either' ? 'HP of healing or radiant damage' : 'damage'}${crit ? ' · critical' : ''}`
+  const word = `${def.kind === 'healing' ? 'HP healed' : def.kind === 'either' ? 'HP of healing or radiant damage' : shape.def.kind === 'either' ? 'radiant damage' : 'damage'}${crit ? ' · critical' : ''}`
   const shown = def.each ? `${rolls.join(', ')}` : rolls.join(' + ')
   const times = mult > 1 ? ` ×${mult}` : ''
   return ` ${ability}: ${total} ${word}${hit.note} (${count}d${die}${oddsText}: ${shown}${times}).${notes.length ? ` ${notes.join(' ')}` : ''}`

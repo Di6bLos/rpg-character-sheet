@@ -900,6 +900,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     name: string,
     amount: number,
     also: AbilityCounterView[] = [],
+    as?: 'healing' | 'damage',
   ) {
     if (!canEdit.value) return
     const base = abilityBaseName(name)
@@ -958,20 +959,22 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       applyEffect(sheet.value, draft.value.level, base) ||
       applyShiftInto(sheet.value, draft.value.level, counter.text || text)
     report(
-      `${label}: ${counter.max - used} of ${counter.max} left.${paid}${summoned ? ` ${summoned}` : ''}${gadgetRoll(base)}${effect ? ` ${effect}` : ''}`,
+      `${label}: ${counter.max - used} of ${counter.max} left.${paid}${summoned ? ` ${summoned}` : ''}${gadgetRoll(base, as)}${effect ? ` ${effect}` : ''}`,
     )
   }
 
   /** An ability's dice; a damaging gadget used on your turn is an attack, so Rushed applies. */
-  function gadgetRoll(source: string): string {
-    const attack = isAttackRoll(sheet.value, source) && sheet.value.turnActive
+  function gadgetRoll(source: string, as?: 'healing' | 'damage'): string {
+    const harm = as === 'damage' || isAttackRoll(sheet.value, source)
+    const attack = harm && sheet.value.turnActive
     const odds = attack ? sheet.value.rushed + cond.value.disadvantage : 0
     const line = abilityRoll(
       sheet.value,
       source,
       Math.random,
       odds,
-      attack ? armorFor({}) : { armor: 'none' },
+      harm ? armorFor({}) : { armor: 'none' },
+      as,
     )
     if (!attack || !line) return line
     sheet.value.rushed += 1
@@ -1056,57 +1059,59 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   }
 
   const effects = computed(() =>
-    effectSources(sheet.value).map((e) => {
-      const on = sheet.value.effects.some((x) => x.source === e.source)
-      if (!on && e.form && initiativeShiftReady(sheet.value))
-        return {
-          ...e,
-          on,
-          cost: undefined,
-          pays: undefined,
-          swiftshift: true,
-          initiative: initiativeShift(sheet.value),
-          notNow: '',
+    effectSources(sheet.value)
+      .map((e) => {
+        const on = sheet.value.effects.some((x) => x.source === e.source)
+        if (!on && e.form && initiativeShiftReady(sheet.value))
+          return {
+            ...e,
+            on,
+            cost: undefined,
+            pays: undefined,
+            swiftshift: true,
+            initiative: initiativeShift(sheet.value),
+            notNow: '',
+          }
+        if (!on && swiftshiftTo(sheet.value, e.source)) {
+          const short = offTurn.value && manaPool(sheet.value) < 1
+          return {
+            ...e,
+            on,
+            cost: undefined,
+            pays: undefined,
+            swiftshift: true,
+            initiative: '',
+            notNow: short ? 'Needs 1 mana' : '',
+          }
         }
-      if (!on && swiftshiftTo(sheet.value, e.source)) {
-        const short = offTurn.value && manaPool(sheet.value) < 1
+        const cost =
+          e.form &&
+          !(e.form.freeWith && sheet.value.abilities.some((a) => a.name === e.form?.freeWith))
+            ? abilities.value
+                .flatMap((a) => (a.key === e.form?.cost ? a.counters : []))
+                .find((c) => c.period === 'rest')
+            : undefined
+        // What using it pays: the form's charge counter, else the ability's own cost. A form
+        // taken without a charge (Friend of Beasts) still costs what transforming does (Beastshift:
+        // an action).
+        const desc =
+          sheet.value.abilities.find(
+            (a) => abilityBaseName(a.name) === (e.form && !cost ? e.form.cost : e.source),
+          )?.desc ?? ''
+        const pays = cost ? cost.cost : counterCost(desc)
         return {
           ...e,
           on,
-          cost: undefined,
-          pays: undefined,
-          swiftshift: true,
+          cost,
+          swiftshift: false,
           initiative: '',
-          notNow: short ? 'Needs 1 mana' : '',
+          /** What using it pays: the charge's cost, else the ability's own (Beastshift's action). */
+          pays,
+          /** 'Not your turn' while waiting in combat, unless it's free or a reaction. */
+          notNow: offTurn.value && !usableOffTurn(pays, cost?.text || desc) ? NOT_TURN : '',
         }
-      }
-      const cost =
-        e.form &&
-        !(e.form.freeWith && sheet.value.abilities.some((a) => a.name === e.form?.freeWith))
-          ? abilities.value
-              .flatMap((a) => (a.key === e.form?.cost ? a.counters : []))
-              .find((c) => c.period === 'rest')
-          : undefined
-      // What using it pays: the form's charge counter, else the ability's own cost. A form
-      // taken without a charge (Friend of Beasts) still costs what transforming does (Beastshift:
-      // an action).
-      const desc =
-        sheet.value.abilities.find(
-          (a) => abilityBaseName(a.name) === (e.form && !cost ? e.form.cost : e.source),
-        )?.desc ?? ''
-      const pays = cost ? cost.cost : counterCost(desc)
-      return {
-        ...e,
-        on,
-        cost,
-        swiftshift: false,
-        initiative: '',
-        /** What using it pays: the charge's cost, else the ability's own (Beastshift's action). */
-        pays,
-        /** 'Not your turn' while waiting in combat, unless it's free or a reaction. */
-        notNow: offTurn.value && !usableOffTurn(pays, cost?.text || desc) ? NOT_TURN : '',
-      }
-    }),
+      })
+      .map((e) => ({ ...e, endWhy: e.transform && offTurn.value ? NOT_TURN : '' })),
   )
 
   function useEffect(source: string) {
@@ -1163,7 +1168,9 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   }
 
   function stopEffect(source: string) {
-    if (canEdit.value) report(endEffect(sheet.value, source))
+    if (!canEdit.value) return
+    if (offTurn.value) return report(`End ${source}: ${NOT_TURN}.`)
+    report(endEffect(sheet.value, source))
   }
 
   const inventions = computed(() =>
@@ -1187,7 +1194,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               : `${i.actions} action${i.actions === 1 ? '' : 's'}`,
         why: inoperable
           ? 'Inoperable'
-          : attack && offTurn.value
+          : (attack || i.use === 'tether') && offTurn.value
             ? NOT_TURN
             : readied.value < i.min
               ? `Ready at least ${i.min} ${r?.diceName ?? 'Mana'} Die`
@@ -1417,7 +1424,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   function operate(name: string, mode?: 'tether' | 'coil') {
     if (!canEdit.value) return
     const invention = inventions.value.find((i) => i.name === name)
-    if (invention?.attack && offTurn.value) return report(`${name}: ${NOT_TURN}.`)
+    if ((invention?.attack || invention?.use === 'tether') && offTurn.value)
+      return report(`${name}: ${NOT_TURN}.`)
     const actions = mode === 'coil' ? 2 : mode === 'tether' ? 1 : (invention?.actions ?? 0)
     // Plate and Jerkin ride a Defend: once it's taken, its action is already paid.
     const defended =

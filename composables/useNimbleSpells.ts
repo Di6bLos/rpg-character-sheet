@@ -108,7 +108,11 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
   const armorOf = (s: { desc: string }) => ({
     armor: target.value.armor,
     vulnerable: target.value.vulnerable,
-    ignore: ignoresArmor(s.desc) ? 'ignores armor' : '',
+    ignore: ignoresArmor(s.desc)
+      ? 'ignores armor'
+      : /\bCannot be reduced\b/.test(s.desc)
+        ? 'cannot be reduced'
+        : '',
   })
 
   const known = computed(() => knownSpells(sheet.value))
@@ -588,8 +592,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     if (fixed) {
       const effects = spellOnHit(s, { miss: false, crit: false }, target.value, s.at)
       target.value = { ...target.value, ...effects.target }
-      const line = `${fixed}${type} damage, no roll${/\bCannot be reduced\b/.test(s.desc) ? ' and it cannot be reduced' : ''}.${effects.note}`
-      showOutcome({ label: s.name, total: fixed, detail: line })
+      const hit = armorHit(fixed * mult, fixed * mult, armorOf(s))
+      const line = `${hit.damage}${type} damage, no roll${hit.note}.${effects.note}`
+      showOutcome({ label: s.name, total: hit.damage, detail: line })
       return line
     }
     if (sheet.value.ownDice || !damage.rollable) {
@@ -781,11 +786,62 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     }
   })
 
+  const utilityCasts = computed(() => {
+    const v = sheet.value
+    const waiting = v.inEncounter && !v.turnActive
+    const left = actionsLeft(v)
+    return utility.value.map((spell) => {
+      const long = /\bCasting Time: ([^,]+)/i.exec(spell.cast)?.[1] ?? ''
+      const reaction = REACTION.test(spell.desc)
+      const actions = long ? 0 : reaction ? 1 : Number(/(\d+) action/i.exec(spell.cast)?.[1] ?? 1)
+      const why =
+        long && v.inEncounter
+          ? `Takes ${long}: not in combat`
+          : reaction
+            ? v.reactionsUsed.includes(spell.name)
+              ? 'Used this round'
+              : v.inEncounter && left === 0
+                ? 'No actions left'
+                : ''
+            : waiting
+              ? 'Not your turn'
+              : actions > left
+                ? 'No actions left'
+                : ''
+      return { spell, long, reaction, actions, why }
+    })
+  })
+
+  function castUtility(name: string) {
+    if (!canEdit.value) return
+    const u = utilityCasts.value.find((x) => x.spell.name === name)
+    if (!u) return
+    const v = sheet.value
+    if (u.why) {
+      const line = `${name}: ${u.why}.`
+      say(line)
+      options.onResult?.(line)
+      return
+    }
+    if (v.inEncounter && u.actions) spendActions(v, u.actions)
+    if (u.reaction) v.reactionsUsed = [...v.reactionsUsed, name]
+    const message = [
+      `${name}: cast (utility spell${u.reaction ? ', as a reaction' : ''}). ${u.spell.desc}`,
+      endEffects(v, 'spell').trim(),
+    ]
+      .filter(Boolean)
+      .join(' ')
+    say(message)
+    options.onResult?.(message)
+  }
+
   return {
     allyOffer,
     allySent,
     known,
     utility,
+    utilityCasts,
+    castUtility,
     maxTier,
     tiers,
     reactionSpells,

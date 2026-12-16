@@ -325,6 +325,68 @@ describe('played at the table', () => {
     expect(actionsLeft(sheet)).toBe(0)
   })
 
+  it('Manual dice: Rage and Judgment Dice tiles ask for the dice, then use them', () => {
+    const play = (sheet: NimbleSheet, level: number, name: string, values: number[]) =>
+      withSheet(character(sheet, 'nimble', level), () => {
+        const b = g.useBattleActions!({ onResult: () => {} }) as ReturnType<typeof useBattleActions>
+        b.actions.value.find((t) => t.name === name)!.use()
+        expect(b.prompt.value).toMatch(/you rolled/)
+        b.submitDice(values)
+        expect(b.prompt.value).toBe('')
+      })
+    const berserker = hero('berserker', 7)
+    berserker.ownDice = true
+    onTurn(berserker, 7)
+    play(berserker, 7, 'Rage', [5])
+    expect(berserker.resource.active).toBe(true)
+    expect(berserker.resource.rolls).toEqual([5])
+    const oathsworn = hero('oathsworn', 7)
+    oathsworn.ownDice = true
+    onTurn(oathsworn, 7)
+    oathsworn.resource.rolls = []
+    play(oathsworn, 7, 'Roll Judgment Dice', [3, 4])
+    expect(oathsworn.resource.rolls).toEqual([3, 4])
+  })
+
+  it('Artificer: Tethercoil shows each mode’s mishap and waits for your turn', () => {
+    const sheet = hero('artificer', 7, [], 1)
+    onTurn(sheet, 7)
+    sheet.resource.count = 3
+    const ready = () => (g.useNimbleActions!() as ReturnType<typeof useNimbleActions>).setReady(1)
+    board(sheet, 7, (tile) => {
+      ready()
+      const t = tile('Tethercoil')!
+      expect(t.mishap).toBeUndefined()
+      expect(t.choices!.map((c) => c.mishap?.name)).toEqual(['Mistether', 'Tangled'])
+      expect(t.choices!.map((c) => c.unavailable)).toEqual(['', ''])
+    })
+    endTurn(sheet, 7)
+    const spent = sheet.actionsSpent
+    const dice = sheet.resource.count
+    board(sheet, 7, (tile) => {
+      ready()
+      const t = tile('Tethercoil')!
+      expect(t.unavailable).toBe('Not your turn')
+      expect(t.choices!.map((c) => c.unavailable)).toEqual(['Not your turn', 'Not your turn'])
+      t.choices![1]!.use()
+    })
+    expect(sheet.actionsSpent).toBe(spent)
+    expect(sheet.resource.count).toBe(dice)
+  })
+
+  it('a dead hero has no ready tiles and no open picks', () => {
+    const sheet = hero('oathsworn', 5)
+    onTurn(sheet, 5)
+    sheet.wounds = sheet.woundsMax
+    board(sheet, 5, (tile) => {
+      for (const name of ['Lay on Hands', 'Help', 'Defend', 'Opportunity Attack'])
+        expect(tile(name)?.unavailable || 'missing', name).not.toBe('')
+      for (const name of ['Help', 'Opportunity Attack'])
+        for (const c of tile(name)?.choices ?? []) expect(c.unavailable, name).not.toBe('')
+      expect(tile('Lay on Hands')!.unavailable).toBe('Dead')
+    })
+  })
+
   it('Berserker: Unstoppable Brutality only takes its Wound while Raging', () => {
     const sheet = hero('berserker', 9, [], 1)
     onTurn(sheet, 9)
@@ -370,6 +432,26 @@ describe('played at the table', () => {
     })
     expect(said.join(' ')).toContain('30 radiant damage, no roll')
     expect(said.join(' ')).not.toContain('Roll 30')
+  })
+
+  it('Oathsworn: Condemn cannot be reduced by armor, and doubles on a vulnerable target', () => {
+    const cases = [
+      [{ armor: 'heavy', vulnerable: false }, '', '30 radiant damage'],
+      [{ armor: 'none', vulnerable: true }, '2×(30)', '60 radiant damage'],
+    ] as const
+    for (const [target, card, result] of cases) {
+      const sheet = hero('oathsworn', 15)
+      onTurn(sheet, 15)
+      const said: string[] = []
+      board(sheet, 15, (tile, out) => {
+        const t = g.useAttackTarget!() as { value: object }
+        t.value = { ...t.value, ...target }
+        expect(tile('Condemn')!.armorDice ?? '', target.armor).toBe(card)
+        tile('Condemn')!.use()
+        said.push(...out)
+      })
+      expect(said.join(' '), target.armor).toContain(result)
+    }
   })
 
   it('Stormshifter: a missed Zap strikes you for the damage it rolled', () => {
@@ -427,13 +509,30 @@ describe('played at the table', () => {
     onTurn(sheet, 9)
     const said: string[] = []
     board(sheet, 9, (tile, out) => {
-      expect(tile('Searing Light')!.dice).toBe(`${sheet.stats.WIL}d8 heal or harm`)
-      tile('Searing Light')!.use()
+      const t = tile('Searing Light')!
+      expect(t.dice).toBe(`${sheet.stats.WIL}d8 heal or harm`)
+      expect(t.choices!.map((c) => c.label)).toEqual(['Heal', 'Harm (an attack)'])
+      t.choices![0]!.use()
       said.push(...out)
     })
     expect(said.join(' ')).toMatch(
-      new RegExp(`Searing Light: \\d+ HP of healing or radiant damage \\(${sheet.stats.WIL}d8: `),
+      new RegExp(`Searing Light: \\d+ HP healed \\(${sheet.stats.WIL}d8: `),
     )
+    expect(sheet.rushed).toBe(0)
+  })
+
+  it('Shepherd: Searing Light harm is an attack: Rushed and the target’s armor apply', () => {
+    const sheet = hero('shepherd', 9)
+    onTurn(sheet, 9)
+    const said: string[] = []
+    board(sheet, 9, (tile, out) => {
+      const t = g.useAttackTarget!() as { value: object }
+      t.value = { ...t.value, armor: 'heavy' }
+      tile('Searing Light')!.choices![1]!.use()
+      said.push(...out)
+    })
+    expect(said.join(' ')).toMatch(/Searing Light: \d+ radiant damage through Heavy armor/)
+    expect(sheet.rushed).toBe(1)
   })
 
   it('Oathsworn: Lay on Hands spends any amount of its pool for one action', () => {
@@ -441,12 +540,19 @@ describe('played at the table', () => {
     onTurn(sheet, 5)
     const left = actionsLeft(sheet)
     board(sheet, 5, (tile) => {
-      const pick = tile('Lay on Hands')!.choices!.find((c) => c.label === 'Spend 10')!
-      expect(pick.unavailable).toBe('')
-      pick.use()
+      const t = tile('Lay on Hands')!
+      expect(t.choices).toBeUndefined()
+      expect(t.amount).toMatchObject({ at: 1, max: 25 })
+      t.amount!.set(7)
+      expect(tile('Lay on Hands')!.amount!.at).toBe(7)
+      tile('Lay on Hands')!.use()
     })
     expect(actionsLeft(sheet)).toBe(left - 1)
-    board(sheet, 5, (tile) => expect(tile('Lay on Hands')!.detail).toMatch(/^15\/25 /))
+    board(sheet, 5, (tile) => {
+      expect(tile('Lay on Hands')!.detail).toMatch(/^18\/25 /)
+      tile('Lay on Hands')!.amount!.set(40)
+      expect(tile('Lay on Hands')!.amount!.at).toBe(18)
+    })
     const songweaver = hero('songweaver', 15)
     onTurn(songweaver, 15)
     board(songweaver, 15, (tile) =>

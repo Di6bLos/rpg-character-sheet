@@ -23,9 +23,9 @@ import {
   counterCost,
   encounterMana,
   freeMove,
+  isDead,
   manaCost,
   manaPool,
-  spendActions,
   spellshape,
   spellshapeCost,
   spellshapeMax,
@@ -34,7 +34,7 @@ import {
 } from '~/utils/nimblePlay'
 import { ruleKey } from '~/utils/ruleTips'
 import { summonById } from '~/data/nimble/summons'
-import { abilityRollDice, isAttackRoll } from '~/utils/nimbleEffects'
+import { abilityRollDice, isAttackRoll, rollsEither } from '~/utils/nimbleEffects'
 import { armorDice, armorDiceWhy, ignoresArmor } from '~/utils/nimbleTargetArmor'
 import { targetNeed } from '~/utils/nimbleSpellRules'
 import { upgradesFor, type UpgradeTarget } from '~/utils/nimbleUpgrades'
@@ -46,6 +46,7 @@ export interface BattleChoice {
   label: string
   unavailable: string
   use: () => void
+  mishap?: { name: string; text: string }
 }
 
 /**
@@ -109,6 +110,7 @@ export type BattleTile = BattleAction & {
    * minions), shown on its card so the player needn't look at the hero column first.
    */
   pool?: { label: string; left: number; max: number }
+  amount?: { at: number; max: number; set: (n: number) => void }
 }
 
 /** The odds fields of a sheet attack, as the tile's `odds`. */
@@ -159,6 +161,23 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         using = ''
       }
     }
+  }
+
+  const pending = shallowRef<{
+    name: string
+    label: string
+    action: string
+    submit: (values: number[]) => void
+  } | null>(null)
+  function askDice(name: string, label: string, action: string, submit: (v: number[]) => void) {
+    pending.value = { name, label, action, submit }
+    result.set(`${draft.value.name}: roll for ${name}`, label)
+  }
+  function submitDice(values: number[]) {
+    const p = pending.value
+    if (!p || !values.length) return
+    pending.value = null
+    undoable(p.name, () => p.submit(values))()
   }
 
   const nimble = useNimbleActions({ onResult })
@@ -694,18 +713,19 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
                       ? 'Not enough actions'
                       : ''),
             use: () => nimble.spend(c, a.name, 1),
-            // A pool of "any amount" (Lay on Hands) spends several at once, as the sheet's Spend
-            // field does; a count of uses (Songweaver's Inspiration) goes one at a time.
+            ...(rollsEither(sheet.value, abilityBaseName(a.name))
+              ? {
+                  choices: (['healing', 'damage'] as const).map((as) => ({
+                    key: as,
+                    label: as === 'healing' ? 'Heal' : 'Harm (an attack)',
+                    unavailable: '',
+                    use: () => nimble.spend(c, a.name, 1, [], as),
+                  })),
+                }
+              : {}),
             ...(c.pips || c.left < 2 || !/\bany amount\b/i.test(c.text || a.desc)
               ? {}
-              : {
-                  choices: poolAmounts(c.left).map((n) => ({
-                    key: String(n),
-                    label: `Spend ${n}`,
-                    unavailable: '',
-                    use: () => nimble.spend(c, a.name, n),
-                  })),
-                }),
+              : poolAmount(c.id, c.left, (n) => nimble.spend(c, a.name, n))),
             ...up({ target: a.name }),
           }
         }),
@@ -809,7 +829,12 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
             : nimble.left.value === 0
               ? 'No actions left'
               : '',
-        use: () => nimble.rage(),
+        use: sheet.value.ownDice
+          ? () =>
+              askDice(r.name, `Fury Dice you rolled (d${r.die})`, `${r.name} · 1 action`, (v) =>
+                nimble.rage(v),
+              )
+          : () => nimble.rage(),
       })
       if (res.active)
         tile({
@@ -843,7 +868,15 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         dice: `${r.roll}d${r.die}`,
         offTurn: true,
         unavailable: res.rolls.length ? `${r.diceName} Dice held` : '',
-        use: () => nimble.rollJudgment(),
+        use: sheet.value.ownDice
+          ? () =>
+              askDice(
+                `${r.diceName} Dice`,
+                `${r.diceName} Dice you rolled (${r.roll}d${r.die})`,
+                'Hold them',
+                (v) => nimble.rollJudgment(v),
+              )
+          : () => nimble.rollJudgment(),
       })
       if (res.rolls.length)
         tile({
@@ -925,7 +958,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           name: i.name,
           desc,
           manaDice: manaDice.value,
-          ...(mishaps[0] ? { mishap: mishaps[0] } : {}),
+          ...(mishaps.length === 1 ? { mishap: mishaps[0] } : {}),
           ...up({ target: i.name }),
         }
         const dice = readied ? `${readied}d${r?.die ?? 0}` : ''
@@ -955,21 +988,27 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         const modeWhy = (actions: number) =>
           i.inoperable
             ? 'Inoperable'
-            : readied < i.min
-              ? i.why
-              : nimble.left.value < actions
-                ? 'Not enough actions'
-                : ''
+            : waiting.value
+              ? 'Not your turn'
+              : readied < i.min
+                ? i.why
+                : nimble.left.value < actions
+                  ? 'Not enough actions'
+                  : ''
         const modes = [
-          { key: 'tether' as const, label: 'Tether · 1 action', actions: 1 },
-          { key: 'coil' as const, label: 'Coil · 2 actions', actions: 2 },
+          { key: 'tether' as const, label: 'Tether · 1 action', actions: 1, name: 'Tether' },
+          { key: 'coil' as const, label: 'Coil · 2 actions', actions: 2, name: 'Coil' },
         ]
-        const choices = modes.map((m) => ({
-          key: m.key,
-          label: m.label,
-          unavailable: modeWhy(m.actions),
-          use: () => nimble.operate(i.name, m.key),
-        }))
+        const choices = modes.map((m) => {
+          const mishap = i.modes.find((x) => x.name === m.name)?.mishap
+          return {
+            key: m.key,
+            label: m.label,
+            unavailable: modeWhy(m.actions),
+            use: () => nimble.operate(i.name, m.key),
+            ...(mishap ? { mishap } : {}),
+          }
+        })
         return {
           ...shared,
           kind: 'ability' as const,
@@ -1028,8 +1067,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           group: 'support',
           detail: e.until,
           desc,
-          offTurn: true,
-          unavailable: '',
+          offTurn: false,
+          unavailable: e.endWhy,
           use: () => nimble.stopEffect(e.source),
         })
     }
@@ -1053,37 +1092,22 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
 
   /** Utility spells (the Spells panel's list): no damage, cast for their effect. */
   const utilityTiles = computed<BattleTile[]>(() =>
-    spells.utility.value.map((s) => {
-      const long = /\bCasting Time: ([^,]+)/i.exec(s.cast)?.[1]
-      const actions = long ? 0 : count(s.cast.toLowerCase(), 'action') || 1
-      const short = actions > nimble.left.value
-      return {
-        ...base,
-        key: `utility:${s.name}`,
-        name: s.name,
-        kind: 'spell' as const,
-        group: 'support' as const,
-        tier: s.tier,
-        actions,
-        school: s.school,
-        detail: s.cast,
-        desc: s.desc,
-        offTurn: false,
-        unavailable: waiting.value
-          ? 'Not your turn'
-          : long && sheet.value.inEncounter
-            ? `Takes ${long}: not in combat`
-            : short
-              ? 'No actions left'
-              : '',
-        use: () => {
-          if (!canEdit.value) return
-          if (sheet.value.inEncounter && actions) spendActions(sheet.value, actions)
-          onResult(`${s.name}: cast (utility spell). ${s.desc}`)
-        },
-        ...up({ target: s.name }),
-      }
-    }),
+    spells.utilityCasts.value.map(({ spell: s, reaction, actions, why }) => ({
+      ...base,
+      key: `utility:${s.name}`,
+      name: s.name,
+      kind: reaction ? ('reaction' as const) : ('spell' as const),
+      group: reaction ? ('react' as const) : ('support' as const),
+      tier: s.tier,
+      actions,
+      school: s.school,
+      detail: s.cast,
+      desc: s.desc,
+      offTurn: reaction,
+      unavailable: why,
+      use: () => spells.castUtility(s.name),
+      ...up({ target: s.name }),
+    })),
   )
 
   /**
@@ -1102,10 +1126,24 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     return { dice, armorDice: armorDice(dice, ctx), armorWhy: armorDiceWhy(dice, ctx) }
   }
 
-  /** Amounts to spend from a pool: small steps, then rounder ones, and all that's left. */
-  function poolAmounts(left: number): number[] {
-    const steps = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 75, 100]
-    return [...new Set([...steps.filter((n) => n < left), left])]
+  const amounts = ref<Record<string, number>>({})
+  function poolAmount(
+    id: string,
+    left: number,
+    spend: (n: number) => void,
+  ): Pick<BattleTile, 'amount' | 'use'> {
+    const clamp = (n: number) => Math.max(1, Math.min(left, Math.floor(n) || 1))
+    const at = clamp(amounts.value[id] ?? 1)
+    return {
+      amount: {
+        at,
+        max: left,
+        set: (n) => {
+          amounts.value = { ...amounts.value, [id]: clamp(n) }
+        },
+      },
+      use: () => spend(at),
+    }
   }
 
   const actions = computed<BattleTile[]>(() => {
@@ -1125,14 +1163,14 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     const status = statusTiles.value.filter(
       (t) => !t.key.startsWith('effect:') || !named.has(abilityBaseName(t.name)),
     )
-    // Incapacitated (Stunned, Paralyzed…) can't do anything: no attack, cast, use or reaction.
-    const stop = incapacitated.value
+    // Incapacitated (Stunned, Paralyzed…) or dead: no attack, cast, use or reaction.
+    const stop = isDead(sheet.value) ? 'Dead' : incapacitated.value
     return [...rest, ...status]
       .map((t) =>
-        stop && t.unavailable === ''
+        stop
           ? {
               ...t,
-              unavailable: stop,
+              unavailable: t.unavailable || stop,
               offTurn: false,
               choices: t.choices?.map((c) => ({ ...c, unavailable: c.unavailable || stop })),
             }
@@ -1160,5 +1198,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     mana,
     lastResult: result.text,
     lastDetail: result.detail,
+    prompt: computed(() => pending.value?.label ?? ''),
+    promptAction: computed(() => pending.value?.action ?? ''),
+    submitDice,
   }
 }
