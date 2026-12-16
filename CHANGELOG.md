@@ -56,6 +56,17 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-15 — Dice tray: rolls side by side
+
+- [x] Rolls made at the same time each get their own panel in the dice tray, with its own 3D
+      table (`createDiceStack` in `utils/diceStack.ts`, `components/nimble/DicePanel.vue`): one
+      fills the tray, two sit side by side, up to six share a grid (`gridFor`). Your own roll
+      always gets a panel; others' rolls close 4 s after they land and wait for a free panel,
+      at most one per player (their newer roll replaces it), so one player's string of rolls
+      can't hold the tray over everyone's board.
+- [x] The 3D tables come from a pool (`composables/useDiceBoxes.ts`), so the page never holds
+      more than six WebGL contexts, and a reused table is sized like a new one.
+
 ## 2026-12-09 — 5e SRD bestiary
 
 - [x] 341 official 5e (2024 rules) monsters in the shared NPC pool, from the SRD 5.2.1 as the

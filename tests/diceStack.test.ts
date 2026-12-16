@@ -38,6 +38,14 @@ describe('dice tray panels', () => {
     expect(small.waiting.map((r) => r.from)).toEqual(['C', 'D'])
   })
 
+  it('keeps one waiting roll per player, the newest', () => {
+    const small = createDiceStack({ onChange() {}, max: 1 })
+    small.add(roll('A'))
+    for (const f of ['B', 'C', 'B', 'B']) small.add(roll(f))
+    expect(small.waiting.map((r) => r.from)).toEqual(['C', 'B'])
+    expect(small.waiting.at(-1)!.id).toBe(5)
+  })
+
   it('makes room for your own roll by closing the oldest other player’s', () => {
     for (let i = 0; i < MAX_PANELS; i++) stack.add(roll(i === 0 ? '' : `P${i}`))
     stack.add(roll())

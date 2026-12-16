@@ -27,7 +27,8 @@ export interface DiceStackOptions {
  * rest waiting in order. Your own roll always gets a panel: when all are taken it closes the
  * oldest of another player's early, and only waits (ahead of others' rolls) when every panel
  * is yours. Another player's roll closes `remoteMs` after it lands (`settle`); yours stays
- * until closed. A closed panel's place goes to the first roll waiting.
+ * until closed. A closed panel's place goes to the first roll waiting. Each other player has
+ * at most one roll waiting: their newer roll replaces it.
  */
 export function createDiceStack(opts: DiceStackOptions) {
   const max = opts.max ?? MAX_PANELS
@@ -62,6 +63,9 @@ export function createDiceStack(opts: DiceStackOptions) {
       const at = waiting.findIndex((r) => r.from)
       waiting.splice(at < 0 ? waiting.length : at, 0, entry)
     } else {
+      // One waiting roll per player: a newer one replaces theirs, so a string of rolls from
+      // one player can't keep the tray (a modal) up over everyone's board.
+      waiting = waiting.filter((r) => r.from !== entry.from)
       waiting.push(entry)
       const remote = waiting.filter((r) => r.from)
       if (remote.length > maxWaiting) waiting = waiting.filter((r) => r !== remote[0])

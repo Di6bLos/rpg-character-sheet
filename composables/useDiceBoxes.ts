@@ -16,7 +16,6 @@ export interface DiceSlot {
 }
 
 const free: DiceSlot[] = []
-const made = ref(0)
 
 function colorset(hex: string) {
   const ink = onAccent(hex)
@@ -101,7 +100,6 @@ export function useDiceBoxes() {
         strength: 1.3,
       })
       await box.initialize()
-      made.value += 1
       slot = { box, color: dice, primarySet: null, primarySetFor: '', primaryAt: new Set() }
       scaleSpeed(box, () => prefs.speed.value)
       colourPrimaries(slot)
@@ -119,5 +117,5 @@ export function useDiceBoxes() {
     free.push(slot)
   }
 
-  return { acquire, release, made: readonly(made) }
+  return { acquire, release }
 }
