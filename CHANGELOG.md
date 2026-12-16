@@ -91,6 +91,9 @@ against later work.
       campaign settings and the Scribe's GM context stay GM-only.
 - [x] Local seed: wren assists at Test Table.
 - [x] Applied `20261216120000_campaign_assistants.sql` to the hosted project (2026-12-16).
+- [x] Released `stage` to `main` (#148) and applied
+      `20261211130004_bestiary_portraits_5e_pf2e.sql` to the hosted project once production
+      served its images (2026-12-16): 863 5e and PF2e pool monsters now have portraits.
 - [x] Assistants record sessions too (`20261216130000_assistant_recorder.sql`). The
       `session_recordings` rules and the `recordings/` storage rules are widened to
       `can_assist_campaign`; the "● Recording" sign and the consent note go through
