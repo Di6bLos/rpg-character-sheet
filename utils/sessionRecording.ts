@@ -111,3 +111,12 @@ export function level(samples: ArrayLike<number>): number {
   }
   return Math.min(1, Math.sqrt(sum / samples.length) * 3)
 }
+
+/**
+ * The campaign board a path shows: `/campaigns/:id/board…` or the console `/campaigns/:id/gm…`.
+ * The app-wide recorder follows it until a recording starts.
+ */
+export function campaignOfPath(path: string): { id: string; console: boolean } | null {
+  const m = /^\/campaigns\/([^/]+)\/(board|gm)(?:\/|$)/.exec(path)
+  return m ? { id: m[1]!, console: m[2] === 'gm' } : null
+}

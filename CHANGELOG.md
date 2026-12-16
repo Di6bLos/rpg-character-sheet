@@ -99,6 +99,11 @@ against later work.
       entry as the campaign's GM, so it stays GM-only, and runs on the recorder's Gemini key.
       The assistant's dialog explains this and shows "In the GM's Journal" in place of Open
       recap.
+- [x] Leaving the campaign no longer stops a recording. The recorder now lives in `app.vue`
+      and stays on its campaign until Stop. Away from that board, the app bar shows a
+      "● Recording 12:04 · Test Table" chip that links back to the console and has Stop, so
+      the GM can check a sheet, the dashboard or the Library mid-session. Signing out still
+      stops it, and closing the tab still asks first.
 - [ ] Apply `20261212120000_session_recordings.sql` and `20261216130000_assistant_recorder.sql`
       to the hosted project, and deploy `session-recap`.
 - [ ] Try a full recap on a stack whose edge runtime serves `session-recap` (the local one

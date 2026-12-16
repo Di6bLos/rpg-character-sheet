@@ -7,6 +7,7 @@ import { CAMPAIGN_BUCKET } from './useBoardItems'
 import {
   AUDIO_BITS_PER_SECOND,
   CHUNK_MS,
+  campaignOfPath,
   CLEANUP_PAGE,
   HEARTBEAT_MS,
   UPLOAD_ATTEMPTS,
@@ -39,7 +40,10 @@ function micMessage(err: unknown): string {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /**
- * The session recorder, one per board shell. Everyone gets `live`: a recording runs
+ * The session recorder, one for the whole app (`app.vue`), so a recording keeps running while
+ * the GM or an assistant looks at the dashboard, a sheet or the Library: only Stop (or closing
+ * the tab) ends it. It follows the campaign board on screen until a recording starts, then
+ * stays on that campaign (`lockedId`) until it is idle again. Everyone gets `live`: a recording runs
  * (`campaigns.recording_since`, re-read on a `recording` broadcast and on every reconnect, so
  * a board opened mid-session shows it too). The GM records: the microphone goes through a
  * MediaRecorder restarted every `CHUNK_MS`, so each chunk is a file of its own, uploaded to
@@ -51,12 +55,34 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
  * the recap is in the Journal.
  */
 function createRecorder() {
-  const { campaignId, campaign, gmControls } = useCampaignBoard()
+  const route = useRoute()
   const store = useCampaignStore()
   const snackbar = useSnackbarStore()
 
   const live = ref(false)
   const state = ref<RecorderState>('idle')
+  /** The campaign a running (or stopping) recording belongs to; null while idle. */
+  const lockedId = ref<string | null>(null)
+  const onScreen = computed(() => campaignOfPath(route.path))
+  const campaignId = computed(() => lockedId.value ?? onScreen.value?.id ?? '')
+  const campaign = computed(() => (campaignId.value ? store.byId(campaignId.value) : null))
+  /**
+   * The recorder's controls: the GM or an assistant of the campaign, in its console (or with
+   * their recording running, wherever they are).
+   */
+  const gmControls = computed(
+    () =>
+      !!campaign.value &&
+      (campaign.value.myRole === 'gm' || campaign.value.myAssist) &&
+      (!!lockedId.value || !!onScreen.value?.console),
+  )
+  /** A recording is held for another campaign than the board on screen. */
+  const elsewhere = computed(
+    () => !!lockedId.value && !!onScreen.value && onScreen.value.id !== lockedId.value,
+  )
+  watch(state, (s) => {
+    if (s === 'idle') lockedId.value = null
+  })
   const current = ref<SessionRecording | null>(null)
   const recordings = ref<SessionRecording[]>([])
   const elapsedMs = ref(0)
@@ -88,12 +114,14 @@ function createRecorder() {
   const processing = new Set<string>()
 
   async function readLive() {
+    if (!campaignId.value) return void (live.value = false)
+    const id = campaignId.value
     const { data } = await supabase
       .from('campaigns')
       .select('recording_since')
-      .eq('id', campaignId.value)
+      .eq('id', id)
       .maybeSingle()
-    live.value = !!data?.recording_since
+    if (id === campaignId.value) live.value = !!data?.recording_since
   }
 
   function nudge() {
@@ -102,6 +130,9 @@ function createRecorder() {
 
   function subscribe() {
     if (channel) void supabase.removeChannel(channel)
+    channel = null
+    live.value = false
+    if (!campaignId.value) return
     channel = supabase
       .channel(`session-recording-${campaignId.value}`)
       .on('broadcast', { event: 'recording' }, () => void readLive())
@@ -325,6 +356,8 @@ function createRecorder() {
     }
     const gen = ++startGen
     const cancelled = () => gen !== startGen
+    // From here the recorder stays on this campaign, wherever the app goes, until it's idle.
+    lockedId.value = campaignId.value
     state.value = 'starting'
     let acquired: MediaStream
     try {
@@ -593,17 +626,28 @@ function createRecorder() {
     if (state.value !== 'idle' && state.value !== 'starting') event.preventDefault()
   }
 
-  onMounted(() => {
-    subscribe()
-    void loadRecordings().then(() => {
-      for (const r of recordings.value) if (r.status === 'processing') void process(r.id)
-    })
-    window.addEventListener('beforeunload', warnUnload)
-  })
-  watch(campaignId, () => {
-    subscribe()
-    void loadRecordings()
-  })
+  onMounted(() => window.addEventListener('beforeunload', warnUnload))
+  // The board on screen changed (or the recording's lock let go): follow that campaign, and
+  // pick up recaps a closed tab left processing.
+  watch(
+    [campaignId, gmControls],
+    ([id], [before]) => {
+      if (id !== before) subscribe()
+      if (!id) return void (recordings.value = [])
+      void loadRecordings().then(() => {
+        for (const r of recordings.value) if (r.status === 'processing') void process(r.id)
+      })
+    },
+    { immediate: true },
+  )
+  // Signing out ends a recording: its uploads would fail without the session.
+  const auth = useAuthStore()
+  watch(
+    () => auth.userId,
+    (id) => {
+      if (!id && (state.value === 'recording' || state.value === 'paused')) void stop()
+    },
+  )
   onBeforeUnmount(() => {
     disposed = true
     window.removeEventListener('beforeunload', warnUnload)
@@ -621,6 +665,10 @@ function createRecorder() {
   })
 
   return {
+    campaignId,
+    campaign,
+    gmControls,
+    elsewhere,
     live: readonly(live),
     state: readonly(state),
     current,
@@ -649,7 +697,7 @@ export type SessionRecorder = ReturnType<typeof createRecorder>
 
 const KEY: InjectionKey<SessionRecorder> = Symbol('session-recorder')
 
-/** Call once per board shell; the bars' recorder buttons read it with `useSessionRecorder`. */
+/** Called once in `app.vue`; the bars' recorder buttons read it with `useSessionRecorder`. */
 export function provideSessionRecorder() {
   const recorder = createRecorder()
   provide(KEY, recorder)

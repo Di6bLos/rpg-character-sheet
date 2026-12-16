@@ -24,6 +24,7 @@ import {
 import {
   EXPIRED_AUDIO,
   KEEP_FAILED_MS,
+  campaignOfPath,
   chunkPath,
   cleanupFilter,
   expired,
@@ -308,5 +309,19 @@ describe('finishing a recording', () => {
     expect(savedSummary(null)).toBeNull()
     expect(savedSummary({ session: '3', summary })).toBeNull()
     expect(savedSummary({ session: 3, summary: {} })).toBeNull()
+  })
+})
+
+describe('campaignOfPath', () => {
+  it('reads the board and the console of a campaign', () => {
+    expect(campaignOfPath('/campaigns/abc/board/battle')).toEqual({ id: 'abc', console: false })
+    expect(campaignOfPath('/campaigns/abc/gm')).toEqual({ id: 'abc', console: true })
+    expect(campaignOfPath('/campaigns/abc/gm/journal/log')).toEqual({ id: 'abc', console: true })
+  })
+  it('is null off a campaign board', () => {
+    expect(campaignOfPath('/dashboard')).toBeNull()
+    expect(campaignOfPath('/campaigns')).toBeNull()
+    expect(campaignOfPath('/campaigns/abc/gmail')).toBeNull()
+    expect(campaignOfPath('/character/abc')).toBeNull()
   })
 })
