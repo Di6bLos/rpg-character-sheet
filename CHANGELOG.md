@@ -56,6 +56,13 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-15 — dev:local applies new migrations
+
+- [x] `npm run dev:local` applies the migrations a running local stack hasn't run before seeding.
+      A stack started before a pull kept its old schema, so the campaign list's query (asking
+      for newer columns) failed and the seeded campaigns didn't show. A database ahead of the
+      checkout (another branch's migrations) is a warning that suggests `supabase db reset`.
+
 ## 2026-12-09 — 5e SRD bestiary
 
 - [x] 341 official 5e (2024 rules) monsters in the shared NPC pool, from the SRD 5.2.1 as the
