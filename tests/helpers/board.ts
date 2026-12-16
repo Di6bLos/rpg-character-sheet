@@ -78,6 +78,9 @@ export function withSheet<T>(character: Character<AnySheet>, fn: () => T): T {
     say: (m: string) => said.push(m),
     lastRoll: ref(''),
     saveNow: async () => {},
+    onTracker: ref(false),
+    trackerAway: ref(false),
+    campaignId: ref(null),
   }
   const scope = effectScope()
   return scope.run(fn) as T

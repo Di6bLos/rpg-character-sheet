@@ -8,8 +8,11 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { BattleTile } from '../composables/useBattleActions'
 import type { Dnd5eSheet } from '../types/sheets'
-import { spendUses, usesLeft } from '../utils/dnd5ePlay'
+import { newTurn, spendUses, usesLeft } from '../utils/dnd5ePlay'
 import { SORCERY_POINTS, slotsMax } from '../utils/dnd5eSpells'
+import { storableSpells, storeSpell } from '../utils/dnd5eArtificer'
+import { summonDef } from '../data/dnd5e/summons'
+import { summonFromFeature } from '../utils/dnd5eSummons'
 import { character, withSheet } from './helpers/board'
 import { build, data, levelTo } from './helpers/dnd5e'
 
@@ -143,6 +146,139 @@ describe('the battle board offers everything the 5e sheet did', () => {
         appendFileSync(process.env.PARITY_OUT, gaps.map((x) => `${label} · ${x}`).join('\n') + '\n')
       expect(gaps).toEqual([])
     })
+})
+
+function board5e<T>(
+  sheet: Dnd5eSheet,
+  level: number,
+  play: (b: ReturnType<typeof useBattleDnd5eActions>) => T,
+): T {
+  return withSheet(character(sheet, 'dnd5e', level), () => {
+    const api = g.provideDnd5eSheet!() as ReturnType<typeof provideDnd5eSheet>
+    api.data.value = { ...data, ...extra } as never
+    g.provideDnd5eCasting!(api)
+    return play(g.useBattleDnd5eActions!() as ReturnType<typeof useBattleDnd5eActions>)
+  })
+}
+
+const tileOf = (b: ReturnType<typeof useBattleDnd5eActions>, name: string) =>
+  b.actions.value.find((t) => t.name === name)!
+
+function onTurn(sheet: Dnd5eSheet) {
+  sheet.inEncounter = true
+  sheet.turn = { ...newTurn(), active: true }
+}
+
+function withOwnDice<T>(fn: () => T): T {
+  const was = g.useAuthStore
+  g.useAuthStore = (() => ({
+    user: { id: 'me' },
+    profile: { own_dice: true },
+    can: () => true,
+  })) as never
+  try {
+    return fn()
+  } finally {
+    g.useAuthStore = was
+  }
+}
+
+describe('5e board review fixes', () => {
+  it('a read-only board changes nothing', () => {
+    const sorcerer = hero('sorcerer', 5)
+    spendUses(sorcerer, SORCERY_POINTS, 2)
+    const before = JSON.stringify(sorcerer)
+    board5e(sorcerer, 5, (b) => {
+      ;(g.useSheet!() as unknown as { canEdit: { value: boolean } }).canEdit.value = false
+      tileOf(b, 'Font of Magic: slot → points').choices![0]!.use()
+    })
+    expect(JSON.stringify(sorcerer)).toBe(before)
+  })
+
+  it('Font of Magic: creating a slot takes the Bonus Action', () => {
+    const sorcerer = hero('sorcerer', 5)
+    onTurn(sorcerer)
+    board5e(sorcerer, 5, (b) => {
+      const points = usesLeft(sorcerer, SORCERY_POINTS)
+      tileOf(b, 'Font of Magic: points → slot').choices![0]!.use()
+      expect(usesLeft(sorcerer, SORCERY_POINTS)).toBe(points - 2)
+      expect(sorcerer.turn!.bonus).toBe(false)
+      expect(tileOf(b, 'Font of Magic: points → slot').unavailable).toBe('Bonus Action used')
+      tileOf(b, 'Font of Magic: points → slot').choices![0]!.use()
+      expect(usesLeft(sorcerer, SORCERY_POINTS)).toBe(points - 2)
+    })
+  })
+
+  it('Arcane Recovery: several slots in one use, and not mid-encounter', () => {
+    const wizard = hero('wizard', 5)
+    wizard.slotsUsed = [1, 1]
+    board5e(wizard, 5, (b) => {
+      const t = tileOf(b, 'Arcane Recovery')
+      expect(t.choices).toBeUndefined()
+      expect(t.grips!.filter((x) => x.on).map((x) => x.short)).toEqual(['L1', 'L2'])
+      expect(t.unavailable).toBe('')
+      t.use()
+    })
+    expect(wizard.slotsUsed).toEqual([0, 0])
+    expect(usesLeft(wizard, 'Arcane Recovery')).toBe(0)
+    const fighting = hero('wizard', 5)
+    fighting.slotsUsed = [1]
+    onTurn(fighting)
+    board5e(fighting, 5, (b) => {
+      expect(tileOf(b, 'Arcane Recovery').unavailable).toMatch(/^Not during an encounter/)
+      tileOf(b, 'Arcane Recovery').use()
+    })
+    expect(fighting.slotsUsed).toEqual([1])
+  })
+
+  it('Spell-Storing Item: casts from the item only, and waits for manual dice', () => {
+    const { sheet } = build('artificer')
+    levelTo(sheet, 1, 11)
+    const cure = storableSpells(data.spells).find((d) => d.slug === 'cure-wounds')!
+    storeSpell(sheet, 11, cure)
+    if (!sheet.spells?.some((r) => r.slug === 'cure-wounds'))
+      sheet.spells = [
+        ...(sheet.spells ?? []),
+        { slug: 'cure-wounds', name: 'Cure Wounds', level: 1, from: 'Artificer', ability: 'INT' },
+      ]
+    const uses = sheet.storedSpell!.uses
+    board5e(sheet, 11, (b) => {
+      const casting = g.useDnd5eCasting!() as ReturnType<typeof useDnd5eCasting>
+      const ref = casting.spells.value.find((r) => r.slug === 'cure-wounds')!
+      const slot = casting.options(ref).find((o) => o.kind === 'slot' && o.level === 2)!
+      casting.choose(ref, slot.key)
+      tileOf(b, 'Spell-Storing Item: Cure Wounds').use()
+    })
+    expect(sheet.slotsUsed ?? []).toEqual(expect.not.arrayContaining([1]))
+    expect(sheet.storedSpell!.uses).toBe(uses - 1)
+    withOwnDice(() =>
+      board5e(sheet, 11, (b) => {
+        tileOf(b, 'Spell-Storing Item: Cure Wounds').use()
+        expect(b.prompt.value).not.toBe('')
+        expect(sheet.storedSpell!.uses).toBe(uses - 1)
+        b.submitDice([3, 3])
+        expect(sheet.storedSpell!.uses).toBe(uses - 2)
+      }),
+    )
+  })
+
+  it('a companion’s action waits for manual dice (Steel Defender Repair)', () => {
+    const { sheet } = build('artificer', undefined, undefined, 'battle-smith')
+    levelTo(sheet, 1, 3, 'battle-smith')
+    summonFromFeature(sheet, 3, summonDef('steel-defender')!)
+    sheet.summons![0]!.hp = 1
+    const repair = 'Steel Defender: Repair'
+    const left = usesLeft(sheet, repair)
+    withOwnDice(() =>
+      board5e(sheet, 3, (b) => {
+        tileOf(b, 'Steel Defender: Repair').use()
+        expect(b.prompt.value).not.toBe('')
+        expect(usesLeft(sheet, repair)).toBe(left)
+        b.submitDice([4, 4])
+        expect(usesLeft(sheet, repair)).toBe(left - 1)
+      }),
+    )
+  })
 })
 
 describe('the new 5e tiles do what the sheet did', () => {

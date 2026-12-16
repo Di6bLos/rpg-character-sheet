@@ -29,7 +29,7 @@ const emit = defineEmits<{ details: [open: boolean] }>()
 const { touch } = useBoardLayout()
 
 const a = computed(() => props.action)
-const off = computed(() => a.value.unavailable !== '')
+const off = computed(() => props.readonly || a.value.unavailable !== '')
 
 const tone = computed(() => {
   if (a.value.kind === 'spell' && a.value.school) return a.value.school
@@ -126,6 +126,7 @@ function onClick() {
     details.value = !details.value
     return
   }
+  if (props.readonly) return
   if (a.value.choices) {
     // A dimmed tile opens nothing, but still closes a picker it opened before it dimmed
     // (the picker leaves clicks on its own tile to this handler).

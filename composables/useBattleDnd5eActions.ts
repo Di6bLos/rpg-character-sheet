@@ -9,7 +9,7 @@ import { MASTERY_TEXT, type Dnd5eGrip } from '~/utils/dnd5eAttacks'
 import type { BattleChoice, BattleGrip, BattleTile } from '~/composables/useBattleActions'
 import { sign } from '~/utils/dice'
 import { DND5E_CORE_ACTIONS, type Dnd5eEntry, entryWhy, useEntry } from '~/utils/dnd5eFeatures'
-import { COST_LABEL, type Dnd5eCost, costWhy, newTurn, usesLeft } from '~/utils/dnd5ePlay'
+import { COST_LABEL, type Dnd5eCost, costWhy, newTurn, payCost, usesLeft } from '~/utils/dnd5ePlay'
 import {
   FONT_COST,
   SORCERY_POINTS,
@@ -28,7 +28,6 @@ import {
   spellCost,
 } from '~/utils/dnd5eSpells'
 import { activeForm, assumeForm, leaveForm, shapeWhy } from '~/utils/dnd5eWildShape'
-import { useStoredSpell } from '~/utils/dnd5eArtificer'
 import { dnd5eHero } from '~/utils/dnd5ePlay'
 import { dnd5eReadyNote } from '~/utils/battleActions'
 
@@ -55,7 +54,8 @@ function poolAmounts(left: number): number[] {
 }
 
 export function useBattleDnd5eActions(options: { onResult?: (message: string) => void } = {}) {
-  const { draft, lastRoll, say } = useSheet<Dnd5eSheet>()
+  const { draft, lastRoll, say, canEdit } = useSheet<Dnd5eSheet>()
+  const { restBlocked } = useEncounterSeat()
   const sheet = computed(() => draft.value.sheet)
   const level = computed(() => draft.value.level)
   const result = useBattleResult()
@@ -66,6 +66,7 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
   const typed = useTypedRoll()
 
   const pending = shallowRef<Pending | null>(null)
+  const recoverPick = ref<string[] | null>(null)
 
   /** Posts what the sheet said while `run` ran: to the result bar and party chat. */
   function post(line: string) {
@@ -76,6 +77,7 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
 
   /** Runs a sheet call and posts the line it said; a manual-dice roll waits for its dice. */
   function run(name: string, roll: Omit<Pending, 'name'> | null, call: () => void) {
+    if (!canEdit.value) return
     lastRoll.value = ''
     call()
     const said = lastRoll.value
@@ -429,7 +431,10 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
             detail: a.max !== undefined ? `${a.left}/${a.max} left` : '',
             desc: a.text,
             unavailable: summons.actWhy(v, a),
-            use: () => run(a.name, null, () => summons.act(v, a.key)),
+            use: () =>
+              run(a.name, { ...summons.typed, key: `summon:${v.summon.id}` }, () =>
+                summons.act(v, a.key),
+              ),
           }),
         )
       const tricks = summons.tricks(v)
@@ -564,7 +569,13 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
               key: String(x.level),
               label: `${levelName(x.level)} slot · ${cost} points`,
               unavailable: points >= cost ? '' : `Needs ${cost} points`,
-              use: said('Font of Magic', () => pointsToSlot(s, x.level)),
+              use: said('Font of Magic', () => {
+                const why = costWhy(s, 'bonus')
+                if (why) return `Font of Magic: ${why}.`
+                const line = pointsToSlot(s, x.level)
+                if (line.startsWith('Font of Magic:')) payCost(s, level.value, 'bonus')
+                return line
+              }),
             }
           }),
           use: () => {},
@@ -573,27 +584,68 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
     }
     if (s.resources?.some((r) => r.name === 'Arcane Recovery')) {
       const budget = Math.ceil(hero.levelOf('Arcane Recovery') / 2)
-      const missing = levels.filter((x) => x.level < 6 && x.left < x.max && x.level <= budget)
+      const spent = levels
+        .filter((x) => x.level < 6 && x.level <= budget)
+        .flatMap((x) =>
+          Array.from({ length: x.max - x.left }, (_, i) => ({ key: `${x.level}:${i}`, ...x })),
+        )
+      const greedy: string[] = []
+      let room = budget
+      for (const x of [...spent].reverse())
+        if (x.level <= room) {
+          greedy.push(x.key)
+          room -= x.level
+        }
+      const keys = new Set(spent.map((x) => x.key))
+      const chosen = new Set((recoverPick.value ?? greedy).filter((k) => keys.has(k)))
+      const picked = spent.filter((x) => chosen.has(x.key))
+      const total = picked.reduce((n, x) => n + x.level, 0)
       out.push(
         extra({
           key: 'arcane-recovery',
           name: 'Arcane Recovery',
           cost: 'Short Rest',
-          detail: `Up to ${budget} slot levels`,
-          offTurn: true,
+          detail: picked.length
+            ? `Recover ${picked.map((x) => levelName(x.level)).join(', ')}`
+            : `Up to ${budget} slot levels`,
+          offTurn: false,
           unavailable:
             usesLeft(s, 'Arcane Recovery') < 1
               ? 'Used'
-              : missing.length
-                ? ''
-                : 'No slots to recover',
-          choices: missing.map((x) => ({
-            key: String(x.level),
-            label: `Recover a ${levelName(x.level)} slot`,
-            unavailable: '',
-            use: said('Arcane Recovery', () => arcaneRecovery(s, level.value, [x.level])),
-          })),
-          use: () => {},
+              : restBlocked.value
+                ? restBlocked.value
+                : !spent.length
+                  ? 'No slots to recover'
+                  : !picked.length
+                    ? 'Choose the slots to recover'
+                    : '',
+          grips: spent.map((x) => {
+            const on = chosen.has(x.key)
+            return {
+              key: x.key,
+              label: `${levelName(x.level)} slot`,
+              short: `L${x.level}`,
+              title: `Recover a ${levelName(x.level)} slot`,
+              on,
+              why: !on && total + x.level > budget ? `Over the ${budget}-level budget` : '',
+              toggle: () => {
+                const next = new Set(chosen)
+                if (on) next.delete(x.key)
+                else next.add(x.key)
+                recoverPick.value = [...next]
+              },
+            }
+          }),
+          use: said('Arcane Recovery', () => {
+            if (restBlocked.value) return `Arcane Recovery: ${restBlocked.value}.`
+            const line = arcaneRecovery(
+              s,
+              level.value,
+              picked.map((x) => x.level),
+            )
+            recoverPick.value = null
+            return line
+          }),
         }),
       )
     }
@@ -665,12 +717,9 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
           kind: 'spell',
           cost: 'Action',
           detail: `${st.uses ?? ''} uses`.trim(),
-          unavailable: casting.why(stored),
+          unavailable: casting.storedWhy(),
           use: () =>
-            run(st.name, null, () => {
-              say(useStoredSpell(s))
-              casting.cast(stored)
-            }),
+            run(st.name, { ...casting.typed, key: `spell:${st.slug}` }, () => casting.castStored()),
         }),
       )
     }
