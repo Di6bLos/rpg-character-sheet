@@ -90,6 +90,15 @@ against later work.
       rewritten from their live definitions. Hidden journal entries and images, invites, roles,
       campaign settings and the Scribe's GM context stay GM-only.
 - [x] Local seed: wren assists at Test Table.
+- [x] Review fixes (Evan's review of #147):
+  - A recap runs on the recorder's AI keys and free questions, whoever presses Make recap or
+    Retry, so one recap never splits across accounts.
+  - Assistants delete only chat messages they can read, and never the GM's
+    (`20261216140000_assistant_chat_delete.sql`); the chat hides Delete to match.
+  - `tests/assistantAccess.test.ts` fails if a later migration recreates an assist RPC or
+    policy without `can_assist_campaign`.
+- [ ] Apply `20261216140000_assistant_chat_delete.sql` to the hosted project and redeploy
+      `session-recap`.
 - [x] Applied `20261216120000_campaign_assistants.sql` to the hosted project (2026-12-16).
 - [x] Released `stage` to `main` (#148) and applied
       `20261211130004_bestiary_portraits_5e_pf2e.sql` to the hosted project once production

@@ -712,10 +712,14 @@ Deno.serve(async (req) => {
     if (!settings?.ai_enabled) throw new HttpError(403, 'An admin has turned the AI features off.')
 
     // The recorder's own AI keys, as Settings → AI providers set them for the whole account.
+    // Whoever presses Make recap or Retry, and whoever's browser runs each step, the recording's
+    // recorder (`gm_id`) pays, so one recap never splits across accounts.
+    const payer = rec.gm_id
+    const whose = payer === userId ? 'Your' : "The recorder's"
     const { data: keyList, error: keyListError } = await admin
       .from('user_ai_keys')
       .select('provider, is_default')
-      .eq('user_id', userId)
+      .eq('user_id', payer)
     if (keyListError) throw keyListError
     const rows = (keyList ?? []) as { provider: AiProvider; is_default: boolean }[]
     const freeKey = Deno.env.get('FREE_AI_GEMINI_KEY') ?? ''
@@ -724,17 +728,24 @@ Deno.serve(async (req) => {
       defaultProvider: rows.find((r) => r.is_default)?.provider ?? null,
       freeAvailable: !!settings.free_ai_enabled && !!freeKey,
     })
-    if ('error' in plan) throw new HttpError(400, plan.error)
+    if ('error' in plan) {
+      throw new HttpError(
+        400,
+        payer === userId
+          ? plan.error
+          : `A recap runs on the AI keys of whoever recorded it. For them: ${plan.error}`,
+      )
+    }
     const keyOf = async (use: AiUse): Promise<Ai> => {
       if (use.source === 'free') return { ...use, key: freeKey, model: FREE_MODEL }
       const { data, error } = await admin.rpc('ai_key_for', {
-        p_user: userId,
+        p_user: payer,
         p_provider: use.provider,
       })
       if (error) throw error
       const key = (data as { api_key: string }[] | null)?.[0]?.api_key
       if (!key)
-        throw new HttpError(400, `Your ${LABELS[use.provider]} key is missing. Add it again.`)
+        throw new HttpError(400, `${whose} ${LABELS[use.provider]} key is missing. Add it again.`)
       return { ...use, key, model: CHAT_MODELS[use.provider] }
     }
     const listenAi = await keyOf(plan.listen)
@@ -743,13 +754,15 @@ Deno.serve(async (req) => {
     if ((listenAi.source === 'free' || writeAi.source === 'free') && !rec.free_ai) {
       const { data: left, error: quotaError } = await admin.rpc('charge_recording_free_ai', {
         p_recording: rec.id,
-        p_user: userId,
+        p_user: payer,
       })
       if (quotaError) throw quotaError
       if ((left as number) < 0) {
         throw new HttpError(
           429,
-          "You've used today's free questions. Add your own AI key in Settings → AI providers.",
+          payer === userId
+            ? "You've used today's free questions. Add your own AI key in Settings → AI providers."
+            : "The person who recorded this has used today's free questions. They can add their own AI key in Settings → AI providers.",
         )
       }
       rec.free_ai = true

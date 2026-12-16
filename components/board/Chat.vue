@@ -11,9 +11,18 @@ const props = defineProps<{ roster: RosterEntry[] }>()
 const auth = useAuthStore()
 const chat = useBoardChat()
 const board = useCampaignBoardOptional()
-/** Your own messages, or anyone's for the GM and their assistants (junk clean-up). */
+/** The table's GMs, whose messages an assistant may not delete. */
+const gmIds = computed(
+  () => new Set(props.roster.filter((r) => r.role === 'gm').map((r) => r.user_id)),
+)
+/**
+ * Your own messages; anyone's for the GM; for an assistant, the ones they can read except the
+ * GM's (junk clean-up). Mirrors the `messages_delete` policy. The chat only lists messages
+ * you can read, so that part needs no check here.
+ */
 function canRemove(m: Message) {
-  return m.sender_id === auth.userId || !!board?.canAssist.value
+  if (m.sender_id === auth.userId || board?.isGm.value) return true
+  return !!board?.canAssist.value && !gmIds.value.has(m.sender_id)
 }
 const draft = ref('')
 const canMessage = computed(() => auth.can('can_send_messages'))
