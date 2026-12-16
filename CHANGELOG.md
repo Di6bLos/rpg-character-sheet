@@ -79,8 +79,8 @@ against later work.
       party, Sync summons, initiative mode), change monster and hero HP and conditions, create
       and edit campaign NPCs (and add pool NPCs from the Library), and flip "Share dice with the
       table" (`set_campaign_share_dice`). Their console rolls stay private, like the GM's.
-- [x] Chat messages have a ⋯ **Delete message**: for your own messages, or for anyone's when
-      you can assist.
+- [x] Chat messages have a ⋯ **Delete message**: your own messages; anyone's for the GM; for an
+      assistant, the messages they can read except the GM's.
 - [x] Assistant tag on the party cards.
 - [x] `20261216120000_campaign_assistants.sql`: `campaign_members.assistant`,
       `private.can_assist_campaign`, `set_member_assistant`, `set_campaign_share_dice`. The
@@ -133,6 +133,12 @@ against later work.
 - [x] A full recap ran locally: two steps, the GM's "Session 1 recap" entry, audio deleted.
       A stack started before #142 answers 404 for `session-recap` ("Edge Function returned a
       non-2xx status code"); `supabase stop && supabase start` keeps the data and serves it.
+
+## 2026-12-16 — No automatic Claude review on PRs
+
+- Removed `.github/workflows/claude-code-review.yml`, which started a Claude review on every
+  pull request. The Claude GitHub app was taken off the repo, so the job could only fail. The
+  workflow is also disabled in GitHub, so branches that still have the file don't run it.
 
 ## 2026-12-15 — dev:local applies new migrations
 
