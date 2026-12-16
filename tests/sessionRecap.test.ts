@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  MIN_ATTEMPT_MS,
+  RECORDER_LEASE_MS,
+  attemptMs,
   campaignContext,
   canMove,
+  canRetryBy,
+  finishSteps,
+  recorderGone,
+  savedSummary,
   chatRecap,
   journalBody,
   mimeForName,
@@ -15,8 +22,13 @@ import {
   type RecapSummary,
 } from '~/supabase/functions/session-recap/recap'
 import {
+  EXPIRED_AUDIO,
+  KEEP_FAILED_MS,
   chunkPath,
+  cleanupFilter,
   expired,
+  interrupted,
+  invokeMayStillRun,
   extFor,
   formatElapsed,
   level,
@@ -83,8 +95,15 @@ describe('recorder display', () => {
   })
 
   it('labels each status, with the error when it failed', () => {
-    expect(recordingLabel({ status: 'processing', error: null })).toMatch(/few minutes/)
-    expect(recordingLabel({ status: 'failed', error: 'No key' })).toBe('Failed: No key')
+    expect(recordingLabel({ status: 'processing', error: null, audio_deleted: false })).toMatch(
+      /few minutes/,
+    )
+    expect(recordingLabel({ status: 'failed', error: 'No key', audio_deleted: false })).toBe(
+      'Failed: No key',
+    )
+    expect(recordingLabel({ status: 'failed', error: 'No key', audio_deleted: true })).toBe(
+      `Failed: ${EXPIRED_AUDIO}`,
+    )
   })
 
   it('lets a failed recording’s audio go after 7 days', () => {
@@ -194,5 +213,100 @@ describe('what the recap writes', () => {
         { transcript: 'B', notes: '' },
       ]),
     ).toBe('Session 3 recap\n\nA\n\nB')
+  })
+})
+
+describe('the recorder lease', () => {
+  const now = Date.parse('2026-12-16T12:00:00Z')
+  const ago = (ms: number) => new Date(now - ms).toISOString()
+
+  it('keeps a recording live while its tab renews the heartbeat', () => {
+    expect(recorderGone(ago(30_000), now)).toBe(false)
+    expect(interrupted({ status: 'recording', heartbeat_at: ago(30_000) }, now)).toBe(false)
+  })
+
+  it('calls it interrupted only once the lease has lapsed', () => {
+    expect(recorderGone(ago(RECORDER_LEASE_MS + 1), now)).toBe(true)
+    expect(recorderGone(null, now)).toBe(true)
+    expect(
+      interrupted({ status: 'recording', heartbeat_at: ago(RECORDER_LEASE_MS + 1) }, now),
+    ).toBe(true)
+    expect(interrupted({ status: 'failed', heartbeat_at: ago(RECORDER_LEASE_MS + 1) }, now)).toBe(
+      false,
+    )
+  })
+})
+
+describe('audio cleanup', () => {
+  it('asks for recapped rows and failed ones past keeping, by end or start time', () => {
+    const now = Date.parse('2026-12-16T12:00:00Z')
+    const cutoff = new Date(now - KEEP_FAILED_MS).toISOString()
+    expect(cleanupFilter(now)).toBe(
+      `status.eq.done,and(status.eq.failed,ended_at.lt.${cutoff}),and(status.eq.failed,ended_at.is.null,started_at.lt.${cutoff})`,
+    )
+  })
+})
+
+describe('an Edge Function call that errored', () => {
+  it('is left to the server lease unless the function itself answered', () => {
+    expect(invokeMayStillRun(undefined)).toBe(true)
+    expect(invokeMayStillRun(504)).toBe(true)
+    expect(invokeMayStillRun(500)).toBe(true)
+    expect(invokeMayStillRun(403)).toBe(false)
+    expect(invokeMayStillRun(409)).toBe(false)
+  })
+})
+
+describe('the step deadline', () => {
+  const deadline = 100_000
+
+  it('bounds each request by the time left', () => {
+    expect(attemptMs(deadline, 0, 55_000)).toBe(55_000)
+    expect(attemptMs(deadline, 80_000, 55_000)).toBe(20_000)
+    expect(attemptMs(deadline, deadline - MIN_ATTEMPT_MS + 1, 55_000)).toBe(0)
+    expect(attemptMs(deadline, deadline + 1, 55_000)).toBe(0)
+  })
+
+  it('retries only when an attempt still fits after the delay', () => {
+    expect(canRetryBy(deadline, 50_000, 2000)).toBe(true)
+    expect(canRetryBy(deadline, deadline - 4000, 2000)).toBe(false)
+  })
+})
+
+describe('finishing a recording', () => {
+  const fresh = {
+    status: 'processing' as const,
+    summary: null,
+    journal_entry_id: null,
+    chat_message_id: null,
+    audio_deleted: false,
+  }
+
+  it('writes everything, then deletes the audio last', () => {
+    expect(finishSteps(fresh)).toEqual(['summary', 'entry', 'transcript', 'chat', 'done', 'audio'])
+  })
+
+  it('reuses the summary, entry and chat message a failed finish already wrote', () => {
+    expect(
+      finishSteps({
+        ...fresh,
+        status: 'failed',
+        summary: { session: 3, summary },
+        journal_entry_id: 'entry',
+        chat_message_id: 'message',
+      }),
+    ).toEqual(['transcript', 'done', 'audio'])
+  })
+
+  it('only retries the audio deletion once the recap is done', () => {
+    expect(finishSteps({ ...fresh, status: 'done' })).toEqual(['audio'])
+    expect(finishSteps({ ...fresh, status: 'done', audio_deleted: true })).toEqual([])
+  })
+
+  it('reads a saved summary back, or none', () => {
+    expect(savedSummary({ session: 3, summary })).toEqual({ session: 3, summary })
+    expect(savedSummary(null)).toBeNull()
+    expect(savedSummary({ session: '3', summary })).toBeNull()
+    expect(savedSummary({ session: 3, summary: {} })).toBeNull()
   })
 })

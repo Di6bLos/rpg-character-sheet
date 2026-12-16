@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // The GM's session recorder (useSessionRecorder): before the campaign's first recording the GM
 // confirms they told the players; then Start, Pause / Resume and Stop with the elapsed time
-// and a level meter. Below, past recordings with their status: processing, a link to the
-// Journal recap, or the error with Retry while the audio is kept.
+// and a level meter; after Stop, pieces that would not upload wait for Retry or to be dropped.
+// Below, past recordings with their status: live in another tab, interrupted (its tab stopped
+// renewing the lease) with Make recap / Discard, processing, a link to the Journal recap, or
+// the error with Retry while the audio is kept.
 import type { SessionRecording } from '~/types'
-import { formatElapsed, recordingLabel } from '~/utils/sessionRecording'
+import { formatElapsed, interrupted, recordingLabel } from '~/utils/sessionRecording'
 
 const open = defineModel<boolean>({ required: true })
 
@@ -17,9 +19,25 @@ const saving = ref(false)
 const running = computed(() => rec.state.value === 'recording' || rec.state.value === 'paused')
 const otherLive = computed(() => rec.live.value && rec.state.value === 'idle')
 
-watch(open, (isOpen) => {
-  if (isOpen) void rec.loadRecordings()
-})
+const now = ref(Date.now())
+let refresh: ReturnType<typeof setInterval> | undefined
+
+async function reload(cleanup: boolean) {
+  await rec.loadRecordings(cleanup)
+  now.value = Date.now()
+}
+
+watch(
+  open,
+  (isOpen) => {
+    clearInterval(refresh)
+    if (!isOpen) return
+    void reload(true)
+    refresh = setInterval(() => void reload(false), 30_000)
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => clearInterval(refresh))
 
 async function confirmAndStart() {
   saving.value = true
@@ -46,12 +64,35 @@ function stepText(r: SessionRecording) {
 }
 
 const isCurrent = (r: SessionRecording) => rec.current.value?.id === r.id
+const isInterrupted = (r: SessionRecording) => !isCurrent(r) && interrupted(r, now.value)
+const elsewhere = (r: SessionRecording) =>
+  r.status === 'recording' && !isCurrent(r) && !isInterrupted(r)
 </script>
 
 <template>
   <UiDialog v-model="open" title="Session recorder" width="520px">
     <div class="recd">
-      <template v-if="!running && rec.state.value !== 'stopping'">
+      <div v-if="rec.state.value === 'unsent'" class="recd__live" role="alert">
+        <p class="recd__error">
+          <template v-if="rec.unsent.value">
+            {{ rec.unsent.value }} piece{{ rec.unsent.value === 1 ? '' : 's' }} of the recording
+            could not be uploaded. The recap waits until they are uploaded or you leave them out.
+          </template>
+          <template v-else>{{
+            rec.error.value || 'The recording could not be handed over.'
+          }}</template>
+        </p>
+        <div class="row recd__buttons">
+          <button v-if="rec.unsent.value" type="button" class="btn" @click="rec.retryUnsent()">
+            Try the upload again
+          </button>
+          <button type="button" class="btn btn--ghost" @click="rec.dropUnsent()">
+            {{ rec.unsent.value ? 'Make the recap without them' : 'Make the recap' }}
+          </button>
+        </div>
+      </div>
+
+      <template v-else-if="!running && rec.state.value !== 'stopping'">
         <p v-if="otherLive" class="recd__note recd__note--live" role="status">
           Another GM is recording this session.
         </p>
@@ -143,9 +184,10 @@ const isCurrent = (r: SessionRecording) => rec.current.value?.id === r.id
                 · {{ formatElapsed(r.duration_ms) }}</span
               >
               <p class="small" :class="r.status === 'failed' ? 'recd__error' : 'muted'">
-                <template v-if="r.status === 'recording' && !isCurrent(r)"
+                <template v-if="isInterrupted(r)"
                   >Interrupted: the recording stopped without Stop.</template
                 >
+                <template v-else-if="elsewhere(r)">Recording in another tab.</template>
                 <template v-else>{{ recordingLabel(r) }}</template>
                 <template v-if="r.status === 'processing' && stepText(r)">
                   · {{ stepText(r) }}</template
@@ -159,7 +201,7 @@ const isCurrent = (r: SessionRecording) => rec.current.value?.id === r.id
               @click="open = false"
               >Open recap</NuxtLink
             >
-            <template v-if="r.status === 'recording' && !isCurrent(r)">
+            <template v-if="isInterrupted(r)">
               <button type="button" class="btn btn--sm" @click="rec.finish(r)">Make recap</button>
               <button type="button" class="btn btn--ghost btn--sm" @click="rec.discard(r)">
                 Discard

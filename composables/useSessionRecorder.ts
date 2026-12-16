@@ -7,17 +7,24 @@ import { CAMPAIGN_BUCKET } from './useBoardItems'
 import {
   AUDIO_BITS_PER_SECOND,
   CHUNK_MS,
+  CLEANUP_PAGE,
+  HEARTBEAT_MS,
+  UPLOAD_ATTEMPTS,
   chunkPath,
-  expired,
+  cleanupFilter,
   extFor,
+  interrupted,
+  invokeMayStillRun,
   level,
   pickFormat,
 } from '~/utils/sessionRecording'
 
-export type RecorderState = 'idle' | 'starting' | 'recording' | 'paused' | 'stopping'
+export type RecorderState = 'idle' | 'starting' | 'recording' | 'paused' | 'stopping' | 'unsent'
 
 const COLUMNS =
-  'id, campaign_id, gm_id, status, mime, started_at, ended_at, duration_ms, chunk_count, journal_entry_id, error, audio_deleted'
+  'id, campaign_id, gm_id, status, mime, started_at, heartbeat_at, ended_at, duration_ms, chunk_count, journal_entry_id, error, audio_deleted'
+/** How long a call that errored in transit is waited on before the GM is told to check back. */
+const RECONCILE_MS = 5 * 60_000
 
 function micMessage(err: unknown): string {
   const name = (err as { name?: string })?.name
@@ -36,8 +43,12 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
  * (`campaigns.recording_since`, re-read on a `recording` broadcast and on every reconnect, so
  * a board opened mid-session shows it too). The GM records: the microphone goes through a
  * MediaRecorder restarted every `CHUNK_MS`, so each chunk is a file of its own, uploaded to
- * campaign-files/{campaign}/recordings/{recording}/ as it ends; Stop hands the recording to
- * the `session-recap` Edge Function, called step by step until the recap is in the Journal.
+ * campaign-files/{campaign}/recordings/{recording}/ as it ends. The table's indicator goes up
+ * before the microphone records, and the recording tab renews `heartbeat_at` while it holds
+ * the recording, so other tabs see it as live rather than interrupted. A chunk that will not
+ * upload is kept for Retry, and Stop waits until each one is uploaded or the GM drops it,
+ * then hands the recording to the `session-recap` Edge Function, called step by step until
+ * the recap is in the Journal.
  */
 function createRecorder() {
   const { campaignId, campaign, gmControls } = useCampaignBoard()
@@ -52,6 +63,7 @@ function createRecorder() {
   const meter = ref(0)
   const error = ref('')
   const progress = ref<Record<string, { done: number; steps: number }>>({})
+  const unsent = ref(0)
   const noticeGiven = computed(() => !!campaign.value?.recording_notice_at)
 
   let channel: RealtimeChannel | null = null
@@ -61,12 +73,18 @@ function createRecorder() {
   let analyser: AnalyserNode | null = null
   let frame = 0
   let ticker: ReturnType<typeof setInterval> | undefined
+  let heartbeat: ReturnType<typeof setInterval> | undefined
   let format = { mime: '', ext: 'webm' }
   let chunkNo = 0
   let chunkStartedMs = 0
   let runStart = 0
   let banked = 0
-  let uploads: Promise<void> = Promise.resolve()
+  let stoppedMs = 0
+  let uploaded = 0
+  let uploads: Promise<unknown> = Promise.resolve()
+  let startGen = 0
+  let disposed = false
+  const pending = new Map<number, Blob>()
   const processing = new Set<string>()
 
   async function readLive() {
@@ -100,14 +118,55 @@ function createRecorder() {
 
   // --- The GM's list ---------------------------------------------------------------------
 
+  /** Deletes a recording's audio, throwing unless storage confirms it. */
   async function removeAudio(r: Pick<SessionRecording, 'id' | 'campaign_id'>) {
     const folder = `${r.campaign_id}/recordings/${r.id}`
-    const { data } = await supabase.storage.from(CAMPAIGN_BUCKET).list(folder, { limit: 1000 })
+    const bucket = supabase.storage.from(CAMPAIGN_BUCKET)
+    const { data, error: listError } = await bucket.list(folder, { limit: 1000 })
+    if (listError) throw listError
     const paths = (data ?? []).map((f) => `${folder}/${f.name}`)
-    if (paths.length) await supabase.storage.from(CAMPAIGN_BUCKET).remove(paths)
+    if (!paths.length) return
+    const { error: removeError } = await bucket.remove(paths)
+    if (removeError) throw removeError
   }
 
-  async function loadRecordings() {
+  /** Deletes the audio of every recapped or long-failed recording, a page at a time. */
+  async function cleanupAudio() {
+    let after = ''
+    let failed = 0
+    for (;;) {
+      let query = supabase
+        .from('session_recordings')
+        .select('id, campaign_id')
+        .eq('campaign_id', campaignId.value)
+        .eq('audio_deleted', false)
+        .or(cleanupFilter(Date.now()))
+        .order('id')
+        .limit(CLEANUP_PAGE)
+      if (after) query = query.gt('id', after)
+      const { data, error: listError } = await query
+      if (listError) throw listError
+      const rows = (data ?? []) as Pick<SessionRecording, 'id' | 'campaign_id'>[]
+      for (const r of rows) {
+        try {
+          await removeAudio(r)
+          const { error: flagError } = await supabase
+            .from('session_recordings')
+            .update({ audio_deleted: true })
+            .eq('id', r.id)
+          if (flagError) throw flagError
+          patchLocal(r.id, { audio_deleted: true })
+        } catch {
+          failed++
+        }
+      }
+      if (rows.length < CLEANUP_PAGE) break
+      after = rows[rows.length - 1]!.id
+    }
+    if (failed) throw new Error(`The audio of ${failed} old recording(s) could not be deleted yet.`)
+  }
+
+  async function loadRecordings(cleanup = true) {
     if (!gmControls.value) return
     const { data, error: loadError } = await supabase
       .from('session_recordings')
@@ -116,18 +175,10 @@ function createRecorder() {
       .order('started_at', { ascending: false })
       .limit(20)
     if (loadError) return snackbar.error(loadError, 'Could not load the session recordings')
-    const rows = (data ?? []) as SessionRecording[]
-    const now = Date.now()
-    for (const r of rows.filter((x) => !x.audio_deleted && expired(x, now))) {
-      await removeAudio(r)
-      const error = 'The audio was deleted after 7 days.'
-      await supabase
-        .from('session_recordings')
-        .update({ audio_deleted: true, error })
-        .eq('id', r.id)
-      Object.assign(r, { audio_deleted: true, error })
+    recordings.value = (data ?? []) as SessionRecording[]
+    if (cleanup) {
+      await cleanupAudio().catch((err) => snackbar.error(err, 'Could not delete old audio'))
     }
-    recordings.value = rows
   }
 
   function patchLocal(id: string, patch: Partial<SessionRecording>) {
@@ -142,24 +193,62 @@ function createRecorder() {
     return banked + (state.value === 'recording' ? performance.now() - runStart : 0)
   }
 
+  /** Uploads one chunk; one that keeps failing stays in `pending` for Retry. */
   async function uploadChunk(rec: SessionRecording, n: number, blob: Blob) {
     const path = chunkPath(rec.campaign_id, rec.id, n, extFor(blob.type || format.mime))
-    for (let attempt = 0; ; attempt++) {
+    for (let attempt = 1; ; attempt++) {
       const { error: upError } = await supabase.storage
         .from(CAMPAIGN_BUCKET)
         .upload(path, blob, { contentType: blob.type || 'audio/webm', upsert: true })
       if (!upError) break
-      if (attempt >= 4) {
-        snackbar.error(upError, 'A piece of the recording could not be uploaded')
+      if (attempt >= UPLOAD_ATTEMPTS) {
+        pending.set(n, blob)
+        unsent.value = pending.size
+        snackbar.error(
+          upError,
+          'A piece of the recording could not be uploaded; it is kept for Retry',
+        )
         return
       }
-      await wait(2000 * (attempt + 1))
+      await wait(2000 * attempt)
     }
+    pending.delete(n)
+    unsent.value = pending.size
+    uploaded++
     await supabase
       .from('session_recordings')
-      .update({ chunk_count: n, duration_ms: Math.round(elapsedNow()) })
+      .update({ chunk_count: uploaded, duration_ms: Math.round(elapsedNow()) })
       .eq('id', rec.id)
-    patchLocal(rec.id, { chunk_count: n })
+    patchLocal(rec.id, { chunk_count: uploaded })
+  }
+
+  async function retryPending(rec: SessionRecording) {
+    for (const [n, blob] of [...pending].sort((a, b) => a[0] - b[0])) {
+      await uploadChunk(rec, n, blob)
+    }
+  }
+
+  function startHeartbeat(id: string) {
+    clearInterval(heartbeat)
+    heartbeat = setInterval(() => {
+      void supabase
+        .from('session_recordings')
+        .update({ heartbeat_at: new Date().toISOString() })
+        .eq('id', id)
+        .eq('status', 'recording')
+        .then(({ error: beatError }) => {
+          if (beatError) console.warn('Recording heartbeat failed', beatError.message)
+        })
+    }, HEARTBEAT_MS)
+  }
+
+  function stopHeartbeat() {
+    clearInterval(heartbeat)
+    heartbeat = undefined
+  }
+
+  async function deleteRow(id: string) {
+    await supabase.from('session_recordings').delete().eq('id', id)
   }
 
   function startChunk(rec: SessionRecording) {
@@ -226,6 +315,7 @@ function createRecorder() {
     await store.update(campaignId.value, { recording_notice_at: new Date().toISOString() })
   }
 
+  /** Start: microphone, then the recording row, then the table's sign, and only then record. */
   async function start() {
     if (state.value !== 'idle' || !gmControls.value) return
     error.value = ''
@@ -233,20 +323,34 @@ function createRecorder() {
       error.value = 'This browser cannot record audio.'
       return
     }
+    const gen = ++startGen
+    const cancelled = () => gen !== startGen
     state.value = 'starting'
+    let acquired: MediaStream
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      acquired = await navigator.mediaDevices.getUserMedia({ audio: true })
     } catch (err) {
+      if (cancelled()) return
       error.value = micMessage(err)
       state.value = 'idle'
       return
     }
+    if (cancelled()) {
+      acquired.getTracks().forEach((t) => t.stop())
+      return
+    }
+    stream = acquired
     format = pickFormat((m) => MediaRecorder.isTypeSupported(m))
     const { data, error: insertError } = await supabase
       .from('session_recordings')
       .insert({ campaign_id: campaignId.value, mime: format.mime || 'audio/webm' })
       .select(COLUMNS)
       .single()
+    if (cancelled()) {
+      releaseMic()
+      if (data) await deleteRow((data as SessionRecording).id)
+      return
+    }
     if (insertError || !data) {
       releaseMic()
       state.value = 'idle'
@@ -257,24 +361,41 @@ function createRecorder() {
       return
     }
     const rec = data as SessionRecording
+    try {
+      await setLive(true)
+    } catch (err) {
+      releaseMic()
+      await deleteRow(rec.id)
+      if (cancelled()) return
+      state.value = 'idle'
+      error.value = `The table’s “Recording” sign could not be shown, so nothing was recorded. ${
+        err instanceof Error ? err.message : ''
+      }`.trim()
+      return
+    }
+    if (cancelled()) {
+      releaseMic()
+      await deleteRow(rec.id)
+      await setLive(false).catch(() => undefined)
+      return
+    }
     current.value = rec
     recordings.value = [rec, ...recordings.value]
     chunkNo = 0
     banked = 0
+    uploaded = 0
+    pending.clear()
+    unsent.value = 0
     uploads = Promise.resolve()
     runStart = performance.now()
     state.value = 'recording'
     startChunk(rec)
     startMeter()
+    startHeartbeat(rec.id)
     ticker = setInterval(() => {
       elapsedMs.value = elapsedNow()
       rotate()
     }, 500)
-    try {
-      await setLive(true)
-    } catch (err) {
-      snackbar.error(err, 'Could not show the recording indicator to the table')
-    }
   }
 
   function pause() {
@@ -295,7 +416,7 @@ function createRecorder() {
   async function stop() {
     const rec = current.value
     if (!rec || (state.value !== 'recording' && state.value !== 'paused')) return
-    const duration = Math.round(elapsedNow())
+    stoppedMs = Math.round(elapsedNow())
     state.value = 'stopping'
     const last = recorder
     if (last && last.state !== 'inactive') {
@@ -307,17 +428,62 @@ function createRecorder() {
     releaseMic()
     await uploads
     await setLive(false).catch((err) => snackbar.error(err, 'Could not clear the indicator'))
+    if (pending.size) await retryPending(rec)
+    if (pending.size) {
+      state.value = 'unsent'
+      if (disposed) stopHeartbeat()
+      return
+    }
+    await handOver(rec)
+  }
+
+  /** Ends the recording row and starts the recap; on failure the GM can try again. */
+  async function handOver(rec: SessionRecording) {
     const ended = {
       status: 'processing' as const,
       ended_at: new Date().toISOString(),
-      duration_ms: duration,
+      duration_ms: stoppedMs,
     }
-    await supabase.from('session_recordings').update(ended).eq('id', rec.id)
+    const { error: endError } = await supabase
+      .from('session_recordings')
+      .update(ended)
+      .eq('id', rec.id)
+    if (endError) {
+      state.value = 'unsent'
+      error.value = endError.message
+      if (disposed) stopHeartbeat()
+      return
+    }
+    stopHeartbeat()
     patchLocal(rec.id, ended)
     current.value = null
     state.value = 'idle'
+    error.value = ''
     elapsedMs.value = 0
     void process(rec.id)
+  }
+
+  /** After Stop: upload the pieces that failed again, then make the recap if they all went. */
+  async function retryUnsent() {
+    const rec = current.value
+    if (!rec || state.value !== 'unsent') return
+    state.value = 'stopping'
+    await retryPending(rec)
+    if (pending.size) {
+      state.value = 'unsent'
+      return
+    }
+    await handOver(rec)
+  }
+
+  /** After Stop: make the recap without the pieces that would not upload. */
+  async function dropUnsent() {
+    const rec = current.value
+    if (!rec || state.value !== 'unsent') return
+    pending.clear()
+    unsent.value = 0
+    state.value = 'stopping'
+    await handOver(rec)
   }
 
   /** Runs the Edge Function's steps until the recap is written or a step fails. */
@@ -326,6 +492,7 @@ function createRecorder() {
     processing.add(id)
     patchLocal(id, { status: 'processing', error: null })
     let first = true
+    let stalledSince: number | null = null
     try {
       for (;;) {
         const { data, error: invokeError } = await supabase.functions.invoke('session-recap', {
@@ -334,13 +501,16 @@ function createRecorder() {
         first = false
         if (invokeError) {
           const message = await functionError(invokeError)
-          await supabase
-            .from('session_recordings')
-            .update({ status: 'failed', error: message, locked_until: null })
-            .eq('id', id)
-            .eq('status', 'processing')
-          throw new Error(message)
+          const status = (invokeError as { context?: { status?: number } }).context?.status
+          if (!invokeMayStillRun(status)) throw new Error(message)
+          stalledSince ??= Date.now()
+          if (Date.now() - stalledSince > RECONCILE_MS) {
+            throw new Error(`${message} The recap may still finish; check back in a few minutes.`)
+          }
+          await wait(10_000)
+          continue
         }
+        stalledSince = null
         const result = data as {
           status: string
           busy?: boolean
@@ -371,28 +541,56 @@ function createRecorder() {
     await process(r.id, r.status === 'failed')
   }
 
+  /** A live row nobody holds any more (`interrupted`): fresh data decides, not the list. */
+  async function stillInterrupted(r: SessionRecording) {
+    const { data, error: readError } = await supabase
+      .from('session_recordings')
+      .select(COLUMNS)
+      .eq('id', r.id)
+      .maybeSingle()
+    if (readError) throw readError
+    const row = data as SessionRecording | null
+    if (row && row.status === 'recording' && !interrupted(row, Date.now())) {
+      patchLocal(r.id, row)
+      throw new Error('This recording is still running.')
+    }
+    return row
+  }
+
   /** A recording whose tab closed mid-session: recap what was uploaded. */
   async function finish(r: SessionRecording) {
-    await supabase
-      .from('session_recordings')
-      .update({ status: 'processing', ended_at: new Date().toISOString() })
-      .eq('id', r.id)
+    try {
+      if (!(await stillInterrupted(r))) return void (await loadRecordings(false))
+      const { error: endError } = await supabase
+        .from('session_recordings')
+        .update({ status: 'processing', ended_at: new Date().toISOString() })
+        .eq('id', r.id)
+        .eq('status', 'recording')
+      if (endError) throw endError
+    } catch (err) {
+      return snackbar.error(err, 'Could not make the recap')
+    }
     await setLive(false).catch(() => undefined)
     await process(r.id)
   }
 
   async function discard(r: SessionRecording) {
-    await removeAudio(r)
-    const { error: delError } = await supabase.from('session_recordings').delete().eq('id', r.id)
-    if (delError) return snackbar.error(delError, 'Could not discard the recording')
+    try {
+      if (r.status === 'recording' && !(await stillInterrupted(r))) {
+        return void (await loadRecordings(false))
+      }
+      await removeAudio(r)
+      const { error: delError } = await supabase.from('session_recordings').delete().eq('id', r.id)
+      if (delError) throw delError
+    } catch (err) {
+      return snackbar.error(err, 'Could not discard the recording')
+    }
     if (r.status === 'recording') await setLive(false).catch(() => undefined)
     recordings.value = recordings.value.filter((x) => x.id !== r.id)
   }
 
   function warnUnload(event: BeforeUnloadEvent) {
-    if (state.value === 'recording' || state.value === 'paused' || state.value === 'stopping') {
-      event.preventDefault()
-    }
+    if (state.value !== 'idle' && state.value !== 'starting') event.preventDefault()
   }
 
   onMounted(() => {
@@ -407,7 +605,13 @@ function createRecorder() {
     void loadRecordings()
   })
   onBeforeUnmount(() => {
+    disposed = true
     window.removeEventListener('beforeunload', warnUnload)
+    if (state.value === 'starting') {
+      startGen++
+      state.value = 'idle'
+    }
+    if (state.value === 'unsent') stopHeartbeat()
     const done =
       state.value === 'recording' || state.value === 'paused' ? stop() : Promise.resolve()
     void done.finally(() => {
@@ -425,12 +629,15 @@ function createRecorder() {
     meter: readonly(meter),
     error,
     progress: readonly(progress),
+    unsent: readonly(unsent),
     noticeGiven,
     confirmNotice,
     start,
     pause,
     resume,
     stop,
+    retryUnsent,
+    dropUnsent,
     retry,
     finish,
     discard,

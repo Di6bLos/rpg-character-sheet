@@ -88,6 +88,7 @@ export interface SessionRecording {
   status: RecordingStatus
   mime: string
   started_at: string
+  heartbeat_at: string
   ended_at: string | null
   duration_ms: number
   chunk_count: number

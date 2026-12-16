@@ -2,7 +2,8 @@
 // The session recorder's place on the board bars (Bar, PhoneBar). Players and watchers see a
 // "● Recording" chip while the GM records. The GM gets a button that opens the recorder
 // (RecorderDialog): "Record" when idle, the elapsed time while recording, and a count of
-// recaps still processing. Compact (phone): the chip and button shrink to a dot and the time.
+// recaps still processing; it opens by itself when pieces of a stopped recording wait for Retry.
+// Compact (phone): the chip and button shrink to a dot and the time.
 import { formatElapsed } from '~/utils/sessionRecording'
 
 defineProps<{ compact?: boolean }>()
@@ -15,6 +16,12 @@ const busy = computed(
   () => rec?.recordings.value.filter((r) => r.status === 'processing').length ?? 0,
 )
 const running = computed(() => rec?.state.value === 'recording' || rec?.state.value === 'paused')
+watch(
+  () => rec?.state.value,
+  (state) => {
+    if (state === 'unsent') open.value = true
+  },
+)
 </script>
 
 <template>
