@@ -69,11 +69,15 @@ function migrate() {
     for (const line of applied) console.log(line)
     return
   }
-  if (out.includes('MigrationMissingLocalError')) {
+  // The CLI prints this as JSON or as text depending on the terminal; both suggest a repair.
+  const ahead = out.match(/migration repair --local --status reverted \d+/g) ?? []
+  if (out.includes('MigrationMissingLocalError') || ahead.length) {
     console.warn(
       'The local database has migrations this checkout does not (from another branch), so ' +
-        'none were applied. If pages fail to load, `supabase db reset` rebuilds it from this ' +
-        'checkout (and `npm run dev:local` seeds it again).',
+        "the CLI applied none of this checkout's new ones. If pages fail to load, either " +
+        'unmark those (the schema stays) and run this again:\n' +
+        ahead.map((cmd) => `  supabase ${cmd}`).join('\n') +
+        '\nor rebuild the database from this checkout with `supabase db reset`.',
     )
     return
   }
