@@ -26,6 +26,30 @@ VITE_SUPABASE_URL=https://your-project-ref.supabase.co
 VITE_SUPABASE_ANON_KEY=your-anon-key
 ```
 
+### Local testing
+
+`npm run dev:local` starts the local Supabase stack, seeds test accounts and serves
+http://localhost:3100. The accounts exist in the local stack only.
+
+All test accounts use the password `testpass123`. The first three also have one-click buttons
+on the sign-in page:
+
+| Role   | Email               |
+| ------ | ------------------- |
+| Admin  | `admin@test.local`  |
+| GM     | `gm@test.local`     |
+| Player | `player@test.local` |
+
+More players, seated at the Nimble campaign "Test Table" (sign in with the form):
+
+| Player | Email               |
+| ------ | ------------------- |
+| Bram   | `bram@test.local`   |
+| Wren   | `wren@test.local`   |
+| Thorne | `thorne@test.local` |
+| Sable  | `sable@test.local`  |
+| Lark   | `lark@test.local`   |
+
 ## Database
 
 The schema, row-level security policies, storage buckets and realtime setup are in `supabase/migrations/`.
@@ -47,14 +71,15 @@ update public.profiles set role = 'admin' where handle = '<username>';
 
 ## Scripts
 
-| Command | What it does |
-|---|---|
-| `npm run dev` | Dev server |
-| `npm run build` | Production build |
-| `npm run type-check` | TypeScript check |
-| `npm run lint` | Oxlint, then ESLint |
-| `npm run test` | Unit tests for the rules logic |
-| `npm run format` | Prettier |
+| Command              | What it does                      |
+| -------------------- | --------------------------------- |
+| `npm run dev`        | Dev server                        |
+| `npm run dev:local`  | Local stack, test accounts, :3100 |
+| `npm run build`      | Production build                  |
+| `npm run type-check` | TypeScript check                  |
+| `npm run lint`       | Oxlint, then ESLint               |
+| `npm run test`       | Unit tests for the rules logic    |
+| `npm run format`     | Prettier                          |
 
 ## Design
 
