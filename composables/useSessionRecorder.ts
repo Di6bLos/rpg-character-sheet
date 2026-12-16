@@ -111,7 +111,7 @@ function createRecorder() {
   }
 
   async function setLive(on: boolean) {
-    await store.update(campaignId.value, { recording_since: on ? new Date().toISOString() : null })
+    await store.setRecording(campaignId.value, on)
     live.value = on
     nudge()
   }
@@ -312,7 +312,7 @@ function createRecorder() {
   }
 
   async function confirmNotice() {
-    await store.update(campaignId.value, { recording_notice_at: new Date().toISOString() })
+    await store.confirmRecordingNotice(campaignId.value)
   }
 
   /** Start: microphone, then the recording row, then the table's sign, and only then record. */

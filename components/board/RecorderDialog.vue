@@ -11,7 +11,7 @@ import { formatElapsed, interrupted, recordingLabel } from '~/utils/sessionRecor
 const open = defineModel<boolean>({ required: true })
 
 const rec = useSessionRecorder()!
-const { base } = useCampaignBoard()
+const { base, isGm } = useCampaignBoard()
 const snackbar = useSnackbarStore()
 
 const told = ref(false)
@@ -94,14 +94,21 @@ const elsewhere = (r: SessionRecording) =>
 
       <template v-else-if="!running && rec.state.value !== 'stopping'">
         <p v-if="otherLive" class="recd__note recd__note--live" role="status">
-          Another GM is recording this session.
+          Someone else is already recording this session.
         </p>
         <template v-else>
-          <p class="recd__note">
+          <p v-if="isGm" class="recd__note">
             Record the table’s audio and Gemini writes a recap into the Journal (only you see it
             until you share it) and posts a short version to party chat. Your browser will ask to
             use the microphone. The audio goes to your campaign’s private storage in 5-minute pieces
-            that only GMs can open, and is deleted once the recap is written.
+            that only you and your assistants can open, and is deleted once the recap is written.
+          </p>
+          <p v-else class="recd__note">
+            Record the table’s audio and Gemini writes a recap into the GM’s Journal (the GM decides
+            when to share it) and posts a short version to party chat. It uses your own Gemini key,
+            or a free Scribe question. Your browser will ask to use the microphone. The audio goes
+            to the campaign’s private storage in 5-minute pieces that only the GM and assistants can
+            open, and is deleted once the recap is written.
           </p>
           <label v-if="!rec.noticeGiven.value" class="recd__consent">
             <input v-model="told" type="checkbox" />
@@ -195,12 +202,13 @@ const elsewhere = (r: SessionRecording) =>
               </p>
             </div>
             <NuxtLink
-              v-if="r.status === 'done' && r.journal_entry_id"
+              v-if="isGm && r.status === 'done' && r.journal_entry_id"
               :to="`${base}/journal/log?entry=${r.journal_entry_id}`"
               class="btn btn--ghost btn--sm"
               @click="open = false"
               >Open recap</NuxtLink
             >
+            <span v-else-if="r.status === 'done'" class="small muted">In the GM’s Journal</span>
             <template v-if="isInterrupted(r)">
               <button type="button" class="btn btn--sm" @click="rec.finish(r)">Make recap</button>
               <button type="button" class="btn btn--ghost btn--sm" @click="rec.discard(r)">

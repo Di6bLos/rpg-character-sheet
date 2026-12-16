@@ -306,6 +306,23 @@ async function deleteAudio(admin: SupabaseClient, rec: Recording, folder: string
   return !flagError
 }
 
+/**
+ * Who the recap Journal entry belongs to: the campaign's GM, not the assistant who recorded
+ * (`gm_id`). A 'gm' entry is read by its author and the GM, so this keeps recaps GM-only.
+ */
+async function campaignGm(admin: SupabaseClient, rec: Recording): Promise<string> {
+  const { data, error } = await admin
+    .from('campaign_members')
+    .select('user_id')
+    .eq('campaign_id', rec.campaign_id)
+    .eq('role', 'gm')
+    .order('joined_at', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  return (data?.user_id as string | undefined) ?? rec.gm_id
+}
+
 async function finish(
   admin: SupabaseClient,
   rec: Recording,
@@ -354,11 +371,12 @@ async function finish(
 
   let entryId = rec.journal_entry_id
   if (!entryId) {
+    const author = await campaignGm(admin, rec)
     const { data: entry, error: entryError } = await admin
       .from('journal_entries')
       .insert({
         campaign_id: rec.campaign_id,
-        author_id: rec.gm_id,
+        author_id: author,
         section: 'log',
         title,
         body: journalBody(summary),
@@ -448,7 +466,7 @@ Deno.serve(async (req) => {
       .select(COLUMNS)
       .eq('id', body.recordingId)
       .maybeSingle()
-    if (!row) throw new HttpError(403, 'Only the GM can process this recording.')
+    if (!row) throw new HttpError(403, 'Only the GM or an assistant can process this recording.')
     const current = row as Recording
     const folder = `${current.campaign_id}/recordings/${current.id}`
 

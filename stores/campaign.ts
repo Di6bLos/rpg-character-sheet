@@ -231,17 +231,7 @@ export const useCampaignStore = defineStore('campaign', () => {
 
   async function update(
     campaignId: string,
-    patch: Partial<
-      Pick<
-        Campaign,
-        | 'name'
-        | 'pitch'
-        | 'next_session_at'
-        | 'share_dice'
-        | 'recording_notice_at'
-        | 'recording_since'
-      >
-    >,
+    patch: Partial<Pick<Campaign, 'name' | 'pitch' | 'next_session_at' | 'share_dice'>>,
   ) {
     const { error } = await supabase.from('campaigns').update(patch).eq('id', campaignId)
     if (error) throw error
@@ -274,6 +264,27 @@ export const useCampaignStore = defineStore('campaign', () => {
     if (error) throw error
     const c = byId(campaignId)
     if (c) c.share_dice = on
+  }
+
+  /** The "● Recording" sign, open to assistants too (`set_campaign_recording`). */
+  async function setRecording(campaignId: string, on: boolean) {
+    const { error } = await supabase.rpc('set_campaign_recording', {
+      p_campaign: campaignId,
+      p_on: on,
+    })
+    if (error) throw error
+    const c = byId(campaignId)
+    if (c) c.recording_since = on ? (c.recording_since ?? new Date().toISOString()) : null
+  }
+
+  /** "I've told the players", before a campaign's first recording (`confirm_recording_notice`). */
+  async function confirmRecordingNotice(campaignId: string) {
+    const { data, error } = await supabase.rpc('confirm_recording_notice', {
+      p_campaign: campaignId,
+    })
+    if (error) throw error
+    const c = byId(campaignId)
+    if (c) c.recording_notice_at = (data as string | null) ?? new Date().toISOString()
   }
 
   async function removeMember(campaignId: string, userId: string) {
@@ -354,6 +365,8 @@ export const useCampaignStore = defineStore('campaign', () => {
     removeMember,
     setAssistant,
     setShareDice,
+    setRecording,
+    confirmRecordingNotice,
     removeCampaign,
     reset,
   }

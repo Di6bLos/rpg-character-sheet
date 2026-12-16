@@ -90,10 +90,19 @@ against later work.
       rewritten from their live definitions. Hidden journal entries and images, invites, roles,
       campaign settings and the Scribe's GM context stay GM-only.
 - [x] Local seed: wren assists at Test Table.
-- [ ] Apply `20261216120000_campaign_assistants.sql` to the hosted project.
-- [ ] Once PR #142 (session recorder) is on stage, let assistants start and stop recordings:
-      `session_recordings` RLS, the `recordings/` storage policies, the `session-recap` caller
-      check, and the recap entry authored as the GM so it stays GM-only.
+- [ ] Apply `20261216120000_campaign_assistants.sql` to the hosted project (before
+      `20261216130000`).
+- [x] Assistants record sessions too (`20261216130000_assistant_recorder.sql`). The
+      `session_recordings` rules and the `recordings/` storage rules are widened to
+      `can_assist_campaign`; the "● Recording" sign and the consent note go through
+      `set_campaign_recording` and `confirm_recording_notice`. `session-recap` writes the recap
+      entry as the campaign's GM, so it stays GM-only, and runs on the recorder's Gemini key.
+      The assistant's dialog explains this and shows "In the GM's Journal" in place of Open
+      recap.
+- [ ] Apply `20261212120000_session_recordings.sql` and `20261216130000_assistant_recorder.sql`
+      to the hosted project, and deploy `session-recap`.
+- [ ] Try a full recap on a stack whose edge runtime serves `session-recap` (the local one
+      here predates it: Stop worked, the function call was a 404).
 
 ## 2026-12-15 — dev:local applies new migrations
 
