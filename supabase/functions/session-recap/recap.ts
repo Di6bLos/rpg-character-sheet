@@ -15,6 +15,29 @@ export function canMove(from: RecordingStatus, to: RecordingStatus): boolean {
   return MOVES[from].includes(to)
 }
 
+/** How long a recording tab's heartbeat holds the recording before others call it interrupted. */
+export const RECORDER_LEASE_MS = 3 * 60_000
+
+export function recorderGone(heartbeatAt: string | null, now: number): boolean {
+  return !heartbeatAt || now - new Date(heartbeatAt).getTime() > RECORDER_LEASE_MS
+}
+
+/** One call's whole budget, inside the gateway's 150 s. */
+export const STEP_BUDGET_MS = 130_000
+/** Below this a request is not worth starting. */
+export const MIN_ATTEMPT_MS = 3_000
+
+/** How long the next request may run before the step's deadline: 0 when there is no time left. */
+export function attemptMs(deadline: number, now: number, cap: number): number {
+  const left = Math.min(cap, deadline - now)
+  return left >= MIN_ATTEMPT_MS ? left : 0
+}
+
+/** Whether a retry after `delay` still leaves time for an attempt. */
+export function canRetryBy(deadline: number, now: number, delay: number): boolean {
+  return deadline - now - delay >= MIN_ATTEMPT_MS
+}
+
 /** Chunks per transcription call: at 5 minutes a chunk, 10 minutes of audio. */
 export const CHUNKS_PER_PART = 2
 /** Past this many characters of transcript the summary works from each part's notes. */
@@ -211,6 +234,44 @@ export function chatRecap(session: number, s: RecapSummary, max = MAX_CHAT): str
   const head = `Session ${session} recap: `
   const text = `${head}${s.recap}`
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
+}
+
+/** What a recording's `summary` checkpoint holds: the session number and Gemini's summary. */
+export interface SavedSummary {
+  session: number
+  summary: RecapSummary
+}
+
+export function savedSummary(value: unknown): SavedSummary | null {
+  const v = value as Partial<SavedSummary> | null
+  if (!v || typeof v.session !== 'number' || !v.summary || typeof v.summary.recap !== 'string') {
+    return null
+  }
+  return v as SavedSummary
+}
+
+export interface FinishCheckpoints {
+  status: RecordingStatus
+  summary: unknown
+  journal_entry_id: string | null
+  chat_message_id: string | null
+  audio_deleted: boolean
+}
+
+export type FinishStep = 'summary' | 'entry' | 'transcript' | 'chat' | 'done' | 'audio'
+
+/** What finishing a recording still has to do, so a retry reuses what an earlier call wrote. */
+export function finishSteps(c: FinishCheckpoints): FinishStep[] {
+  const steps: FinishStep[] = []
+  if (c.status !== 'done') {
+    if (!savedSummary(c.summary)) steps.push('summary')
+    if (!c.journal_entry_id) steps.push('entry')
+    steps.push('transcript')
+    if (!c.chat_message_id) steps.push('chat')
+    steps.push('done')
+  }
+  if (!c.audio_deleted) steps.push('audio')
+  return steps
 }
 
 export function sessionTitle(session: number): string {

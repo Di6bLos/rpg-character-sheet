@@ -3,31 +3,33 @@
 // recording). Each call does one step and says what is left, so no call runs long: it
 // transcribes the next part (a few chunks, sent through Gemini's Files API), and once every
 // part is transcribed it writes the summary, the "Session N recap" Journal entry (GM-only,
-// the transcript attached), the chat recap, and deletes the audio. A failed step marks the
-// recording failed and keeps the audio for a retry (body { retry: true }). GEMINI_API_BASE
-// points it at another Gemini endpoint, such as a local mock for testing.
+// the transcript attached), the chat recap, and deletes the audio. Each of those is saved on
+// the recording as it is written, so a retried finish reuses them; the audio goes only once
+// they are all in, and `audio_deleted` is set only once it is gone. Every request a call makes
+// runs inside one deadline under the gateway's 150 s. A failed step marks the recording failed
+// and keeps the audio for a retry (body { retry: true }), giving a free question back to
+// whoever it was taken from. GEMINI_API_BASE points it at another Gemini endpoint, such as a
+// local mock for testing.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.98.0'
-import {
-  CHAT_MODELS,
-  HttpError,
-  cors,
-  fetchWithRetry,
-  json,
-  providerError,
-  type RetryOptions,
-} from '../_shared/ai.ts'
+import { CHAT_MODELS, HttpError, cors, json, providerError } from '../_shared/ai.ts'
 import { freeAgentError, pickKeySource } from '../lore-master/context.ts'
 import {
+  STEP_BUDGET_MS,
   SUMMARY_SCHEMA,
   TRANSCRIPT_SCHEMA,
+  attemptMs,
   campaignContext,
   canMove,
+  canRetryBy,
   chatRecap,
   journalBody,
   mimeForName,
   parsePart,
   parseSummary,
+  finishSteps,
   planParts,
+  recorderGone,
+  savedSummary,
   sessionTitle,
   summaryInput,
   summaryPrompt,
@@ -42,8 +44,10 @@ const API = Deno.env.get('GEMINI_API_BASE') || 'https://generativelanguage.googl
 const FREE_MODEL = 'gemini-flash-latest'
 /** A step's claim on the recording; a crashed call frees it after this long. */
 const LOCK_MS = 4 * 60_000
-/** Each Gemini call stays well inside the gateway's 150 s, retry included. */
-const GENERATE: RetryOptions = { timeoutMs: 55_000, delays: [2000] }
+const TRANSIENT = new Set([500, 502, 503, 504, 529])
+const TOO_LONG = 'This step ran out of time. Try again.'
+const COLUMNS =
+  'id, campaign_id, gm_id, status, mime, parts, summary, journal_entry_id, chat_message_id, free_ai, audio_deleted, started_at, heartbeat_at'
 
 interface Body {
   recordingId?: string
@@ -57,9 +61,13 @@ interface Recording {
   status: RecordingStatus
   mime: string
   parts: PartResult[]
+  summary: unknown
+  journal_entry_id: string | null
+  chat_message_id: string | null
   free_ai: boolean
   audio_deleted: boolean
   started_at: string
+  heartbeat_at: string | null
 }
 
 interface GeminiFile {
@@ -69,35 +77,100 @@ interface GeminiFile {
   state?: string
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+async function check(query: PromiseLike<{ error: unknown }>) {
+  const { error } = await query
+  if (error) throw error
+}
+
+function beforeDeadline(deadline: number) {
+  if (!attemptMs(deadline, Date.now(), Infinity)) throw new HttpError(504, TOO_LONG)
+}
+
+/** A request with retries on transient errors, each attempt bounded by the step's deadline. */
+async function fetchWithin(
+  url: string,
+  init: RequestInit,
+  deadline: number,
+  cap: number,
+  delays: number[] = [2000],
+): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const ms = attemptMs(deadline, Date.now(), cap)
+    if (!ms) throw new HttpError(504, TOO_LONG)
+    let res: Response
+    try {
+      res = await fetch(url, { ...init, signal: AbortSignal.timeout(ms) })
+    } catch (err) {
+      if (!(err instanceof DOMException)) throw err
+      res = new Response('timeout', { status: 504 })
+    }
+    const delay = delays[attempt]
+    if (
+      !TRANSIENT.has(res.status) ||
+      delay === undefined ||
+      !canRetryBy(deadline, Date.now(), delay)
+    ) {
+      return res
+    }
+    await res.body?.cancel()
+    await sleep(delay)
+  }
+}
+
 // --- Gemini ------------------------------------------------------------------------------
 
-async function uploadFile(key: string, bytes: Uint8Array, mime: string, label: string) {
-  const start = await fetchWithRetry(`${API}/upload/v1beta/files`, {
-    method: 'POST',
-    headers: {
-      'x-goog-api-key': key,
-      'X-Goog-Upload-Protocol': 'resumable',
-      'X-Goog-Upload-Command': 'start',
-      'X-Goog-Upload-Header-Content-Length': String(bytes.byteLength),
-      'X-Goog-Upload-Header-Content-Type': mime,
-      'Content-Type': 'application/json',
+async function uploadFile(
+  key: string,
+  bytes: Uint8Array,
+  mime: string,
+  label: string,
+  deadline: number,
+) {
+  const start = await fetchWithin(
+    `${API}/upload/v1beta/files`,
+    {
+      method: 'POST',
+      headers: {
+        'x-goog-api-key': key,
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': String(bytes.byteLength),
+        'X-Goog-Upload-Header-Content-Type': mime,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ file: { display_name: label } }),
     },
-    body: JSON.stringify({ file: { display_name: label } }),
-  })
+    deadline,
+    20_000,
+  )
   if (!start.ok) throw providerError('google', start.status, await start.text())
   const uploadUrl = start.headers.get('x-goog-upload-url')
   if (!uploadUrl) throw new HttpError(502, 'Gemini did not accept the audio upload.')
-  const res = await fetchWithRetry(uploadUrl, {
-    method: 'POST',
-    headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
-    body: bytes,
-  })
+  const res = await fetchWithin(
+    uploadUrl,
+    {
+      method: 'POST',
+      headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
+      body: bytes,
+    },
+    deadline,
+    45_000,
+  )
   if (!res.ok) throw providerError('google', res.status, await res.text())
   let file = (await res.json())?.file as GeminiFile | undefined
   if (!file?.uri) throw new HttpError(502, 'Gemini did not accept the audio upload.')
-  for (let i = 0; file.state === 'PROCESSING' && i < 15; i++) {
-    await new Promise((r) => setTimeout(r, 1500))
-    const poll = await fetch(`${API}/v1beta/${file.name}`, { headers: { 'x-goog-api-key': key } })
+  while (file.state === 'PROCESSING') {
+    if (!canRetryBy(deadline, Date.now(), 1500)) throw new HttpError(504, TOO_LONG)
+    await sleep(1500)
+    const poll = await fetchWithin(
+      `${API}/v1beta/${file.name}`,
+      { headers: { 'x-goog-api-key': key } },
+      deadline,
+      10_000,
+      [],
+    )
     if (!poll.ok) throw providerError('google', poll.status, await poll.text())
     file = (await poll.json()) as GeminiFile
   }
@@ -108,7 +181,11 @@ async function uploadFile(key: string, bytes: Uint8Array, mime: string, label: s
 }
 
 async function deleteFile(key: string, name: string) {
-  await fetch(`${API}/v1beta/${name}`, { method: 'DELETE', headers: { 'x-goog-api-key': key } })
+  await fetch(`${API}/v1beta/${name}`, {
+    method: 'DELETE',
+    headers: { 'x-goog-api-key': key },
+    signal: AbortSignal.timeout(5000),
+  })
     .then((r) => r.body?.cancel())
     .catch(() => undefined)
 }
@@ -119,8 +196,9 @@ async function generate(
   system: string,
   parts: unknown[],
   schema: unknown,
+  deadline: number,
 ): Promise<string> {
-  const res = await fetchWithRetry(
+  const res = await fetchWithin(
     `${API}/v1beta/models/${model}:generateContent`,
     {
       method: 'POST',
@@ -134,7 +212,8 @@ async function generate(
         },
       }),
     },
-    GENERATE,
+    deadline,
+    55_000,
   )
   if (!res.ok) throw providerError('google', res.status, await res.text())
   const data = await res.json()
@@ -181,14 +260,17 @@ async function transcribePart(
   key: string,
   model: string,
   ctx: string,
+  deadline: number,
 ): Promise<PartResult> {
   const uploaded: GeminiFile[] = []
   try {
     for (const name of files) {
+      beforeDeadline(deadline)
       const { data, error } = await admin.storage.from(BUCKET).download(`${folder}/${name}`)
       if (error || !data) throw new HttpError(500, 'A part of the audio could not be read.')
       const bytes = new Uint8Array(await data.arrayBuffer())
-      uploaded.push(await uploadFile(key, bytes, mimeForName(name, rec.mime), `${rec.id}-${name}`))
+      const label = `${rec.id}-${name}`
+      uploaded.push(await uploadFile(key, bytes, mimeForName(name, rec.mime), label, deadline))
     }
     const text = await generate(
       key,
@@ -196,6 +278,7 @@ async function transcribePart(
       transcribePrompt(ctx, part, total),
       uploaded.map((f) => ({ fileData: { mimeType: f.mimeType, fileUri: f.uri } })),
       TRANSCRIPT_SCHEMA,
+      deadline,
     )
     try {
       return parsePart(text)
@@ -207,85 +290,134 @@ async function transcribePart(
   }
 }
 
+/** Deletes the recording's audio; false when storage did not confirm it. */
+async function deleteAudio(admin: SupabaseClient, rec: Recording, folder: string) {
+  const { data, error } = await admin.storage.from(BUCKET).list(folder, { limit: 1000 })
+  if (error) return false
+  const paths = (data ?? []).map((f) => `${folder}/${f.name}`)
+  if (paths.length) {
+    const { error: removeError } = await admin.storage.from(BUCKET).remove(paths)
+    if (removeError) return false
+  }
+  const { error: flagError } = await admin
+    .from('session_recordings')
+    .update({ audio_deleted: true, updated_at: new Date().toISOString() })
+    .eq('id', rec.id)
+  return !flagError
+}
+
 async function finish(
   admin: SupabaseClient,
   rec: Recording,
   folder: string,
-  files: string[],
   key: string,
   model: string,
   ctx: string,
+  deadline: number,
 ) {
-  const { count } = await admin
-    .from('journal_entries')
-    .select('id', { count: 'exact', head: true })
-    .eq('campaign_id', rec.campaign_id)
-    .eq('section', 'log')
-  const session = (count ?? 0) + 1
-  const input = summaryInput(rec.parts)
-  const answer = await generate(
-    key,
-    model,
-    summaryPrompt(ctx, session, input.fromNotes),
-    [{ text: input.text || '(The recording had no speech.)' }],
-    SUMMARY_SCHEMA,
-  )
-  let summary
-  try {
-    summary = parseSummary(answer)
-  } catch {
-    throw new HttpError(502, 'Gemini sent back a summary the app could not read. Try again.')
-  }
+  const steps = new Set(finishSteps(rec))
+  const save = (patch: Record<string, unknown>) =>
+    check(
+      admin
+        .from('session_recordings')
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq('id', rec.id),
+    )
 
+  let saved = savedSummary(rec.summary)
+  if (!saved) {
+    const { count, error: countError } = await admin
+      .from('journal_entries')
+      .select('id', { count: 'exact', head: true })
+      .eq('campaign_id', rec.campaign_id)
+      .eq('section', 'log')
+    if (countError) throw countError
+    const session = (count ?? 0) + 1
+    const input = summaryInput(rec.parts)
+    const answer = await generate(
+      key,
+      model,
+      summaryPrompt(ctx, session, input.fromNotes),
+      [{ text: input.text || '(The recording had no speech.)' }],
+      SUMMARY_SCHEMA,
+      deadline,
+    )
+    try {
+      saved = { session, summary: parseSummary(answer) }
+    } catch {
+      throw new HttpError(502, 'Gemini sent back a summary the app could not read. Try again.')
+    }
+    await save({ summary: saved })
+  }
+  const { session, summary } = saved
   const title = sessionTitle(session)
-  const { data: entry, error: entryError } = await admin
-    .from('journal_entries')
-    .insert({
-      campaign_id: rec.campaign_id,
-      author_id: rec.gm_id,
-      section: 'log',
-      title,
-      body: journalBody(summary),
-      visibility: 'gm',
-    })
-    .select('id')
-    .single()
-  if (entryError) throw entryError
 
-  const transcript = new TextEncoder().encode(transcriptText(title, rec.parts))
-  const path = `${rec.campaign_id}/journal/${entry.id}/transcript.txt`
-  const { error: upError } = await admin.storage
-    .from(BUCKET)
-    .upload(path, transcript, { contentType: 'text/plain; charset=utf-8', upsert: true })
-  if (!upError) {
-    await admin.from('journal_attachments').insert({
-      entry_id: entry.id,
-      file_path: path,
-      name: `${title} transcript.txt`,
-      size: transcript.byteLength,
-    })
+  let entryId = rec.journal_entry_id
+  if (!entryId) {
+    const { data: entry, error: entryError } = await admin
+      .from('journal_entries')
+      .insert({
+        campaign_id: rec.campaign_id,
+        author_id: rec.gm_id,
+        section: 'log',
+        title,
+        body: journalBody(summary),
+        visibility: 'gm',
+      })
+      .select('id')
+      .single()
+    if (entryError) throw entryError
+    entryId = entry.id as string
+    await save({ journal_entry_id: entryId })
   }
 
-  await admin.from('messages').insert({
-    campaign_id: rec.campaign_id,
-    sender_id: rec.gm_id,
-    body: chatRecap(session, summary),
-    kind: 'chat',
-  })
+  if (steps.has('transcript')) {
+    const path = `${rec.campaign_id}/journal/${entryId}/transcript.txt`
+    const { data: attached, error: attachedError } = await admin
+      .from('journal_attachments')
+      .select('id')
+      .eq('entry_id', entryId)
+      .eq('file_path', path)
+      .maybeSingle()
+    if (attachedError) throw attachedError
+    if (!attached) {
+      const transcript = new TextEncoder().encode(transcriptText(title, rec.parts))
+      await check(
+        admin.storage
+          .from(BUCKET)
+          .upload(path, transcript, { contentType: 'text/plain; charset=utf-8', upsert: true }),
+      )
+      await check(
+        admin.from('journal_attachments').insert({
+          entry_id: entryId,
+          file_path: path,
+          name: `${title} transcript.txt`,
+          size: transcript.byteLength,
+        }),
+      )
+    }
+  }
 
-  if (files.length) await admin.storage.from(BUCKET).remove(files.map((f) => `${folder}/${f}`))
-  await admin
-    .from('session_recordings')
-    .update({
-      status: 'done',
-      journal_entry_id: entry.id,
-      audio_deleted: true,
-      error: null,
-      locked_until: null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', rec.id)
-  return entry.id as string
+  if (steps.has('chat')) {
+    const { data: message, error: chatError } = await admin
+      .from('messages')
+      .insert({
+        campaign_id: rec.campaign_id,
+        sender_id: rec.gm_id,
+        body: chatRecap(session, summary),
+        kind: 'chat',
+      })
+      .select('id')
+      .single()
+    if (chatError) throw chatError
+    await save({ chat_message_id: message.id })
+  }
+
+  await save({ status: 'done', error: null, locked_until: null })
+  if (!(await deleteAudio(admin, rec, folder))) {
+    console.error('session-recap: the audio could not be deleted yet', rec.id)
+  }
+  return entryId
 }
 
 // --- Handler -----------------------------------------------------------------------------
@@ -300,31 +432,37 @@ Deno.serve(async (req) => {
     global: { headers: { Authorization: authHeader } },
   })
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const deadline = Date.now() + STEP_BUDGET_MS
   let rec: Recording | null = null
-  let userId = ''
-  let freeTaken = false
 
   try {
     const { data: userData } = await asUser.auth.getUser(authHeader.replace(/^Bearer\s+/i, ''))
     if (!userData?.user) throw new HttpError(401, 'Sign in first.')
-    userId = userData.user.id
+    const userId = userData.user.id
 
     const body = (await req.json()) as Body
     if (!body.recordingId) throw new HttpError(400, 'Missing recording.')
 
     const { data: row } = await asUser
       .from('session_recordings')
-      .select('id, campaign_id, gm_id, status, mime, parts, free_ai, audio_deleted, started_at')
+      .select(COLUMNS)
       .eq('id', body.recordingId)
       .maybeSingle()
     if (!row) throw new HttpError(403, 'Only the GM can process this recording.')
     const current = row as Recording
+    const folder = `${current.campaign_id}/recordings/${current.id}`
 
-    if (current.status === 'done') return json({ status: 'done' })
+    if (current.status === 'done') {
+      if (!current.audio_deleted) await deleteAudio(admin, current, folder)
+      return json({ status: 'done', journalEntryId: current.journal_entry_id })
+    }
     if (current.status === 'failed' && !body.retry) return json({ status: 'failed' })
     if (current.audio_deleted) throw new HttpError(410, 'The audio of this recording is gone.')
     if (current.status !== 'processing' && !canMove(current.status, 'processing')) {
       throw new HttpError(409, 'This recording cannot be processed now.')
+    }
+    if (current.status === 'recording' && !recorderGone(current.heartbeat_at, Date.now())) {
+      throw new HttpError(409, 'This recording is still running.')
     }
 
     const { data: claimed } = await admin
@@ -339,7 +477,7 @@ Deno.serve(async (req) => {
       .eq('id', current.id)
       .eq('status', current.status)
       .or(`locked_until.is.null,locked_until.lt.${new Date().toISOString()}`)
-      .select('id, campaign_id, gm_id, status, mime, parts, free_ai, audio_deleted, started_at')
+      .select(COLUMNS)
       .maybeSingle()
     if (!claimed) return json({ status: 'processing', busy: true })
     rec = claimed as Recording
@@ -370,7 +508,10 @@ Deno.serve(async (req) => {
     const model = source === 'own' ? CHAT_MODELS.google : FREE_MODEL
 
     if (source === 'free' && !rec.free_ai) {
-      const { data: left, error: quotaError } = await admin.rpc('use_free_ai', { p_user: userId })
+      const { data: left, error: quotaError } = await admin.rpc('charge_recording_free_ai', {
+        p_recording: rec.id,
+        p_user: userId,
+      })
       if (quotaError) throw quotaError
       if ((left as number) < 0) {
         throw new HttpError(
@@ -378,11 +519,8 @@ Deno.serve(async (req) => {
           "You've used today's free questions. Add your own Gemini key in Settings → AI providers.",
         )
       }
-      freeTaken = true
-      await admin.from('session_recordings').update({ free_ai: true }).eq('id', rec.id)
+      rec.free_ai = true
     }
-
-    const folder = `${rec.campaign_id}/recordings/${rec.id}`
     const { data: listed, error: listError } = await admin.storage
       .from(BUCKET)
       .list(folder, { limit: 1000, sortBy: { column: 'name', order: 'asc' } })
@@ -405,19 +543,22 @@ Deno.serve(async (req) => {
         key,
         model,
         ctx,
+        deadline,
       )
-      await admin
-        .from('session_recordings')
-        .update({
-          parts: [...rec.parts, part],
-          locked_until: null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', rec.id)
+      await check(
+        admin
+          .from('session_recordings')
+          .update({
+            parts: [...rec.parts, part],
+            locked_until: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', rec.id),
+      )
       return json({ status: 'processing', done: done + 1, steps })
     }
 
-    const journalEntryId = await finish(admin, rec, folder, plan.flat(), key, model, ctx)
+    const journalEntryId = await finish(admin, rec, folder, key, model, ctx, deadline)
     return json({ status: 'done', done: steps, steps, journalEntryId })
   } catch (err) {
     const status = err instanceof HttpError ? err.status : 500
@@ -426,20 +567,23 @@ Deno.serve(async (req) => {
     if (!(err instanceof HttpError)) console.error('session-recap failed', err)
     if (!rec) return json({ error: message }, status)
 
-    if (rec.free_ai || freeTaken) {
-      await admin.rpc('refund_free_ai', { p_user: userId })
+    if (rec.free_ai) {
+      const { error: refundError } = await admin.rpc('refund_recording_free_ai', {
+        p_recording: rec.id,
+      })
+      if (refundError) console.error('session-recap: refund failed', rec.id, refundError)
       if (/Gemini/.test(message)) message = freeAgentError(status, message).message
     }
-    await admin
+    const { error: failError } = await admin
       .from('session_recordings')
       .update({
         status: 'failed',
         error: message,
-        free_ai: false,
         locked_until: null,
         updated_at: new Date().toISOString(),
       })
       .eq('id', rec.id)
+    if (failError) console.error('session-recap: could not mark the recording failed', failError)
     return json({ status: 'failed', error: message })
   }
 })
