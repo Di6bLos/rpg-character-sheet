@@ -104,10 +104,14 @@ against later work.
       "● Recording 12:04 · Test Table" chip that links back to the console and has Stop, so
       the GM can check a sheet, the dashboard or the Library mid-session. Signing out still
       stops it, and closing the tab still asks first.
+- [x] A recap no longer fails when Gemini is overloaded. When the model answers 503 or gives
+      nothing for 50 s, as `gemini-flash-latest` did today (52 s to say "ok"), `session-recap`
+      asks `gemini-flash-lite-latest` within the same step.
 - [ ] Apply `20261212120000_session_recordings.sql` and `20261216130000_assistant_recorder.sql`
       to the hosted project, and deploy `session-recap`.
-- [ ] Try a full recap on a stack whose edge runtime serves `session-recap` (the local one
-      here predates it: Stop worked, the function call was a 404).
+- [x] A full recap ran locally: two steps, the GM's "Session 1 recap" entry, audio deleted.
+      A stack started before #142 answers 404 for `session-recap` ("Edge Function returned a
+      non-2xx status code"); `supabase stop && supabase start` keeps the data and serves it.
 
 ## 2026-12-15 — dev:local applies new migrations
 

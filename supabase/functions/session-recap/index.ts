@@ -42,6 +42,11 @@ import {
 const BUCKET = 'campaign-files'
 const API = Deno.env.get('GEMINI_API_BASE') || 'https://generativelanguage.googleapis.com'
 const FREE_MODEL = 'gemini-flash-latest'
+/**
+ * Tried when the model asked for is overloaded or too slow (503s, or 50 s with no answer, as
+ * happens to the flash models on busy days), so a step finishes instead of running out of time.
+ */
+const FALLBACK_MODEL = 'gemini-flash-lite-latest'
 /** A step's claim on the recording; a crashed call frees it after this long. */
 const LOCK_MS = 4 * 60_000
 const TRANSIENT = new Set([500, 502, 503, 504, 529])
@@ -198,23 +203,43 @@ async function generate(
   schema: unknown,
   deadline: number,
 ): Promise<string> {
-  const res = await fetchWithin(
-    `${API}/v1beta/models/${model}:generateContent`,
-    {
-      method: 'POST',
-      headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          maxOutputTokens: 32768,
-          responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } },
-        },
-      }),
-    },
-    deadline,
-    55_000,
-  )
+  const models = model === FALLBACK_MODEL ? [model] : [model, FALLBACK_MODEL]
+  for (const [i, m] of models.entries()) {
+    const last = i === models.length - 1
+    // The first model gets one try and less time, leaving the fallback room inside the step.
+    const res = await fetchWithin(
+      `${API}/v1beta/models/${m}:generateContent`,
+      request(key, system, parts, schema),
+      deadline,
+      last ? 55_000 : 50_000,
+      last ? [2000] : [],
+    )
+    if (!last && TRANSIENT.has(res.status) && attemptMs(deadline, Date.now(), Infinity)) {
+      console.warn(`session-recap: ${m} answered ${res.status}; trying ${FALLBACK_MODEL}`)
+      await res.body?.cancel()
+      continue
+    }
+    return answerText(res)
+  }
+  throw new HttpError(504, TOO_LONG)
+}
+
+function request(key: string, system: string, parts: unknown[], schema: unknown): RequestInit {
+  return {
+    method: 'POST',
+    headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        maxOutputTokens: 32768,
+        responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } },
+      },
+    }),
+  }
+}
+
+async function answerText(res: Response): Promise<string> {
   if (!res.ok) throw providerError('google', res.status, await res.text())
   const data = await res.json()
   const candidate = data?.candidates?.[0]
