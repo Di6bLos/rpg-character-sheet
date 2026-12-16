@@ -8,15 +8,17 @@ multiple commits; later changes to an earlier phase are listed under their own d
 The following items were still open in the former feature list; some may need re-evaluation
 against later work.
 
-- When i rolled highest initiative in an encounter the GM still had to maually make it my turn even tho it said i was "acting"
-- party loot that distributes money evenly to all party members
-- Make the custom NPC generator a toggle, default closed so the GMs dont get confused when adding monsters
-  and make it more obvious to use the library/index first
-- Add the ability to make an NPC an ally when adding creatures
-- Make all journal entries fully editable after submission by any player
-- Add a custom item creator to inventory
-- Add player selection to the 'Add Party' button, every player is checked by default and GM and go through and remove players from an encounter before starting
-- Add portrait to summons
+- [ ] When a hero rolls the highest initiative, start their turn without the GM having to make
+      it their turn by hand (the board already says they're acting).
+- [ ] Party loot that splits money evenly between party members.
+- [ ] Fold the custom NPC generator behind a toggle, closed by default, so GMs adding monsters
+      aren't confused, and point them to the library index first.
+- [ ] Let the GM add a creature as an ally.
+- [ ] Make journal entries editable by any player after they're posted.
+- [ ] Add a custom item creator to the inventory.
+- [ ] Add player selection to Add party: every player ticked by default, so the GM can leave some
+      out of an encounter before it starts.
+- [ ] Add portraits to summons.
 - [x] Refresh a campaign creature before adding it to initiative, so new tokens and journal entries
       use its latest portrait instead of a stale cached copy.
 - [ ] Complete the responsive and accessibility pass at phone width.
