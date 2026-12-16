@@ -56,6 +56,27 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-15 — Board parity: every sheet play as a tile
+
+- [x] Every play the sheet panels offered has a battle board tile, and each tile opens its full
+      card on desktop too (a corner button): rules text, "Upgraded by", damage through the
+      Target row's armor, odds, upcast or cast-with, toggles, readied Mana Dice, picks and Use.
+- [x] The hero column's Dice bar is a row of the left column instead of drawn over it, so a long
+      hero card or the open roller no longer hides the column's lower half.
+- [x] Nimble: Artificer Mana Dice, Plate and Jerkin riding Defend, Tethercoil, Repair and gadget
+      dice; Rage, Fury and Judgment Dice; every resource move and option; statuses, Beastshift
+      forms, utility spells, the Lifebinding Spirit's heal and the Hunter's quarry. Uses that
+      need a state say so ("Only while Dying", "Only while Raging", "Only at 0 HP"), and
+      off-turn gates cover Rage, resource moves and stolen actions.
+- [x] A "Reaction (when you would drop to 0 HP)" (I Can Do This ALL DAY!, the Shepherd's drop to
+      1 HP) used after the board has applied the damage takes back that drop's Wound and Dying,
+      since it happens instead (`undoDrop` in `utils/nimblePlay.ts`).
+- [x] 5e: Wild Shape in and out, Font of Magic both ways, Arcane Recovery, Magical Cunning, the
+      Spell-Storing Item and companion actions.
+- [x] `tests/boardParity.test.ts`, `boardParity5e.test.ts` and `boardAbilities.test.ts` run the
+      sheet's composables and the board's tiles on the same heroes (`tests/helpers/board.ts`)
+      and fail on a sheet play with no tile, or a ready tile the rules refuse.
+
 ## 2026-12-09 — 5e SRD bestiary
 
 - [x] 341 official 5e (2024 rules) monsters in the shared NPC pool, from the SRD 5.2.1 as the

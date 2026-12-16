@@ -47,6 +47,7 @@ import {
   type CounterCost,
   usableOffTurn,
   stateNeeded,
+  undoDrop,
   dyingAttackSave,
   endTurn,
   expendJudgment,
@@ -933,6 +934,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       spendMana(sheet.value, mana)
       paid += ` Spent ${mana} mana.`
     }
+    paid += undoDrop(sheet.value, counter.text || text)
     paid += selfGains(sheet.value, draft.value.level, counter.text || text)
     paid += orderEffects(base, counter.text || text)
     if (!counter.cost?.attack && FREE_ATTACK.test(counter.text || text)) paid += freeAttack(base)

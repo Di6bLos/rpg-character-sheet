@@ -257,10 +257,13 @@ describe('played at the table', () => {
     )
     sheet.hp = 0
     sheet.dying = true
+    sheet.wounds = 1
     board(sheet, 7, (tile) => {
       tile('I Can Do This ALL DAY!')!.use()
     })
     expect(sheet.hp).toBeGreaterThan(0)
+    expect(sheet.wounds).toBe(0)
+    expect(sheet.dying).toBe(false)
   })
 
   it('Shadowmancer: a utility spell costs an action, a 1-minute cast waits until after combat', () => {

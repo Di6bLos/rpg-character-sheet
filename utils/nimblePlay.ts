@@ -1158,11 +1158,8 @@ export function counterCost(text: string): CounterCost | undefined {
   return ACTION_COST.test(text) ? { actions: 1 } : undefined
 }
 
-/**
- * Whether a use can still be made while you wait for your turn in combat: one that costs
- * no actions (free), rides on a reaction (Defend, Interpose), or is a reaction itself
- * ("Reaction:", "Action/Reaction"). Anything else that costs actions waits for your turn.
- */
+const AT_ZERO_REACTION = /\bReaction \(when you would drop to 0 HP\)/
+
 /**
  * A use that only works in a state its text names ("While Dying, …", "While Raging, …",
  * "Reaction (when you would drop to 0 HP)"): why it can't be used now, or ''.
@@ -1171,10 +1168,32 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
   const body = text.replace(/^\s*\([^)]*\)\s*/, '')
   if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'
   if (/^While Raging\b/.test(body) && !sheet.resource.active) return 'Only while Raging'
-  if (/\bReaction \(when you would drop to 0 HP\)/.test(body) && sheet.hp > 0) return 'Only at 0 HP'
+  if (AT_ZERO_REACTION.test(body) && sheet.hp > 0) return 'Only at 0 HP'
   return ''
 }
 
+/**
+ * A "Reaction (when you would drop to 0 HP)" used once the app has already dropped the hero
+ * (damage applies first): it happens instead, so the drop's Wound and Dying are taken back,
+ * and "drop to 1 HP instead" (the Shepherd's) sets 1 HP. Abilities that set HP themselves
+ * (I Can Do This ALL DAY!) do so after this. '' when the text isn't one or the hero is up.
+ */
+export function undoDrop(sheet: NimbleSheet, text: string): string {
+  if (!AT_ZERO_REACTION.test(text) || sheet.hp > 0 || !sheet.dying) return ''
+  sheet.wounds = Math.max(0, sheet.wounds - 1)
+  sheet.dying = false
+  if (/\bdrop to 1 HP instead\b/i.test(text)) {
+    sheet.hp = 1
+    return ' You drop to 1 HP instead: no Wound, not Dying.'
+  }
+  return ' The drop to 0 HP is taken back: no Wound, not Dying.'
+}
+
+/**
+ * Whether a use can still be made while you wait for your turn in combat: one that costs
+ * no actions (free), rides on a reaction (Defend, Interpose), or is a reaction itself
+ * ("Reaction:", "Action/Reaction"). Anything else that costs actions waits for your turn.
+ */
 export function usableOffTurn(cost: CounterCost | undefined, text: string): boolean {
   if (!cost || cost.actions <= 0 || cost.reaction) return true
   return REACTION_COST.test(text) || /\bAction\/Reaction\b/.test(text)

@@ -8,6 +8,7 @@ import { abilityBaseName, abilityModifiers, sheetResource } from '../utils/nimbl
 import { abilityArmor } from '../utils/nimbleArmor'
 import {
   abilityCounters,
+  undoDrop,
   actionsLeft,
   turnActionsFor,
   actionPips,
@@ -225,6 +226,17 @@ describe('nimble damage and healing', () => {
     expect(sheet.wounds).toBe(1)
     expect(sheet.concentration).toBe('')
     expect(message).toContain('Concentration broken')
+  })
+
+  it('a 0 HP reaction used after the drop takes back its Wound and Dying', () => {
+    const shepherd =
+      '(1/Safe Rest) Reaction (when you would drop to 0 HP): drop to 1 HP instead and force an enemy within 6 spaces to make a STR save.'
+    const sheet = hero({ hp: 2 })
+    takeDamage(sheet, 9)
+    expect(undoDrop(sheet, shepherd)).toContain('1 HP instead')
+    expect(sheet).toMatchObject({ hp: 1, wounds: 0, dying: false })
+    expect(undoDrop(sheet, shepherd)).toBe('')
+    expect(undoDrop(hero({ hp: 0, dying: true, wounds: 1 }), 'Reaction: Defend.')).toBe('')
   })
 
   it('adds 2 Wounds for damage while Dying, up to the maximum', () => {
