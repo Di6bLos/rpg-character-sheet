@@ -15,6 +15,7 @@ import {
   spellCost,
 } from '~/utils/dnd5eSpells'
 import { summonFromSpell } from '~/utils/dnd5eSummons'
+import { useStoredSpell } from '~/utils/dnd5eArtificer'
 
 export interface Dnd5eCastingApi {
   /** The hero's spells, one per spell (a spell two features give shows once). */
@@ -46,6 +47,8 @@ export interface Dnd5eCastingApi {
    */
   allySent: (line: string, what: 'heal' | 'effect') => void
   typed: ReturnType<typeof useTypedRoll>
+  storedWhy: () => string
+  castStored: (key?: string) => void
 }
 
 /** The 5e sheet's casting (provideDnd5eCasting); the battle board provides it too. */
@@ -113,14 +116,22 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
   const allyFx = ref<Dnd5eCastingApi['allyFx']['value']>(null)
 
   function cast(ref: Dnd5eSpellRef) {
+    castWith(ref, option(ref), `spell:${ref.slug}`)
+  }
+
+  function castWith(
+    ref: Dnd5eSpellRef,
+    opt: Dnd5eCastOption | undefined,
+    key: string,
+    pay?: () => string,
+  ) {
     const def = defOf(ref.slug)
-    const opt = option(ref)
     if (!canEdit.value || !def || !opt) return
-    const key = `spell:${ref.slug}`
     const stop = castWhy(sheet.value, def, opt)
     if (stop) return claim(key, () => say(`${def.name}: ${stop}.`))
     if (def.slug === 'create-undead' && !nightOk()) return
     typed.run(key, def.name, () => {
+      const paid = pay ? `${pay()} ` : ''
       payCost(sheet.value, level.value, opt.kind === 'ritual' ? 'time' : spellCost(def))
       const r = castSpell(sheet.value, level.value, ref, def, opt, {
         target: target.value,
@@ -134,12 +145,46 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
       const called = summonFromSpell(sheet.value, level.value, def, opt.level, {
         slot: opt.kind === 'slot' || opt.kind === 'pact',
       })
-      claim(key, () => say(called ? `${r.line} ${called}` : r.line))
+      claim(key, () => say(`${paid}${called ? `${r.line} ${called}` : r.line}`))
       if (called) void saveNow().catch(() => {})
       showOutcome({ label: def.name, total: r.damage ?? r.healing, detail: r.line })
     })
     if (def.attack) attackMode.value = 'normal'
-    if (opt.kind !== 'slot') delete picked.value[ref.slug]
+    if (!pay && opt.kind !== 'slot') delete picked.value[ref.slug]
+  }
+
+  function storedCast(): { ref: Dnd5eSpellRef; opt: Dnd5eCastOption } | null {
+    const st = sheet.value.storedSpell
+    if (!st || st.uses < 1) return null
+    const known = spells.value.find((r) => r.slug === st.slug)
+    const ref: Dnd5eSpellRef = {
+      ...(known ?? { slug: st.slug, name: st.name, level: st.level, ability: 'INT' as const }),
+      from: known?.from ?? 'Spell-Storing Item',
+      atWill: true,
+      book: false,
+      always: true,
+    }
+    delete ref.free
+    const opt: Dnd5eCastOption = {
+      key: 'stored',
+      label: 'Spell-Storing Item',
+      level: st.level,
+      kind: 'atWill',
+    }
+    return { ref, opt }
+  }
+
+  function storedWhy() {
+    const c = storedCast()
+    if (!c) return 'No spell stored'
+    const def = defOf(c.ref.slug)
+    if (!def) return data.value ? 'Not in the spell data' : 'Loading…'
+    return castWhy(sheet.value, def, c.opt)
+  }
+
+  function castStored(key?: string) {
+    const c = storedCast()
+    if (c) castWith(c.ref, c.opt, key ?? `spell:${c.ref.slug}`, () => useStoredSpell(sheet.value))
   }
 
   function healSelf() {
@@ -175,6 +220,8 @@ export function provideDnd5eCasting(sheetApi: Dnd5eSheetApi = useDnd5eSheet()): 
     allyFx,
     allySent,
     typed,
+    storedWhy,
+    castStored,
   }
   provide(DND5E_CASTING, api)
   return api

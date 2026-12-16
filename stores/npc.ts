@@ -261,6 +261,14 @@ export const useNpcStore = defineStore('npc', () => {
    * already there) and gives the party one journal entry for the creature.
    */
   async function addToInitiative(npc: CampaignNpc, count: number, sharedRoll = false) {
+    const { data: current, error: npcError } = await supabase
+      .from('campaign_npcs')
+      .select('*')
+      .eq('campaign_id', npc.campaign_id)
+      .eq('id', npc.id)
+      .single()
+    if (npcError) throw npcError
+    npc = current as CampaignNpc
     const { data: present, error: findError } = await supabase
       .from('combatants')
       .select('group_label')

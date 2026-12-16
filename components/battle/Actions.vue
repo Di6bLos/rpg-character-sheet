@@ -66,6 +66,7 @@ function nimbleTiles() {
 
 const five = dnd5e ? useBattleDnd5eActions({ onResult: announce }) : null
 const pf = pf2e ? useBattlePf2eActions({ onResult: announce }) : null
+const nim = dnd5e || pf2e ? null : nimbleTiles()
 
 // A buff or healing spell just cast: the healing or buff for a seated ally (SheetAllyOffer),
 // as the sheet's spell card offers it.
@@ -110,7 +111,7 @@ const source: {
   note: ComputedRef<string>
   lastResult: Ref<string>
   lastDetail: Ref<string>
-} = five ?? pf ?? nimbleTiles()
+} = five ?? pf ?? nim!
 const { actions, onTurn, note, lastResult, lastDetail } = source
 
 function savedFilter(): ActionFilter {
@@ -194,6 +195,7 @@ const empty = computed(() =>
       <summary>
         Target &amp; odds<span v-if="oddsNote" class="actions__odds"> · {{ oddsNote }}</span>
       </summary>
+      <NimbleQuarry />
       <NimbleTargetArmor />
       <NimbleAttackSituation />
     </details>
@@ -260,6 +262,13 @@ const empty = computed(() =>
       action="Roll"
       :disabled="!canEdit"
       @submit="pf.submitDice"
+    />
+    <NimbleDiceEntry
+      v-if="nim?.prompt.value"
+      :label="nim.prompt.value"
+      :action="nim.promptAction.value"
+      :disabled="!canEdit"
+      @submit="nim.submitDice"
     />
     <NimbleDiceEntry
       v-if="five?.prompt.value"

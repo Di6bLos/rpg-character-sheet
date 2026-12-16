@@ -174,6 +174,18 @@ async function loadNpcs() {
 }
 onMounted(loadNpcs)
 watch(campaignId, loadNpcs)
+
+// A link to one entry (`?entry=<id>`, the session recorder's "Open recap") scrolls to it once loaded.
+const route = useRoute()
+watch(
+  [() => route.query.entry, () => journal.loading.value],
+  async ([entry, loading]) => {
+    if (typeof entry !== 'string' || loading) return
+    await nextTick()
+    document.getElementById(`entry-${entry}`)?.scrollIntoView({ block: 'start' })
+  },
+  { immediate: true },
+)
 // A Nimble creature's Armor on its bestiary entry, for everyone (stat blocks stay GM-only).
 const { armorOf } = useCreatureArmor(campaignId, () =>
   entries.value.filter((e) => e.section === 'bestiary').map((e) => e.campaign_npc_id),
@@ -476,7 +488,7 @@ async function confirmRemove() {
             </span>
             <span class="log__line" />
           </div>
-          <article class="panel log__entry">
+          <article :id="`entry-${e.id}`" class="panel log__entry">
             <div class="log__top">
               <h3>{{ e.title }}</h3>
               <span v-if="e.visibility === 'gm'" class="private">

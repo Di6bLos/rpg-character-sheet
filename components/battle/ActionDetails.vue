@@ -4,10 +4,12 @@
 // tap, SheetRuleList; KEY as the hero's number, NimbleRulesText), a Nimble tile's "Upgraded by"
 // (NimbleModifiers), why it is unavailable, its upcast stepper (a 5e spell: how to cast it),
 // its toggles (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4, Zealot, a target
-// status), then its picks (Opportunity Attack, Help, a Nimble spell's other costs) or one big
-// button that uses it. A 5e tile shows its cost ("Bonus Action") and its odds line. On a
-// phone it is a bottom sheet (UiDialog, closed by Escape, the backdrop or a swipe down);
-// elsewhere a popover under the tile. Using the action closes it. The tile is read live,
+// status), the readied Mana Dice (BattleManaDice) and a mishap it risks, then its picks (Opportunity Attack, Help, a Nimble spell's other costs) or one big
+// button that uses it. A 5e tile shows its cost ("Bonus Action") and its odds line; a Nimble
+// attack its damage through the target's armor (SheetDmg), and a Nimble tile what it spends
+// with how much is left (mana, the class resource, shadow minions). On a phone it is a bottom sheet
+// (UiDialog, closed by Escape, the backdrop or a swipe down); elsewhere a popover under the
+// tile, which desktop opens from the tile's corner button. Using the action closes it. The tile is read live,
 // so an action that becomes unavailable while open disables the button.
 import type { BattleChoice, BattleTile } from '~/composables/useBattleActions'
 import { guarded, oddsLine, tileButton, tileSub } from '~/utils/battleActions'
@@ -33,6 +35,9 @@ const facts = computed(() =>
         ? { value: 'No action', label: 'Cost' }
         : { value: String(a.value.actions), label: a.value.actions === 1 ? 'Action' : 'Actions' },
     a.value.mana ? { value: String(a.value.mana), label: 'Mana' } : null,
+    a.value.pool
+      ? { value: `${a.value.pool.left}/${a.value.pool.max}`, label: `${a.value.pool.label} left` }
+      : null,
   ].filter((f) => f !== null),
 )
 
@@ -92,7 +97,10 @@ const swipe = computed(() =>
       <dl class="det__facts">
         <div v-for="f in facts" :key="f.label" class="det__fact">
           <dt>{{ f.label }}</dt>
-          <dd>{{ f.value }}</dd>
+          <dd v-if="f.label === 'Damage' && a.armorDice">
+            <SheetDmg :dmg="f.value" :armor-dmg="a.armorDice" :why="a.armorWhy" />
+          </dd>
+          <dd v-else>{{ f.value }}</dd>
         </div>
       </dl>
       <p v-if="a.ruleParts?.length" class="det__desc"><SheetRuleList :parts="a.ruleParts" /></p>
@@ -105,7 +113,9 @@ const swipe = computed(() =>
         :summon="a.upgrades.summon"
         :weapon="a.upgrades.weapon"
       />
+      <NimbleMishap v-if="a.mishap" :name="a.mishap.name" :text="a.mishap.text" />
       <p v-if="button.reason" class="det__why" role="status">{{ button.reason }}</p>
+      <BattleManaDice v-if="a.manaDice" :dice="a.manaDice" :disabled="readonly" />
 
       <BattleCastWith
         v-if="a.castWith && a.castWith.options.length > 1"
@@ -125,6 +135,21 @@ const swipe = computed(() =>
         :disabled="readonly"
         @set="a.upcast.set"
       />
+      <label v-if="a.amount" class="det__amount">
+        <span>Amount to spend</span>
+        <input
+          class="input"
+          type="number"
+          inputmode="numeric"
+          min="1"
+          step="1"
+          :max="a.amount.max"
+          :value="a.amount.at"
+          :disabled="readonly"
+          @input="a.amount.set(Number(($event.target as HTMLInputElement).value))"
+        />
+        <small>of {{ a.amount.max }}</small>
+      </label>
       <BattleGrips v-if="a.grips?.length" :name="a.name" :grips="a.grips" :disabled="readonly" />
       <div v-if="a.choices" class="det__picks" role="group" :aria-label="`Choose for ${a.name}`">
         <button
@@ -136,6 +161,9 @@ const swipe = computed(() =>
           @click="pick(c)"
         >
           <span>{{ c.label }}</span>
+          <small v-if="c.mishap" class="det__mishap"
+            >Mishap · {{ c.mishap.name }}: {{ c.mishap.text }}</small
+          >
           <small v-if="a.unavailable || c.unavailable">{{ a.unavailable || c.unavailable }}</small>
         </button>
       </div>
@@ -166,7 +194,9 @@ const swipe = computed(() =>
 }
 
 .det--pop {
-  width: min(300px, calc(100vw - 32px));
+  width: min(300px, calc(100vw - 48px));
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
   padding: 4px;
 }
 
@@ -184,12 +214,14 @@ const swipe = computed(() =>
 
 .det__facts {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0;
 }
 
 .det__fact {
   flex: 1 1 0;
+  min-width: 76px;
   display: flex;
   flex-direction: column-reverse;
   align-items: center;
@@ -226,6 +258,22 @@ const swipe = computed(() =>
   color: color-mix(in srgb, var(--warn-text) 55%, var(--page-text));
 }
 
+.det__amount {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+
+  .input {
+    width: 88px;
+    min-height: 44px;
+  }
+
+  small {
+    color: var(--page-muted);
+  }
+}
+
 .det__picks {
   display: flex;
   flex-direction: column;
@@ -260,6 +308,10 @@ const swipe = computed(() =>
   small {
     font-size: 11.5px;
     color: var(--page-muted);
+  }
+
+  .det__mishap {
+    color: var(--danger, #e2735f);
   }
 }
 

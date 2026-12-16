@@ -1,11 +1,13 @@
 // One command for local testing against the LOCAL Supabase stack:
-// starts the stack if needed, seeds the test accounts, and runs the dev server
+// starts the stack if needed, applies migrations it hasn't run yet (a stack started before
+// a pull misses them, and the app's queries then fail), seeds the test accounts, and runs
+// the dev server
 // on a fixed port, http://localhost:3100. If that port is taken it stops and says
 // by what, instead of drifting to another port. `npm run dev` still uses .env.local.
 //
 //   npm run dev:local
 //   DEV_LOCAL_PORT=3200 npm run dev:local   # another fixed port
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { connect } from 'node:net'
 import { DEV_ACCOUNTS, DEV_PARTY, DEV_PASSWORD } from '../utils/devAccounts'
 import { localStack, seedLocal } from './dev-seed'
@@ -54,6 +56,35 @@ function holder(port: number): string {
   }
 }
 
+/**
+ * An already running stack keeps the schema it started with: apply the migrations it hasn't
+ * run. A database that is ahead of this checkout (migrations from another branch) is only a
+ * warning, since its schema usually still serves this code; the CLI then applies nothing.
+ */
+function migrate() {
+  const run = spawnSync('supabase', ['migration', 'up', '--local'], { encoding: 'utf8' })
+  const out = `${run.stdout}${run.stderr}`
+  if (run.status === 0) {
+    const applied = out.match(/Applying migration \S+/g) ?? []
+    for (const line of applied) console.log(line)
+    return
+  }
+  // The CLI prints this as JSON or as text depending on the terminal; both suggest a repair.
+  const ahead = out.match(/migration repair --local --status reverted \d+/g) ?? []
+  if (out.includes('MigrationMissingLocalError') || ahead.length) {
+    console.warn(
+      'The local database has migrations this checkout does not (from another branch), so ' +
+        "the CLI applied none of this checkout's new ones. If pages fail to load, either " +
+        'unmark those (the schema stays) and run this again:\n' +
+        ahead.map((cmd) => `  supabase ${cmd}`).join('\n') +
+        '\nor rebuild the database from this checkout with `supabase db reset`.',
+    )
+    return
+  }
+  console.error(out.trim())
+  throw new Error('Could not apply the migrations to the local stack.')
+}
+
 async function main() {
   if (!(await portFree(PORT))) {
     console.error(`Port ${PORT} is already in use:\n${holder(PORT)}`)
@@ -68,6 +99,8 @@ async function main() {
     stack = await localStack()
     if (!stack) throw new Error('The local Supabase stack did not start.')
   }
+
+  migrate()
 
   const { campaignId, tables } = await seedLocal(stack)
   console.log(
