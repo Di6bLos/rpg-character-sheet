@@ -78,6 +78,8 @@ export interface CampaignMember {
   campaign_id: string
   user_id: string
   role: CampaignRole
+  /** The GM made this player an assistant (helps run initiative, HP, NPCs). */
+  assistant: boolean
   character_id: string | null
   last_read_at: string
   joined_at: string
@@ -86,6 +88,10 @@ export interface CampaignMember {
 /** A campaign the signed-in user belongs to, with table-level context. */
 export interface MyCampaign extends Campaign {
   myRole: CampaignRole
+  /** The signed-in user helps run the table (`campaignPowers`: an assistant or site staff). */
+  myAssist: boolean
+  /** Members who assist: chosen by the GM (`assistant`) or site staff (`staff`). */
+  assistants: { userId: string; staff: boolean }[]
   myCharacterId: string | null
   lastReadAt: string
   gmName: string

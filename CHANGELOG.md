@@ -56,6 +56,34 @@ against later work.
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
 
+## 2026-12-16 — Assistant GMs
+
+- [x] The GM can make any player an **Assistant** (Table → Assistant switch, with a help tip).
+      Site moderators and admins seated in a campaign assist without being picked; their switch
+      is locked on.
+- [x] Assistants open the GM console for Battle and NPCs. Their Journal and Maps tabs go to the
+      player board, and they have no Table. The campaign menu says "Assisting the GM" and
+      switches between **Assist the GM** and **Play my hero**, so they keep playing their hero.
+- [x] From the console they run initiative, turns and rounds (Next turn, New round, Undo, Add
+      party, Sync summons, initiative mode), change monster and hero HP and conditions, create
+      and edit campaign NPCs (and add pool NPCs from the Library), and flip "Share dice with the
+      table" (`set_campaign_share_dice`). Their console rolls stay private, like the GM's.
+- [x] Chat messages have a ⋯ **Delete message**: for your own messages, or for anyone's when
+      you can assist.
+- [x] Assistant tag on the party cards.
+- [x] `20261216120000_campaign_assistants.sql`: `campaign_members.assistant`,
+      `private.can_assist_campaign`, `set_member_assistant`, `set_campaign_share_dice`. The
+      encounter, combatant, campaign NPC, hero HP and hero condition policies, and
+      `messages_delete`, are widened to assistants. `campaign_initiative`,
+      `campaign_creature_armor`, `gm_set_hero_condition` and `gm_set_hero_persistent` are
+      rewritten from their live definitions. Hidden journal entries and images, invites, roles,
+      campaign settings and the Scribe's GM context stay GM-only.
+- [x] Local seed: wren assists at Test Table.
+- [ ] Apply `20261216120000_campaign_assistants.sql` to the hosted project.
+- [ ] Once PR #142 (session recorder) is on stage, let assistants start and stop recordings:
+      `session_recordings` RLS, the `recordings/` storage policies, the `session-recap` caller
+      check, and the recap entry authored as the GM so it stays GM-only.
+
 ## 2026-12-09 — 5e SRD bestiary
 
 - [x] 341 official 5e (2024 rules) monsters in the shared NPC pool, from the SRD 5.2.1 as the

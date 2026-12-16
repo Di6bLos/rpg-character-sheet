@@ -9,14 +9,19 @@ import type {
   MyCampaign,
   PendingInvite,
   RosterEntry,
+  UserRole,
 } from '~/types'
+import { campaignPowers } from '~/utils/campaigns'
 import { safeFileName } from '~/utils/format'
 import { acFromParts } from '~/utils/pf2ePlay'
 import { sigilSlugs } from '~/utils/roster'
 
 type CampaignRow = Campaign & {
-  campaign_members: (Pick<CampaignMember, 'user_id' | 'role' | 'character_id' | 'last_read_at'> & {
-    profiles: { display_name: string } | null
+  campaign_members: (Pick<
+    CampaignMember,
+    'user_id' | 'role' | 'assistant' | 'character_id' | 'last_read_at'
+  > & {
+    profiles: { display_name: string; role: UserRole } | null
   })[]
   campaign_invites: { id: string; status: string; invitee_id: string | null }[]
 }
@@ -54,7 +59,7 @@ export const useCampaignStore = defineStore('campaign', () => {
         supabase
           .from('campaigns')
           .select(
-            '*, campaign_members(user_id, role, character_id, last_read_at, profiles(display_name)), campaign_invites(id, status, invitee_id)',
+            '*, campaign_members(user_id, role, assistant, character_id, last_read_at, profiles(display_name, role)), campaign_invites(id, status, invitee_id)',
           )
           .order('created_at', { ascending: false }),
         supabase
@@ -77,10 +82,17 @@ export const useCampaignStore = defineStore('campaign', () => {
         if (!mine) return []
         const gm = row.campaign_members.find((m) => m.role === 'gm')
         const { campaign_members, campaign_invites, ...campaign } = row
+        const powers = (m: (typeof campaign_members)[number]) =>
+          campaignPowers({ role: m.role, assistant: m.assistant, siteRole: m.profiles?.role })
         return [
           {
             ...campaign,
             myRole: mine.role,
+            myAssist: powers(mine).assist,
+            assistants: campaign_members.flatMap((m) => {
+              const p = powers(m)
+              return p.assist && !p.gm ? [{ userId: m.user_id, staff: p.staff }] : []
+            }),
             myCharacterId: mine.character_id,
             lastReadAt: mine.last_read_at,
             gmName: gm?.profiles?.display_name ?? 'Unknown',
@@ -227,6 +239,33 @@ export const useCampaignStore = defineStore('campaign', () => {
     if (mine) Object.assign(mine, patch)
   }
 
+  /** The GM makes a player an assistant, or stops (`set_member_assistant`). */
+  async function setAssistant(campaignId: string, userId: string, on: boolean) {
+    const { error } = await supabase.rpc('set_member_assistant', {
+      p_campaign: campaignId,
+      p_user: userId,
+      p_on: on,
+    })
+    if (error) throw error
+    const c = byId(campaignId)
+    if (c) {
+      c.assistants = c.assistants.filter((a) => a.userId !== userId || a.staff)
+      if (on && !c.assistants.some((a) => a.userId === userId))
+        c.assistants.push({ userId, staff: false })
+    }
+  }
+
+  /** Dice sharing, open to assistants too (`set_campaign_share_dice`). */
+  async function setShareDice(campaignId: string, on: boolean) {
+    const { error } = await supabase.rpc('set_campaign_share_dice', {
+      p_campaign: campaignId,
+      p_on: on,
+    })
+    if (error) throw error
+    const c = byId(campaignId)
+    if (c) c.share_dice = on
+  }
+
   async function removeMember(campaignId: string, userId: string) {
     const { error } = await supabase
       .from('campaign_members')
@@ -303,6 +342,8 @@ export const useCampaignStore = defineStore('campaign', () => {
     markRead,
     update,
     removeMember,
+    setAssistant,
+    setShareDice,
     removeCampaign,
     reset,
   }

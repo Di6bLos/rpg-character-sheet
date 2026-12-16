@@ -43,7 +43,7 @@ export function useDiceShareSetting(): DiceShareSetting | null {
  * dice on their own screen (`useDiceAnimation().showOthers`); that never stops their sends.
  */
 export function useBattleDiceShare() {
-  const { campaignId, campaign, isGm, roster } = useCampaignBoard()
+  const { campaignId, campaign, isGm, gmControls, roster } = useCampaignBoard()
   const auth = useAuthStore()
   const store = useCampaignStore()
   const snackbar = useSnackbarStore()
@@ -79,7 +79,7 @@ export function useBattleDiceShare() {
     const before = shareOn.value
     shareOn.value = on
     try {
-      await store.update(campaignId.value, { share_dice: on })
+      await store.setShareDice(campaignId.value, on)
       void channel?.send({ type: 'broadcast', event: 'dice-setting', payload: {} })
     } catch (err) {
       shareOn.value = before
@@ -111,7 +111,7 @@ export function useBattleDiceShare() {
     const payload: SharedRoll = { from: from.value, rolls, outcome }
     batch = []
     outcome = null
-    if (rolls.length && channel && sendsDice(isGm.value, shareOn.value))
+    if (rolls.length && channel && sendsDice(isGm.value || gmControls.value, shareOn.value))
       void channel.send({ type: 'broadcast', event: 'dice', payload })
   }
 

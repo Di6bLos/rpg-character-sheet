@@ -25,7 +25,7 @@ defineSlots<{ tools?: () => unknown }>()
 
 const route = useRoute()
 const auth = useAuthStore()
-const { campaign, campaignId, isGm, gmControls, base } = useCampaignBoard()
+const { campaign, campaignId, isGm, gmControls } = useCampaignBoard()
 const { tabs, isCurrent } = useBoardNav()
 
 const hasOrder = computed(() => (props.init?.order.value.length ?? 0) > 0)
@@ -91,7 +91,7 @@ function openTable() {
           <NuxtLink
             v-for="t in sections"
             :key="t.id"
-            :to="`${base}/${t.id}`"
+            :to="t.to"
             :aria-current="isCurrent(t.id) ? 'page' : undefined"
           >
             {{ t.label }}
@@ -99,7 +99,7 @@ function openTable() {
           <NuxtLink v-if="isGm && !gmControls" :to="`/campaigns/${campaignId}/gm/battle`">
             Open GM console
           </NuxtLink>
-          <button v-if="gmControls" type="button" aria-haspopup="dialog" @click="openTable">
+          <button v-if="gmControls && isGm" type="button" aria-haspopup="dialog" @click="openTable">
             Table
           </button>
         </nav>
@@ -146,7 +146,7 @@ function openTable() {
     <UiDialog v-model="accountOpen" title="Account" sheet>
       <AppAccountItems role="group" :nav="appNav" @done="accountOpen = false" />
     </UiDialog>
-    <UiDialog v-if="gmControls" v-model="tableOpen" title="Table" width="960px">
+    <UiDialog v-if="gmControls && isGm" v-model="tableOpen" title="Table" width="960px">
       <BoardTableAdmin />
     </UiDialog>
   </header>

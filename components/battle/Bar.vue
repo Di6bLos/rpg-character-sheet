@@ -26,7 +26,9 @@ const props = withDefaults(
   { variant: 'desktop' },
 )
 
-const { campaign, gmControls, base } = useCampaignBoard()
+const { campaign, gmControls, isGm } = useCampaignBoard()
+/** Table (invites, session, players) is the GM's alone; an assistant's console has the menu. */
+const runsTable = computed(() => gmControls.value && isGm.value)
 const { tabs, isCurrent } = useBoardNav()
 const tablet = computed(() => props.variant === 'tablet')
 const { touch } = useBoardLayout()
@@ -87,7 +89,7 @@ const endOpen = ref(false)
     <div ref="menuEl" class="bar__camp" @keydown.esc="closeMenu(true)">
       <!-- GM: the name opens Table (invites, session, players); on a tablet, the menu. -->
       <button
-        v-if="gmControls && !tablet"
+        v-if="runsTable && !tablet"
         type="button"
         class="bar__title"
         aria-haspopup="dialog"
@@ -110,8 +112,8 @@ const endOpen = ref(false)
         <span class="bar__name">{{ campaign.name }}</span>
         <span class="bar__caret" aria-hidden="true">▾</span>
       </button>
-      <div v-if="menuOpen && (tablet || !gmControls)" :id="menuId" class="bar__menu panel">
-        <div v-if="tablet && gmControls" class="bar__links">
+      <div v-if="menuOpen && (tablet || !runsTable)" :id="menuId" class="bar__menu panel">
+        <div v-if="tablet && runsTable" class="bar__links">
           <button type="button" aria-haspopup="dialog" @click="(closeMenu(), (tableOpen = true))">
             Table
           </button>
@@ -124,7 +126,7 @@ const endOpen = ref(false)
       <NuxtLink
         v-for="t in barTabs"
         :key="t.id"
-        :to="`${base}/${t.id}`"
+        :to="t.to"
         :aria-current="isCurrent(t.id) ? 'page' : undefined"
       >
         {{ t.label }}
@@ -242,7 +244,7 @@ const endOpen = ref(false)
       <BattleUndoButton />
     </div>
 
-    <template v-if="gmControls">
+    <template v-if="runsTable">
       <UiDialog v-model="tableOpen" title="Table" width="960px">
         <BoardTableAdmin />
       </UiDialog>

@@ -10,6 +10,11 @@ const props = defineProps<{ roster: RosterEntry[] }>()
 
 const auth = useAuthStore()
 const chat = useBoardChat()
+const board = useCampaignBoardOptional()
+/** Your own messages, or anyone's for the GM and their assistants (junk clean-up). */
+function canRemove(m: Message) {
+  return m.sender_id === auth.userId || !!board?.canAssist.value
+}
 const draft = ref('')
 const canMessage = computed(() => auth.can('can_send_messages'))
 const showActions = computed({
@@ -207,6 +212,21 @@ onBeforeUnmount(() => chat.setVisible(false))
             >
             <span class="chat__bubble">{{ m.body }}</span>
           </div>
+          <UiMenu
+            v-if="canRemove(m)"
+            v-slot="{ close }"
+            :label="`More for the message from ${m.sender_id === auth.userId ? 'you' : who(m.sender_id)}`"
+            class="chat__more"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              class="umenu__item"
+              @click="(close(), chat.remove(m.id))"
+            >
+              Delete message
+            </button>
+          </UiMenu>
         </li>
       </template>
       <li v-if="!chat.inThread.value.length" class="chat__empty">No messages here yet.</li>
@@ -376,6 +396,16 @@ onBeforeUnmount(() => chat.setVisible(false))
     &.is-me {
       justify-content: flex-end;
     }
+  }
+}
+
+.chat__more {
+  align-self: center;
+  opacity: 0.55;
+
+  li:hover &,
+  &:focus-within {
+    opacity: 1;
   }
 }
 
