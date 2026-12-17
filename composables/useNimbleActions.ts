@@ -160,6 +160,12 @@ const HIT_DICE_HP = /\bexpend any number of Hit Dice and set your HP to the sum 
 const COMBAT_DIE_MAX = /\bequal to the max value of your Combat Die\b/
 const FREE_ATTACK = /\bmake (?:an?|\d+) (?:melee |ranged |weapon )?attacks?\b[^.]*\bfor free\b/i
 
+/** Versatile Bowmaster's other dice for each bow (Heroes p. 30). */
+const BOW_ALTERNATES: Record<string, { from: string; to: string }> = {
+  Longbow: { from: '1d8', to: '2d4' },
+  Crossbow: { from: '4d4', to: '2d8' },
+}
+
 const OPTIONAL_DICE = /\bmay roll \+(\d+)d(\d+)\b/
 
 /** "1d4+2" with an optional "+1d4" of the same die becomes "2d4+2"; another die size is appended. */
@@ -200,6 +206,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     onHit: [] as string[],
     /** Rampage: the dice total this attack takes instead of rolling. */
     reuse: 0,
+    /** A 2nd creature the hit also lands on (Multishot), said with the damage. */
+    alsoHits: '',
   }
   const nextAttack = useState(`nimble-next-attack-${draft.value.id}`, () => ({ ...NO_NEXT }))
   const zealMax = computed(() => zealotMax(sheet.value))
@@ -236,6 +244,13 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   const trickshot = computed(() =>
     sheet.value.abilities.some((a) =>
       /\bWhen you throw a dagger, it returns to your hand\b/.test(a.desc),
+    ),
+  )
+  /** Versatile Bowmaster: bows the player rolls with their other dice. */
+  const altDice = useState<Record<string, boolean>>(`nimble-alt-dice-${draft.value.id}`, () => ({}))
+  const bowmaster = computed(() =>
+    sheet.value.abilities.some((a) =>
+      /\bwith a Longbow, you may roll 2d4 instead of 1d8\b/.test(a.desc),
     ),
   )
   /** Weapons whose optional extra dice the player turned on for their next attack. */
@@ -361,7 +376,12 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         trickshot.value && /\bThrown\b/.test(base.props) && /dagger/i.test(base.name)
       const thrown = throwable && !!thrownDice.value[base.name]
       const dealt = extraOn ? { ...base, dmg: withMoreDice(base.dmg, optional) } : base
-      const w = thrown ? { ...dealt, melee: false } : dealt
+      const bowAlt = bowmaster.value ? BOW_ALTERNATES[base.name] : undefined
+      const altOn = !!bowAlt && !!altDice.value[base.name]
+      const thrownOr = thrown ? { ...dealt, melee: false } : dealt
+      const w = altOn
+        ? { ...thrownOr, dmg: thrownOr.dmg.replace(bowAlt!.from, bowAlt!.to) }
+        : thrownOr
       const recoil = (dice: number[]) => {
         if (!extraOn) return ''
         extraDice.value = { ...extraDice.value, [base.name]: false }
@@ -514,6 +534,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         extraOn,
         throwable,
         thrown,
+        altDice: bowAlt ? bowAlt.to : '',
+        altOn,
+        toggleAlt: () => {
+          if (canEdit.value) altDice.value = { ...altDice.value, [base.name]: !altOn }
+        },
         toggleThrow: () => {
           if (canEdit.value) thrownDice.value = { ...thrownDice.value, [base.name]: !thrown }
         },
@@ -739,6 +764,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           )
           const hints = situational.length ? ` (${situational.join(', ')})` : ''
           if (thrown) thrownDice.value = { ...thrownDice.value, [base.name]: false }
+          const second = next.alsoHits && !result.miss ? ` ${next.alsoHits} ${hit.damage}.` : ''
           const ricochet =
             thrown && !result.miss
               ? ` Trickshot: it ricochets to another creature within 2 spaces for ${Math.floor(hit.damage / 2)}; the dagger returns at the end of your turn.`
@@ -749,7 +775,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                 result.bonus
                   ? ` (incl. ${result.bonus} ${resource.value?.diceName.toLowerCase() || 'bonus'})`
                   : ''
-              }${hints}.${viciousNote}${zealNote}${extra.note}${ricochet}${after}${triggers}${dying}${recoil(result.dice)}`
+              }${hints}.${viciousNote}${zealNote}${extra.note}${ricochet}${second}${after}${triggers}${dying}${recoil(result.dice)}`
           // The tray's total: every bonus, the crit, armor and vulnerability, not just the dice.
           showOutcome({ label: w.name, total: result.miss ? 0 : hit.damage, detail: message })
           report(message)
@@ -833,8 +859,17 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     return sheet.value.reactionsUsed.filter((n) => n === name).length
   }
 
+  /** Peerless Hunter: the Defend being taken is against the hero's quarry. */
+  const defendingQuarry = ref(false)
+  const peerless = computed(() =>
+    sheet.value.abilities.some((a) =>
+      /\bYou can Defend against your quarry for free\b/.test(a.desc),
+    ),
+  )
+
   function freeReaction(name: string): boolean {
     const texts = sheet.value.abilities.map((a) => a.desc)
+    if (name === 'Defend' && defendingQuarry.value && peerless.value) return true
     if (name === 'Interpose') return texts.some((t) => /\bYou can Interpose for free\b/.test(t))
     return (
       name === 'Defend' &&
@@ -983,6 +1018,33 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     opportunity.value = true
     report(`${name}: ${paid}; roll a melee attack next, it costs no more.`)
     return paid
+  }
+
+  /** Defend against the hero's quarry: free with Peerless Hunter. */
+  function defendQuarry() {
+    defendingQuarry.value = true
+    try {
+      const paid = toggleReaction('Defend', true)
+      if (paid) report(`Defend against your quarry: ${paid} (Peerless Hunter).`)
+    } finally {
+      defendingQuarry.value = false
+    }
+  }
+
+  /** No Escape: a ranged opportunity attack when an ally makes one (1 action, with disadvantage). */
+  function noEscape() {
+    if (!canEdit.value) return
+    if (left.value === 0) return report(NO_ACTIONS)
+    spendActions(sheet.value)
+    prepaid.value += 1
+    nextAttack.value = {
+      ...nextAttack.value,
+      advantage: (nextAttack.value.advantage ?? 0) - 1,
+      note: 'No Escape: ranged opportunity attack (disadvantage)',
+    }
+    report(
+      'No Escape: spent 1 action; roll a ranged attack against the same target next (with disadvantage).',
+    )
   }
 
   const linkedTo = computed(() => (resource.value ? resourcePattern(resource.value) : null))
@@ -1156,6 +1218,17 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         note: 'advantage (Advance!, melee)',
       }
       return ' Your first melee attack against that enemy has advantage.'
+    }
+    if (base === 'Multishot') {
+      nextAttack.value = {
+        ...nextAttack.value,
+        alsoHits: 'Multishot: a 2nd target within 2 spaces of them takes the same',
+      }
+      return ' On a hit, a 2nd target within 2 spaces of your quarry takes the same damage.'
+    }
+    if (base === 'Pinning Shot' || base === 'Snare Trap') {
+      target.value = { ...target.value, restrained: true }
+      return ` The target is Restrained until it escapes (DC ${10 + sheet.value.stats.WIL}); attacks against it have advantage.`
     }
     if (base === 'Commanding Presence')
       return ` On a failed WIL save (DC ${10 + sheet.value.stats.STR}) they spend their entire next turn obeying; then they are immune for 1 day.`
@@ -1782,6 +1855,9 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     attacks,
     reactions,
     toggleReaction,
+    peerless,
+    defendQuarry,
+    noEscape,
     abilities,
     linkedOptions,
     companionOptions,

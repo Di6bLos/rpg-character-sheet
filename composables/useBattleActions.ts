@@ -211,7 +211,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
   const spells = useNimbleSpells({ onResult })
   const summons = useNimbleSummons({ onResult })
   const { allies, help } = useHelpAlly({ onResult })
-  const tracked = useTrackedTiles(onResult)
+  const tracked = useTrackedTiles(onResult, nimble)
 
   const onTurn = computed(() => !sheet.value.inEncounter || sheet.value.turnActive)
   const waiting = computed(() => sheet.value.inEncounter && !sheet.value.turnActive)
@@ -238,6 +238,15 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           'Roll the extra die on this attack: each 1 pushes you back 1 space and knocks you Prone',
         on: w.extraOn,
         toggle: w.toggleExtra,
+      })
+    if (w.altDice)
+      out.push({
+        key: 'alt',
+        label: `Roll ${w.altDice} (Versatile Bowmaster)`,
+        short: w.altDice,
+        title: "Versatile Bowmaster: roll the bow's other dice on this attack",
+        on: w.altOn,
+        toggle: w.toggleAlt,
       })
     if (w.throwable)
       out.push({
@@ -560,14 +569,29 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
               unavailable: o.why,
               use: o.roll,
             }))
-          : r.name === 'Help' && allies.value.length
-            ? allies.value.map((a) => ({
-                key: a.id,
-                label: a.name,
-                unavailable: reactionReason(r),
-                use: () => void help(a.id),
-              }))
-            : undefined
+          : r.name === 'Defend' && nimble.peerless.value
+            ? [
+                {
+                  key: 'quarry',
+                  label: 'Attacked by your quarry · free',
+                  unavailable: r.used ? 'Used this round' : '',
+                  use: nimble.defendQuarry,
+                },
+                {
+                  key: 'other',
+                  label: `Another attacker · ${r.free ? 'free' : '1 action'}`,
+                  unavailable: reactionReason(r),
+                  use: () => void nimble.toggleReaction(r.name),
+                },
+              ]
+            : r.name === 'Help' && allies.value.length
+              ? allies.value.map((a) => ({
+                  key: a.id,
+                  label: a.name,
+                  unavailable: reactionReason(r),
+                  use: () => void help(a.id),
+                }))
+              : undefined
       return {
         ...base,
         key: `react:${r.name}`,

@@ -13,6 +13,9 @@ import {
 } from '../../utils/nimblePlay'
 import { faces, hero, onTurn, play, type Actions } from './kit'
 
+const g = globalThis as unknown as Record<string, () => { value: Record<string, unknown> }>
+const useAttackTarget = () => g.useAttackTarget!()
+
 const quarryHit = { melee: true, miss: false, crit: false, quarry: true }
 const bow = (a: Actions) => a.attacks.value.find((x) => x.name === 'Shortbow')!
 const dagger = (a: Actions) => a.attacks.value.find((x) => x.name === 'Dagger')!
@@ -186,5 +189,79 @@ describe('Hunter: Wild Heart', () => {
   it('Healing Salve (L7): an action', () => {
     const sheet = onTurn(hero('hunter', 7, 'wild-heart'), 7)
     play(sheet, 7, ({ tile }) => expect(tile('Healing Salve')!.actions).toBe(1))
+  })
+})
+
+describe('Hunter: pass 2, tracked and usable', () => {
+  it('Peerless Hunter (L17): Defend against your quarry is free; against another it costs an action', () => {
+    const sheet = onTurn(hero('hunter', 17), 17)
+    sheet.turnActive = false
+    play(sheet, 17, ({ tile }) => {
+      const defend = tile('Defend')!
+      expect(defend.choices!.map((c) => c.key)).toEqual(['quarry', 'other'])
+      defend.choices![0]!.use()
+    })
+    expect(sheet.reactionsUsed).toContain('Defend')
+    expect(sheet.actionsSpent).toBe(0)
+  })
+
+  it.each([
+    ['Longbow', '1d8', '2d4'],
+    ['Crossbow', '4d4', '2d8'],
+  ])('Versatile Bowmaster (L6): the %s rolls %s or %s', (bow, from, to) => {
+    const sheet = onTurn(hero('hunter', 6), 6)
+    sheet.attacks = [{ name: bow, dmg: `${from}+2`, props: 'Range 12', melee: false }]
+    play(sheet, 6, ({ tile, actions }) => {
+      expect(actions.attacks.value[0]!.dmg).toMatch(new RegExp(`^${from}`))
+      tile(bow)!
+        .grips!.find((g) => g.key === 'alt')!
+        .toggle()
+      expect(actions.attacks.value[0]!.dmg).toMatch(new RegExp(`^${to}`))
+    })
+  })
+
+  it('No Escape (L9): a ranged opportunity attack as a reaction, 1 action, with disadvantage', () => {
+    const sheet = onTurn(hero('hunter', 9, 'wild-heart'), 9)
+    sheet.attacks = [{ name: 'Longbow', dmg: '1d8', props: 'Range 12', melee: false }]
+    sheet.turnActive = false
+    play(sheet, 9, ({ tile, actions }) => {
+      expect(tile('No Escape')!.group).toBe('react')
+      tile('No Escape')!.use()
+      expect(actions.attacks.value[0]!.why).toBe('')
+      expect(actions.attacks.value[0]!.rushed).toBeGreaterThanOrEqual(1)
+    })
+    expect(sheet.actionsSpent).toBe(1)
+  })
+
+  it.each(['Pinning Shot', 'Snare Trap'])(
+    '%s Restrains the target: attacks against it gain advantage',
+    (name) => {
+      const sheet = onTurn(hero('hunter', 4, 0, [name]), 4)
+      sheet.resource.count = 3
+      play(sheet, 4, ({ tile, said }) => {
+        tile(name)!.use()
+        expect(said.at(-1)).toContain('Restrained')
+        expect(useAttackTarget().value.restrained).toBe(true)
+      })
+    },
+  )
+
+  it('Multishot: a hit also lands the same damage on a 2nd target', () => {
+    const sheet = onTurn(hero('hunter', 4, 0, ['Multishot']), 4)
+    sheet.resource.count = 2
+    sheet.attacks = [{ name: 'Longbow', dmg: '1d8', props: 'Range 12', melee: false }]
+    const real = Math.random
+    play(sheet, 4, ({ tile, actions, said }) => {
+      tile('Multishot')!.use()
+      Math.random = faces(8, 6, 2)
+      try {
+        actions.attacks.value[0]!.roll()
+      } finally {
+        Math.random = real
+      }
+      expect(said.at(-1)).toMatch(
+        /Multishot: a 2nd target within 2 spaces of them takes the same \d+/,
+      )
+    })
   })
 })

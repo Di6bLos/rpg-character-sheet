@@ -28,7 +28,10 @@ const BASE = { tier: null, actions: 0, mana: 0, dice: '', school: null } as cons
 /** Limited-use abilities whose tile here replaces their plain counter tile. */
 export const TRACKED_COUNTERS = new Set(['Cunning Strike'])
 
-export function useTrackedTiles(onResult: (message: string) => void) {
+export function useTrackedTiles(
+  onResult: (message: string) => void,
+  nimble: ReturnType<typeof useNimbleActions>,
+) {
   const { draft, canEdit } = useSheet<NimbleSheet>()
   const sheet = computed(() => draft.value.sheet)
   const prepaid = useState(`nimble-prepaid-${draft.value.id}`, () => 0)
@@ -222,6 +225,25 @@ export function useTrackedTiles(onResult: (message: string) => void) {
           () =>
             `Shield Wall: allies within 2 spaces gain ALL the benefits of your ${wall.shield} (${wall.armor} armor).`,
         ),
+      })
+
+    if (
+      s.abilities.some((a) =>
+        /\bmake a ranged opportunity attack against the same target\b/.test(a.desc),
+      )
+    )
+      tile({
+        key: 'tracked:no-escape',
+        name: 'No Escape',
+        kind: 'reaction',
+        group: 'react',
+        actions: 1,
+        offTurn: true,
+        detail: 'An ally made an opportunity attack · ranged',
+        unavailable: actionsLeft(s) < 1 && s.inEncounter ? 'No actions left' : '',
+        use: () => {
+          if (canEdit.value) nimble.noEscape()
+        },
       })
 
     const shields = autoshieldsWhy(s)
