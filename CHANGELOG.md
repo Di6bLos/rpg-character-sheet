@@ -76,7 +76,8 @@ against later work.
 - [x] **Journal → Loot**: anyone at the table splits coins and items among the seated heroes they
       tick. Coins split evenly. What doesn't divide is broken into smaller coins (1 gp = 10 sp =
       100 cp), and the last few copper go 1 cp each to the heroes with the fewest coins on their
-      saved sheets.
+      saved sheets. Shares are never traded up into bigger coins: 100 sp and 600 cp among two
+      is 50 sp and 300 cp each, not 8 gp.
 - [x] Items that don't divide open **Who gets the extras?**: everyone gets the even share, and
       you tick who gets each leftover. Unticked leftovers go to the **party stash**, which can be
       split later or topped up with **Put it all in the stash**. The GM and assistants can

@@ -86,8 +86,12 @@ describe('splitting loot', () => {
     }
   })
 
-  it('tidies small coins into bigger ones in each share', () => {
-    expect(splitCoins({ sp: 60, cp: 120 }, 2, 'nimble').each).toEqual({ gp: 3, sp: 6 })
+  it('never trades small coins up into bigger ones', () => {
+    expect(splitCoins({ sp: 60, cp: 120 }, 2, 'nimble').each).toEqual({ sp: 30, cp: 60 })
+    expect(splitCoins({ sp: 100, cp: 600 }, 3, 'pf2e')).toEqual({
+      each: { sp: 33, cp: 203 },
+      leftover: { cp: 1 },
+    })
   })
 
   it('writes prices as the books do', () => {
