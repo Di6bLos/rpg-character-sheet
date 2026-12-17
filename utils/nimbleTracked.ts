@@ -6,7 +6,10 @@
 import type { NimbleSheet } from '~/types/sheets'
 import { abilityBaseName } from '~/utils/nimbleClassRules'
 import { conditionMods, wardedDamage } from '~/utils/nimbleConditions'
-import { actionsLeft, RAMPAGE_ROLL, spendActions } from '~/utils/nimblePlay'
+import { GEAR } from '~/data/nimble/core'
+import { armorPiece, tracksWorn } from '~/utils/nimbleWornArmor'
+import { parseDice, rollDice } from '~/utils/dice'
+import { actionsLeft, heal, MOVED, RAMPAGE_ROLL, spendActions } from '~/utils/nimblePlay'
 
 const has = (sheet: NimbleSheet, pattern: RegExp) =>
   sheet.abilities.some((a) => pattern.test(a.desc))
@@ -18,8 +21,6 @@ const mark = (sheet: NimbleSheet, key: string, n = 1) => {
 }
 
 // --- Movement ------------------------------------------------------------------
-
-export const MOVED = 'Moved@turn'
 
 /** Spaces moved this turn (0 outside one: the turn steps clear it). */
 export function spacesMoved(sheet: NimbleSheet): number {
@@ -204,4 +205,56 @@ export function exploitWeakness(sheet: NimbleSheet, rng: () => number = Math.ran
 
 function sign(n: number): string {
   return n < 0 ? `−${-n}` : `+${n}`
+}
+
+// --- Potions (Field Medic) --------------------------------------------------------
+
+const FIELD_MEDIC_POTION = /\bRoll 1 additional die for any health potion you administer\b/
+
+/** Healing potions the hero carries, with their dice (one more for a Field Medic giving it). */
+export function potions(sheet: NimbleSheet): { name: string; qty: number; dice: string }[] {
+  return sheet.inventory.flatMap((item) => {
+    const def = GEAR.find(
+      (g) => g.name === item.name && /\bheal (\d+d\d+[+-]\d+) HP\b/.test(g.desc),
+    )
+    const qty = Number.parseInt(item.qty, 10) || 0
+    if (!def || qty < 1) return []
+    return [{ name: item.name, qty, dice: /\bheal (\d+d\d+[+-]\d+) HP\b/.exec(def.desc)![1]! }]
+  })
+}
+
+export function potionDice(sheet: NimbleSheet, dice: string): string {
+  if (!has(sheet, FIELD_MEDIC_POTION)) return dice
+  return dice.replace(/^(\d+)d/, (_, n: string) => `${Number(n) + 1}d`)
+}
+
+/** Drinks (or gives) a potion: 1 action, one fewer carried, its healing rolled. */
+export function drinkPotion(sheet: NimbleSheet, name: string, self: boolean): string {
+  const item = sheet.inventory.find((i) => i.name === name)
+  const potion = potions(sheet).find((p) => p.name === name)
+  if (!item || !potion) return `${name}: none left.`
+  if (sheet.inEncounter && actionsLeft(sheet) < 1) return `${name}: no actions left.`
+  spendActions(sheet)
+  item.qty = String(potion.qty - 1)
+  const dice = potionDice(sheet, potion.dice)
+  const medic = dice !== potion.dice ? ' (Field Medic: +1 die)' : ''
+  if (sheet.ownDice)
+    return `${name}: roll ${dice}${medic} yourself and heal ${self ? 'yourself' : 'your ally'} that much. ${potion.qty - 1} left.`
+  const expr = parseDice(dice)
+  const amount = expr ? rollDice(expr).total : 0
+  if (self) heal(sheet, amount)
+  return `${name}: heals ${self ? 'you' : 'your ally'} ${amount} (${dice}${medic})${self ? `: ${sheet.hp}/${sheet.hpMax} HP` : ''}. ${potion.qty - 1} left.`
+}
+
+// --- Commander ---------------------------------------------------------------------
+
+const SHIELD_WALL =
+  /\bAllies within 2 spaces gain ALL the benefits of the shield you have equipped\b/
+
+/** Shield Wall: the worn shield (name and armor formula) the hero's allies share. */
+export function shieldWall(sheet: NimbleSheet): { shield: string; armor: string } | null {
+  if (!has(sheet, SHIELD_WALL)) return null
+  const tracked = tracksWorn(sheet)
+  const worn = sheet.inventory.find((i) => (!tracked || i.worn) && armorPiece(sheet, i)?.shield)
+  return { shield: worn?.name ?? '', armor: worn ? armorPiece(sheet, worn)!.formula : '' }
 }

@@ -4,7 +4,7 @@
 // utils/nimbleTracked.ts keeps and says why it can't be used yet.
 import type { NimbleSheet } from '~/types/sheets'
 import type { BattleTile } from '~/composables/useBattleActions'
-import { abilityCounters, SNEAK_LANDED } from '~/utils/nimblePlay'
+import { abilityCounters, actionsLeft, SNEAK_LANDED } from '~/utils/nimblePlay'
 import {
   EXPLOIT_CONTEST,
   FRAY_LANDED,
@@ -12,8 +12,12 @@ import {
   autoshieldsWhy,
   eagerMove,
   eagerMoveWhy,
+  drinkPotion,
   moveAction,
+  potionDice,
+  potions,
   nimbleSpeed,
+  shieldWall,
   spacesMoved,
   stompThunderously,
   thunderousSteps,
@@ -170,6 +174,54 @@ export function useTrackedTiles(onResult: (message: string) => void) {
           },
         ],
         use: () => {},
+      })
+
+    for (const p of potions(s))
+      tile({
+        key: `tracked:potion:${p.name}`,
+        name: p.name,
+        actions: 1,
+        dice: potionDice(s, p.dice),
+        detail: `${p.qty} carried · drink or give`,
+        desc: `1 action to drink or give to an adjacent willing creature: heal ${potionDice(s, p.dice)} HP.`,
+        pool: { label: p.name, left: p.qty, max: p.qty },
+        unavailable: waiting.value
+          ? 'Not your turn'
+          : s.inEncounter && actionsLeft(s) < 1
+            ? 'No actions left'
+            : '',
+        choices: [
+          {
+            key: 'self',
+            label: 'Drink it',
+            unavailable: '',
+            use: run(p.name, () => drinkPotion(s, p.name, true)),
+          },
+          {
+            key: 'ally',
+            label: 'Give it to an ally',
+            unavailable: '',
+            use: run(p.name, () => drinkPotion(s, p.name, false)),
+          },
+        ],
+        use: () => {},
+      })
+
+    const wall = shieldWall(s)
+    if (wall)
+      tile({
+        key: 'tracked:shield-wall',
+        name: 'Shield Wall',
+        offTurn: true,
+        detail: wall.shield
+          ? `Allies within 2: ${wall.shield} (${wall.armor} armor)`
+          : 'Equip a shield',
+        unavailable: wall.shield ? '' : 'Equip a shield',
+        use: run(
+          'Shield Wall',
+          () =>
+            `Shield Wall: allies within 2 spaces gain ALL the benefits of your ${wall.shield} (${wall.armor} armor).`,
+        ),
       })
 
     const shields = autoshieldsWhy(s)

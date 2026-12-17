@@ -983,6 +983,16 @@ const SONG_OF_REST =
 const TENACITY =
   /\bWhenever you expend your Hit Dice to recover HP, for every 10 HP you would recover, you may heal 1 Wound instead\b/
 
+const FIELD_MEDIC =
+  /\bif you spent at least ten minutes examining their wounds, they can add your Examination bonus\b/
+
+/** Field Medic: a Field Rest is ten minutes or more, time enough to examine the wounds. */
+export function fieldMedicBonus(sheet: NimbleSheet): number {
+  if (!hasText(sheet, FIELD_MEDIC)) return 0
+  const exam = sheet.skills.find((k) => k.name === 'Examination')
+  return exam ? Math.max(0, Math.min(MAX_SKILL_BONUS, sheet.stats[exam.stat] + exam.points)) : 0
+}
+
 /**
  * Field Rest: catch your breath (10 minutes, roll each Hit Die) or make camp
  * (8 hours with food and sleep, take each die's maximum). Each die adds STR,
@@ -1002,7 +1012,8 @@ export function fieldRest(
   const values = own
     ? own.slice(0, count)
     : Array.from({ length: count }, () => (camp ? sheet.hitDie : rollDie(sheet.hitDie, rng)))
-  const total = values.reduce((sum, v) => sum + Math.max(0, v + sheet.stats.STR), 0)
+  const medic = fieldMedicBonus(sheet)
+  const total = values.reduce((sum, v) => sum + Math.max(0, v + sheet.stats.STR), 0) + medic
   const before = sheet.hp
   sheet.hitDiceUsed += count
   heal(sheet, total)
@@ -1018,7 +1029,8 @@ export function fieldRest(
     wounds && hasText(sheet, TENACITY)
       ? ` Mountainous Tenacity: you may heal up to ${wounds} Wound${wounds === 1 ? '' : 's'} instead of ${wounds * 10} of that HP.`
       : ''
-  return `${label}: ${count} Hit ${count === 1 ? 'Die' : 'Dice'} (${detail}), +${gained} HP${capped}.${tenacity}${song}`
+  const examined = medic ? ` Field Medic: +${medic} (Examination, after examining the wounds).` : ''
+  return `${label}: ${count} Hit ${count === 1 ? 'Die' : 'Dice'} (${detail}), +${gained} HP${capped}.${examined}${tenacity}${song}`
 }
 
 /** A Safe Rest restores HP, Hit Dice, mana and limited uses, and heals 1 Wound. */
@@ -1373,6 +1385,9 @@ export function counterCost(text: string): CounterCost | undefined {
  * A use that only works in a state its text names ("While Dying, …", "While Raging, …",
  * "Reaction (when you would drop to 0 HP)"): why it can't be used now, or ''.
  */
+/** Spaces moved this turn (utils/nimbleTracked.ts counts them). */
+export const MOVED = 'Moved@turn'
+
 /** Rampage's kept hit: the dice total its next attack this turn reuses (0: none yet). */
 export const RAMPAGE_ROLL = 'Rampage~roll@turn'
 
@@ -1384,6 +1399,12 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
     !sheet.uses[RAMPAGE_ROLL]?.used
   )
     return 'Land a hit first'
+  if (
+    /\bAfter you move toward an enemy\b/.test(body) &&
+    sheet.inEncounter &&
+    !sheet.uses[MOVED]?.used
+  )
+    return 'Move toward an enemy first'
   if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'
   if (/^(?:(?:\d+ )?actions?: )?While Raging\b/i.test(body) && !sheet.resource.active)
     return 'Only while Raging'

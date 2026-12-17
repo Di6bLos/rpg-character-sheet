@@ -8,6 +8,8 @@ import {
   rollInitiative,
   weaponMastery,
 } from '../../utils/nimblePlay'
+import { fieldRest } from '../../utils/nimblePlay'
+import { moveSpaces } from '../../utils/nimbleTracked'
 import { faces, hero, onTurn, play } from './kit'
 
 const strike = (sheet: ReturnType<typeof hero>, level: number) =>
@@ -239,5 +241,65 @@ describe('Commander: Initiative reminders', () => {
     sheet.inEncounter = true
     const said = rollInitiative(sheet, 2, faces(20, 4, 14))
     expect(said.split('Move it! Move it!:').length - 1).toBe(1)
+  })
+})
+
+describe('Commander: pass 2, tracked and usable', () => {
+  it('Advance! (Vanguard L3): needs a move this turn, then gives the next melee attack advantage, 1/round', () => {
+    const sheet = onTurn(hero('commander', 3, 'vanguard'), 3)
+    play(sheet, 3, ({ tile }) =>
+      expect(tile('Advance!')!.unavailable).toBe('Move toward an enemy first'),
+    )
+    moveSpaces(sheet, 3)
+    play(sheet, 3, ({ tile, actions }) => {
+      tile('Advance!')!.use()
+      expect(actions.attacks.value[0]!.advantage).toBe(1)
+      expect(tile('Advance!')!.unavailable).not.toBe('')
+    })
+  })
+
+  it('Field Medic: a Field Rest adds the Examination bonus to the Hit Dice healed', () => {
+    const sheet = hero('commander', 4, 0, ['Field Medic'])
+    const exam = sheet.skills.find((k) => k.name === 'Examination')!
+    const bonus = Math.max(0, Math.min(12, sheet.stats[exam.stat] + exam.points))
+    sheet.hp = 1
+    const said = fieldRest(sheet, { dice: 1, camp: true })
+    expect(sheet.hp).toBe(
+      Math.min(sheet.hpMax, 1 + Math.max(0, sheet.hitDie + sheet.stats.STR) + bonus),
+    )
+    if (bonus) expect(said).toContain(`Field Medic: +${bonus}`)
+  })
+
+  it('Field Medic: a healing potion rolls 1 more die; the tile spends an action and a potion', () => {
+    const sheet = onTurn(hero('commander', 4, 0, ['Field Medic']), 4)
+    sheet.inventory.push({ name: 'Healing Potion', qty: '2' })
+    sheet.hp = 1
+    play(sheet, 4, ({ tile }) => {
+      expect(tile('Healing Potion')!.dice).toBe('3d4+4')
+      tile('Healing Potion')!.choices![0]!.use()
+    })
+    expect(sheet.hp).toBeGreaterThanOrEqual(1 + 7)
+    expect(sheet.inventory.find((i) => i.name === 'Healing Potion')!.qty).toBe('1')
+    expect(sheet.actionsSpent).toBe(1)
+  })
+
+  it('Shield Wall (Bulwark L15): the worn shield, shared with allies', () => {
+    const sheet = hero('commander', 15, 'bulwark')
+    sheet.inventory.push({ name: 'Iron Shield', qty: '1', worn: true })
+    play(sheet, 15, ({ tile, said }) => {
+      expect(tile('Shield Wall')!.detail).toContain('Iron Shield')
+      tile('Shield Wall')!.use()
+      expect(said.at(-1)).toContain('Iron Shield (+4 armor)')
+    })
+  })
+
+  it('Commanding Presence: the action says the WIL save DC 10+STR', () => {
+    const sheet = onTurn(hero('commander', 4, 0, ['Commanding Presence']), 4)
+    sheet.resource.count = 2
+    play(sheet, 4, ({ tile, said }) => {
+      tile('Commanding Presence')!.use()
+      expect(said.at(-1)).toContain(`DC ${10 + sheet.stats.STR}`)
+    })
+    expect(sheet.actionsSpent).toBe(1)
   })
 })

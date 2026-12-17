@@ -1149,6 +1149,16 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     }
     if (base === 'Into the Fray') return intoTheFray(sheet.value)
     if (base === 'Exploit Weakness') return exploitWeakness(sheet.value)
+    if (base === 'Advance!') {
+      nextAttack.value = {
+        ...nextAttack.value,
+        advantage: (nextAttack.value.advantage ?? 0) + 1,
+        note: 'advantage (Advance!, melee)',
+      }
+      return ' Your first melee attack against that enemy has advantage.'
+    }
+    if (base === 'Commanding Presence')
+      return ` On a failed WIL save (DC ${10 + sheet.value.stats.STR}) they spend their entire next turn obeying; then they are immune for 1 day.`
     return ''
   }
 
@@ -1758,7 +1768,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             .filter(Boolean)
             .join(', '),
         }
-      act(message)
+      act(spent || /\bspent\b/.test(message) ? `${message}${trackedUse(name)}` : message)
       paidFor(counterCost(move?.desc ?? ''), before, move?.desc, name)
       if (move?.src === 'Maneuver' && /^Attack\b/.test(move.desc) && /spent 1/.test(message)) {
         prepaid.value += 1
