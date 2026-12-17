@@ -165,6 +165,17 @@ function set(patch: Partial<typeof target.value>) {
         Restrained
       </button>
       <button
+        v-if="target.glowing"
+        type="button"
+        class="chip chip--on"
+        aria-pressed="true"
+        :disabled="!canEdit"
+        title="Guiding Spirit: it glows; the next attack against it has advantage"
+        @click="set({ glowing: false })"
+      >
+        Glowing
+      </button>
+      <button
         v-if="canExploitWeakness"
         type="button"
         class="chip"

@@ -10,6 +10,8 @@ import { addCondition, conditionMods, wardedDamage } from '~/utils/nimbleConditi
 import { CHAOS_TABLE, CONTROL_TABLE } from '~/data/nimble/chaos'
 import { GEAR } from '~/data/nimble/core'
 import { armorPiece, tracksWorn } from '~/utils/nimbleWornArmor'
+import { spiritDie, summonStats } from '~/utils/nimbleSummons'
+import { summonById } from '~/data/nimble/summons'
 import { parseDice, rollDice } from '~/utils/dice'
 import {
   actionsLeft,
@@ -440,4 +442,48 @@ export function giveShiningMandate(
   mark(sheet, MANDATE_KEY)
   if (sheet.ownDice) return `Shining Mandate: roll a d${m.die} for your ally.`
   return `Shining Mandate: rolled ${Math.floor(rng() * m.die) + 1} (d${m.die}).`
+}
+
+// --- Shepherd ----------------------------------------------------------------------
+
+export const VORTEX = 'Vengeful Spirit~rounds@encounter'
+const VORTEX_PULSE = 'Vengeful Spirit~pulse@turn'
+
+/** Vengeful Spirit: the spirit becomes a vortex for as many rounds as it had heals left. */
+export function vengefulSpirit(sheet: NimbleSheet, level: number): string {
+  const spirit = sheet.summons.find((x) => x.def === 'lifebinding-spirit')
+  if (!spirit) return ' You have no Lifebinding Spirit to sacrifice.'
+  const rounds = spirit.charges ?? 0
+  const die = spiritDie(sheet, level, spirit.tier)
+  sheet.summons = sheet.summons.filter((x) => x.id !== spirit.id)
+  sheet.uses[VORTEX] = { used: rounds, max: die }
+  return ` ${spirit.name} becomes a radiant vortex for ${rounds} round${rounds === 1 ? '' : 's'}: at the end of each of your turns it damages all enemies within 3 spaces, ignoring armor and cover.`
+}
+
+/** The vortex's damage at the end of your turn: the spirit's attack (its dice + WIL), ignoring armor. */
+export function vortexWhy(sheet: NimbleSheet): string | null {
+  const left = used(sheet, VORTEX)
+  if (!left) return null
+  return used(sheet, VORTEX_PULSE) ? 'Done this turn' : ''
+}
+
+export function vortexPulse(
+  sheet: NimbleSheet,
+  level: number,
+  rng: () => number = Math.random,
+): string {
+  const left = used(sheet, VORTEX)
+  if (!left) return ''
+  const die = sheet.uses[VORTEX]?.max ?? 6
+  const stats = summonStats(sheet, level, summonById('lifebinding-spirit')!)
+  mark(sheet, VORTEX_PULSE)
+  sheet.uses[VORTEX] = { used: left - 1, max: die }
+  const dice = `${stats.diceMult}d${die}+${Math.max(0, sheet.stats.WIL)}`
+  const rest =
+    left - 1 ? ` ${left - 1} round${left - 1 === 1 ? '' : 's'} left.` : ' The vortex fades.'
+  if (sheet.ownDice)
+    return `Vengeful Spirit: roll ${dice} radiant against every enemy within 3 spaces, ignoring armor.${rest}`
+  const expr = parseDice(dice)
+  const total = expr ? rollDice(expr, rng).total : 0
+  return `Vengeful Spirit: ${total} radiant to every enemy within 3 spaces, ignoring armor and cover (${dice}).${rest}`
 }

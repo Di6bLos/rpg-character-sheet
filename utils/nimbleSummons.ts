@@ -1,3 +1,4 @@
+import { noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
 import { beastBySlug, beastsFor } from '~/data/nimble/beasts'
 import { spellByName } from '~/data/nimble/spells'
 import { SUMMONS, SUMMON_MODS, summonById, summonBySource } from '~/data/nimble/summons'
@@ -278,6 +279,7 @@ export function addSummon(
   if (count < 1) return `${def.name}: already at the max of ${stats.cap}.`
   const extra: Partial<NimbleSummon> = {}
   if (def.id === 'lifebinding-spirit') {
+    sheet.uses['Vengeful Spirit~rounds@encounter'] = { used: 0 }
     const mana = Math.max(1, tier) + stats.bonusTier
     extra.tier = mana
     extra.charges = mana
@@ -702,7 +704,8 @@ export function spiritAct(
     if (left === 0) remove(sheet, [spirit.id])
     return `${spirit.name} heals: roll ${stats.diceMult}d${die}${plus} yourself.${left ? ` ${left} heals left.` : ' Its last heal: it fades.'}`
   }
-  const rolls = Array.from({ length: stats.diceMult }, () => rollDie(die, rng))
+  const maxed = mode === 'heal' && takeMaxHeal(sheet)
+  const rolls = Array.from({ length: stats.diceMult }, () => (maxed ? die : rollDie(die, rng)))
   const crit = mode === 'attack' && rolls[0] === die
   if (crit) rolls.push(...explode(die, rng))
   const sum = rolls.reduce((a, b) => a + b, 0)
@@ -720,7 +723,8 @@ export function spiritAct(
   const left = Math.max(0, (spirit.charges ?? 0) - 1)
   spirit.charges = left
   if (left === 0) remove(sheet, [spirit.id])
-  return `${spirit.name} heals ${amount} HP [${detail}].${extra}${left ? ` ${left} heals left.` : ' Its last heal: it fades.'}`
+  noteHealing(sheet, amount)
+  return `${spirit.name} heals ${amount} HP [${detail}]${maxed ? ' (Powerful Healer: the max)' : ''}.${extra}${left ? ` ${left} heals left.` : ' Its last heal: it fades.'}`
 }
 
 function companionLimits(sheet: NimbleSheet, level: number, def: SummonDef) {

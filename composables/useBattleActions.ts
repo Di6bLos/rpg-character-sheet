@@ -249,6 +249,15 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         on: w.aimed > 0,
         toggle: nimble.cycleAim,
       })
+    if (w.assist)
+      out.push({
+        key: 'assist',
+        label: `Assist Me, My Friend! (+${w.assist})`,
+        short: 'Spirit',
+        title: 'Add your Lifebinding Spirit’s damage to your first melee attack this round',
+        on: w.assistOn,
+        toggle: w.toggleAssist,
+      })
     if (w.altDice)
       out.push({
         key: 'alt',

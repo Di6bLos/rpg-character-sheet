@@ -2,9 +2,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { summonById } from '../../data/nimble/summons'
 import { abilityRoll } from '../../utils/nimbleEffects'
-import { summonStats } from '../../utils/nimbleSummons'
+import { addSummon, summonStats } from '../../utils/nimbleSummons'
 import { abilityCounters, endEncounter, rollInitiative, takeDamage } from '../../utils/nimblePlay'
 import { faces, hero, onTurn, play } from './kit'
+
+const g = globalThis as unknown as Record<string, () => { value: Record<string, unknown> }>
+const useAttackTarget = () => g.useAttackTarget!()
 
 const spirit = summonById('lifebinding-spirit')!
 const searing = (sheet: ReturnType<typeof hero>) =>
@@ -128,5 +131,80 @@ describe('Shepherd: Malice', () => {
     sheet.inEncounter = true
     rollInitiative(sheet, 15, faces(20, 10))
     expect(vb().used).toBe(0)
+  })
+})
+
+describe('Shepherd: pass 2, tracked and usable', () => {
+  const withSpirit = (level: number, sub: string | number = 0, extra: string[] = []) => {
+    const sheet = onTurn(hero('shepherd', level, sub, extra), level)
+    addSummon(sheet, level, 'lifebinding-spirit', { tier: 2 })
+    return sheet
+  }
+
+  it('Assist Me, My Friend!: the first melee attack each round can add the spirit’s damage', () => {
+    const sheet = withSpirit(4, 0, ['Assist Me, My Friend!'])
+    const real = Math.random
+    play(sheet, 4, ({ tile, actions, said }) => {
+      const melee = actions.attacks.value.find((a) => a.melee)!
+      const grip = tile(melee.name)!.grips!.find((g) => g.key === 'assist')!
+      grip.toggle()
+      Math.random = faces(6, 4, 3)
+      try {
+        actions.attacks.value.find((a) => a.melee)!.roll()
+      } finally {
+        Math.random = real
+      }
+      expect(said.at(-1)).toMatch(/\+\d+ spirit/)
+      expect(tile(melee.name)!.grips!.some((g) => g.key === 'assist')).toBe(false)
+    })
+  })
+
+  it('Guiding Spirit: a spirit roll of 6+ makes the target glow, giving the next attack advantage', () => {
+    const sheet = withSpirit(4, 0, ['Guiding Spirit'])
+    const real = Math.random
+    play(sheet, 4, ({ tile, actions }) => {
+      Math.random = faces(20, 15)
+      try {
+        tile(`${sheet.summons[0]!.name} attacks`)!.use()
+      } finally {
+        Math.random = real
+      }
+      expect(useAttackTarget().value.glowing).toBe(true)
+      expect(actions.attacks.value[0]!.advantage).toBeGreaterThanOrEqual(1)
+    })
+  })
+
+  it('Powerful Healer (Mercy L11): its use makes the next healing roll its max', () => {
+    const sheet = onTurn(hero('shepherd', 11, 'mercy'), 11)
+    play(sheet, 11, ({ tile }) => tile('Powerful Healer')!.use())
+    const said = abilityRoll(sheet, 'Searing Light', faces(8, 1), 0, { armor: 'none' }, 'healing')
+    expect(said).toContain(`${sheet.stats.WIL * 8 * 2}`)
+    expect(said).toContain('Powerful Healer: the max')
+  })
+
+  it('Conduit of Light (Mercy L7): after you heal, 1 Searing Light echoes it to another target', () => {
+    const sheet = onTurn(hero('shepherd', 7, 'mercy'), 7)
+    play(sheet, 7, ({ tile }) => expect(tile('Conduit of Light')!.unavailable).toBe('Heal first'))
+    abilityRoll(sheet, 'Searing Light', faces(8, 4), 0, { armor: 'none' }, 'healing')
+    play(sheet, 7, ({ tile, said }) => {
+      const c = tile('Conduit of Light')!
+      expect(c.unavailable).toBe('')
+      c.choices!.find((x) => x.key === 'harm')!.use()
+      expect(said.at(-1)).toMatch(/takes \d+ radiant, ignoring armor/)
+      expect(tile('Conduit of Light')!.unavailable).toBe('Heal first')
+    })
+  })
+
+  it('Vengeful Spirit: the spirit becomes a vortex for its heals left; it pulses once per turn', () => {
+    const sheet = withSpirit(4, 0, ['Vengeful Spirit'])
+    const heals = sheet.summons[0]!.charges!
+    play(sheet, 4, ({ tile }) => tile('Vengeful Spirit')!.use())
+    expect(sheet.summons.some((x) => x.def === 'lifebinding-spirit')).toBe(false)
+    play(sheet, 4, ({ tile, said }) => {
+      tile('Vengeful Spirit: vortex')!.use()
+      expect(said.at(-1)).toMatch(/Vengeful Spirit: \d+ radiant to every enemy within 3 spaces/)
+      expect(tile('Vengeful Spirit: vortex')!.unavailable).toBe('Done this turn')
+    })
+    expect(sheet.uses['Vengeful Spirit~rounds@encounter']!.used).toBe(heals - 1)
   })
 })

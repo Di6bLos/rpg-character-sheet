@@ -148,7 +148,10 @@ export function useNimbleSummons(options: NimbleResultOptions = {}) {
 
   const spiritAttack = run(() => {
     if (left.value < spiritCost()) return report(NO_ACTIONS)
-    act(spiritAct(sheet.value, level.value, 'attack'), spiritCost())
+    const said = spiritAct(sheet.value, level.value, 'attack')
+    if (/\bGuiding Spirit: the target glows\b/.test(said))
+      target.value = { ...target.value, glowing: true }
+    act(said, spiritCost())
   })
 
   const companionStrike = run(() => report(companionAttack(sheet.value, level.value)))

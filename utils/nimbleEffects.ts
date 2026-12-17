@@ -1,3 +1,4 @@
+import { noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
 import { ABILITY_ROLLS, SELF_EFFECTS } from '~/data/nimble/effects'
 import type { EffectEnd, Mishap, SelfEffectDef } from '~/data/nimble/types'
 import type { NimbleAttack, NimbleSheet } from '~/types/sheets'
@@ -365,7 +366,10 @@ export function abilityRoll(
       as && shape.def.kind === 'either' ? (as === 'healing' ? ' healing' : ' radiant damage') : ''
     return ` ${ability}: roll ${count}d${die}${what}${extra} yourself.${notes.length ? ` ${notes.join(' ')}` : ''}${what === ' radiant damage' ? armorRule(armor) : ''}`
   }
-  const rolled = Array.from({ length: count + Math.abs(odds) }, () => rollDie(die, rng))
+  const maxed = def.kind === 'healing' && takeMaxHeal(sheet)
+  const rolled = Array.from({ length: count + Math.abs(odds) }, () =>
+    maxed ? die : rollDie(die, rng),
+  )
   const rolls = odds
     ? [...rolled].sort((a, b) => (odds > 0 ? a - b : b - a)).slice(0, count)
     : rolled
@@ -390,10 +394,12 @@ export function abilityRoll(
           }
         : armorHit(rolledTotal, 0, against, crit)
   const total = hit.damage
+  if (def.kind === 'healing') noteHealing(sheet, total)
   const dc = (def.dc ?? 0) + ups.reduce((n, u) => n + (u.dc ?? 0), 0)
   const notes = [def.note, ...ups.map((u) => u.note)]
     .filter((n): n is string => !!n)
     .map((n) => n.replace('{dc}', String(dc)))
+  if (maxed) notes.push('Powerful Healer: the max, no roll.')
   const word = `${def.kind === 'healing' ? 'HP healed' : def.kind === 'either' ? 'HP of healing or radiant damage' : shape.def.kind === 'either' ? 'radiant damage' : 'damage'}${crit ? ' · critical' : ''}`
   const shown = def.each ? `${rolls.join(', ')}` : rolls.join(' + ')
   const times = mult > 1 ? ` ×${mult}` : ''

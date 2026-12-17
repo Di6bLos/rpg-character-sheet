@@ -6,6 +6,7 @@ import type { NimbleSheet } from '~/types/sheets'
 import type { BattleTile } from '~/composables/useBattleActions'
 import { CHAOS_TABLE, CONTROL_TABLE } from '~/data/nimble/chaos'
 import { abilityCounters, actionsLeft, SNEAK_LANDED } from '~/utils/nimblePlay'
+import { HEALED_KEY } from '~/utils/nimbleClassRules'
 import {
   CHAOS_NOW,
   controlChosen,
@@ -24,6 +25,8 @@ import {
   potions,
   nimbleSpeed,
   shieldWall,
+  vortexPulse,
+  vortexWhy,
   shiningMandate,
   giveShiningMandate,
   spacesMoved,
@@ -371,6 +374,55 @@ export function useTrackedTiles(
         detail: 'A minion died · Shadow Blast as a reaction',
         unavailable: vengeful.why,
         use: () => spells!.vengefulBlast(),
+      })
+
+    const conduit = s.abilities.some((a) =>
+      /\byou may expend 1 use of Searing Light to heal \(or damage, ignoring armor\) another target\b/.test(
+        a.desc,
+      ),
+    )
+    const searing = conduit ? counter('Searing Light') : undefined
+    if (searing) {
+      const healed = s.uses[HEALED_KEY]?.used ?? 0
+      const left = searing.max - searing.used
+      const echo = (how: 'heal' | 'harm') =>
+        run('Conduit of Light', () => {
+          s.uses[searing.id] = { ...s.uses[searing.id], used: searing.used + 1 }
+          s.uses[HEALED_KEY] = { used: 0 }
+          return how === 'heal'
+            ? `Conduit of Light: another target within 6 spaces heals ${healed} (1 Searing Light spent, ${left - 1} left).`
+            : `Conduit of Light: another target within 6 spaces takes ${healed} radiant, ignoring armor (1 Searing Light spent, ${left - 1} left).`
+        })
+      tile({
+        key: 'tracked:conduit',
+        name: 'Conduit of Light',
+        offTurn: true,
+        detail: healed ? `Echo ${healed} · 1 Searing Light` : 'After you heal',
+        pool: { label: 'Searing Light', left, max: searing.max },
+        unavailable: !healed ? 'Heal first' : left < 1 ? 'No Searing Light left' : '',
+        choices: [
+          { key: 'heal', label: `Heal another ${healed}`, unavailable: '', use: echo('heal') },
+          {
+            key: 'harm',
+            label: `Damage another ${healed}, ignoring armor`,
+            unavailable: '',
+            use: echo('harm'),
+          },
+        ],
+        use: () => {},
+      })
+    }
+
+    const vortex = vortexWhy(s)
+    if (vortex !== null)
+      tile({
+        key: 'tracked:vortex',
+        name: 'Vengeful Spirit: vortex',
+        desc: desc('Vengeful Spirit'),
+        detail: `End of your turn · ${s.uses['Vengeful Spirit~rounds@encounter']?.used ?? 0} rounds left`,
+        offTurn: true,
+        unavailable: vortex,
+        use: run('Vengeful Spirit', () => vortexPulse(s, draft.value.level)),
       })
 
     const shields = autoshieldsWhy(s)

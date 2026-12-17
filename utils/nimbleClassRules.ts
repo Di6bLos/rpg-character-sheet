@@ -19,3 +19,25 @@ export function classFlagAt(
 export function abilityBaseName(name: string): string {
   return UPGRADE.exec(name)?.[1] ?? name
 }
+
+/** The last healing the hero's own effect did this turn (Conduit of Light can echo it). */
+export const HEALED_KEY = 'Conduit~heal@turn'
+/** Powerful Healer: the next healing roll heals its max instead. */
+export const MAX_HEAL_KEY = 'Powerful Healer~next@turn'
+
+/** Notes healing the hero's effect did, for Conduit of Light. */
+export function noteHealing(
+  sheet: { uses: Record<string, { used: number; max?: number }> },
+  amount: number,
+): void {
+  if (amount > 0) sheet.uses[HEALED_KEY] = { used: amount }
+}
+
+/** Takes Powerful Healer's armed max: true once, then it's spent. */
+export function takeMaxHeal(sheet: {
+  uses: Record<string, { used: number; max?: number }>
+}): boolean {
+  if (!sheet.uses[MAX_HEAL_KEY]?.used) return false
+  sheet.uses[MAX_HEAL_KEY] = { used: 0 }
+  return true
+}

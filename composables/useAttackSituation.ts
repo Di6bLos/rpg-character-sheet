@@ -49,6 +49,8 @@ export interface AttackTarget {
   maxHp?: number
   /** Exploit Weakness won against it: Vicious Opportunist works as if it were Distracted. */
   exploited?: boolean
+  /** Glowing (Guiding Spirit): the next attack against it has advantage. */
+  glowing?: boolean
   /** Restrained (Pinning Shot, Snare Trap, a Coil): attacks against it have advantage. */
   restrained?: boolean
 }

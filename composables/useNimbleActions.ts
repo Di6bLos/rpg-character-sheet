@@ -2,7 +2,8 @@
 // current sheet editor. Shared by the sheet's Actions panel and the board's action panel.
 import { REACTIONS, weaponByName } from '~/data/nimble/core'
 import { WEAPON_MISHAPS } from '~/data/nimble/effects'
-import { summonBySource } from '~/data/nimble/summons'
+import { summonById, summonBySource } from '~/data/nimble/summons'
+import { MAX_HEAL_KEY } from '~/utils/nimbleClassRules'
 import type { NimbleSheet } from '~/types/sheets'
 import { parseDice, rollNimble, showOutcome, type NimbleRoll } from '~/utils/dice'
 import { abilityBaseName, malfunctionRisks, sheetResource } from '~/utils/nimbleBuild'
@@ -34,6 +35,8 @@ import {
   ignoresArmor,
 } from '~/utils/nimbleTargetArmor'
 import {
+  spiritDie,
+  summonStats,
   afterSummonedAttack,
   companionAttack,
   summonFromAbility,
@@ -231,7 +234,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
    * and Advantage steppers were for that one roll, so they go back to 0.
    */
   function spendTargetAdvantage() {
-    if (target.value.condemned) target.value = { ...target.value, condemned: 0 }
+    if (target.value.condemned || target.value.glowing)
+      target.value = { ...target.value, condemned: 0, glowing: false }
     if (!sheet.value.inEncounter) attackOdds.value = { disadvantage: 0, advantage: 0 }
   }
 
@@ -253,6 +257,20 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       /\bWhen you throw a dagger, it returns to your hand\b/.test(a.desc),
     ),
   )
+  /** Assist Me, My Friend!: the spirit's damage the player adds to their first melee attack this round. */
+  const assistOn = useState(`nimble-assist-${draft.value.id}`, () => false)
+  const assistDice = computed(() => {
+    const spirit = sheet.value.summons.find((x) => x.def === 'lifebinding-spirit')
+    const can = sheet.value.abilities.some((a) =>
+      /\bWhenever you make your first melee attack each round, you may add your Lifebinding Spirit’s damage\b/.test(
+        a.desc,
+      ),
+    )
+    if (!spirit || !can || turnUsed(sheet.value, 'Assist Me@round')) return ''
+    const stats = summonStats(sheet.value, draft.value.level, summonById('lifebinding-spirit')!)
+    const die = spiritDie(sheet.value, draft.value.level, spirit.tier)
+    return `${stats.diceMult}d${die}+${Math.max(0, sheet.value.stats.WIL)}`
+  })
   /** Versatile Bowmaster: bows the player rolls with their other dice. */
   const altDice = useState<Record<string, boolean>>(`nimble-alt-dice-${draft.value.id}`, () => ({}))
   const bowmaster = computed(() =>
@@ -307,6 +325,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         bloodied: false,
         exploited: false,
         restrained: false,
+        glowing: false,
       }
       attackOdds.value = { disadvantage: 0, advantage: 0 }
     },
@@ -356,7 +375,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   const cond = computed(() =>
     conditionMods(sheet.value, situation.value, {
       ...attackOdds.value,
-      condemned: target.value.condemned ?? 0,
+      condemned: (target.value.condemned ?? 0) + (target.value.glowing ? 1 : 0),
       covered: !!target.value.covered,
       restrained: !!target.value.restrained,
     }),
@@ -543,6 +562,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         extraOn,
         throwable,
         thrown,
+        assist: w.melee ? assistDice.value : '',
+        assistOn: w.melee && assistOn.value,
+        toggleAssist: () => {
+          if (canEdit.value) assistOn.value = !assistOn.value
+        },
         altDice: bowAlt ? bowAlt.to : '',
         altOn,
         toggleAlt: () => {
@@ -658,6 +682,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                 'Trickshot: on a hit it ricochets to another creature within 2 spaces for half the damage',
               )
             }
+            if (w.melee && assistOn.value && assistDice.value)
+              notes.push(`Assist Me, My Friend!: add your spirit's ${assistDice.value}`)
+            if (w.melee && sheet.value.inEncounter)
+              sheet.value.uses['Assist Me@round'] = { used: 1 }
+            assistOn.value = false
             if (w.onHit?.length) notes.push(`on a hit, add ${w.onHit.join(' + ')}`)
             if (w.onCrit?.length) notes.push(`on a crit, add ${w.onCrit.join(' + ')}`)
             if (enchant?.smoldering)
@@ -732,10 +761,14 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             result.total += fury
             result.bonus = fury
           }
+          const assisting = w.melee && assistOn.value ? assistDice.value : ''
+          if (w.melee && sheet.value.inEncounter) sheet.value.uses['Assist Me@round'] = { used: 1 }
+          assistOn.value = false
           const riders = result.miss
             ? { total: 0, note: '' }
             : rollRiders(
                 [
+                  ...(assisting ? [`${assisting} spirit`] : []),
                   ...(w.onHit ?? []),
                   ...(next.onHit ?? []),
                   ...(result.crit ? (w.onCrit ?? []) : []),
@@ -1285,6 +1318,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       target.value = { ...target.value, restrained: true }
       return ` The target is Restrained until it escapes (DC ${10 + sheet.value.stats.WIL}); attacks against it have advantage.`
     }
+    if (base === 'Powerful Healer') {
+      sheet.value.uses[MAX_HEAL_KEY] = { used: 1 }
+      return ' Your next healing roll heals its max (or gives that many temp HP).'
+    }
+    if (base === 'Vengeful Spirit') return vengefulSpirit(sheet.value, draft.value.level)
     if (base === 'Commanding Presence')
       return ` On a failed WIL save (DC ${10 + sheet.value.stats.STR}) they spend their entire next turn obeying; then they are immune for 1 day.`
     return ''

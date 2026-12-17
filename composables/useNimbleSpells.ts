@@ -70,6 +70,7 @@ import {
   ignoresArmor,
 } from '~/utils/nimbleTargetArmor'
 import { sacrificeMinions, VENGEFUL_READY } from '~/utils/nimbleSummons'
+import { noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
 import type { NimbleResultOptions } from './useNimbleActions'
 
 /** A spell that is itself 1/turn ("… 1/turn. …"), not one with a 1/turn part (Summon Shadows' command). */
@@ -583,9 +584,16 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       const cleanse = h.cleanse ? ' You may also heal 1 negative condition or 1 Wound.' : ''
       if (sheet.value.ownDice)
         return `Roll ${h.count}d${h.sides}+${h.mod} healing yourself.${cleanse}`
-      const r = rollDice({ count: h.count, sides: h.sides, mod: h.mod })
+      const maxed = takeMaxHeal(sheet.value)
+      const r = maxed
+        ? {
+            total: h.count * h.sides + h.mod,
+            rolls: Array.from({ length: h.count }, () => h.sides),
+          }
+        : rollDice({ count: h.count, sides: h.sides, mod: h.mod })
       healedNow = r.total
-      const line = `Heals ${r.total} HP (${h.count}d${h.sides}: ${r.rolls.join(', ')} ${sign(h.mod)}).${cleanse}`
+      noteHealing(sheet.value, r.total)
+      const line = `Heals ${r.total} HP (${h.count}d${h.sides}: ${r.rolls.join(', ')} ${sign(h.mod)})${maxed ? ' (Powerful Healer: the max)' : ''}.${cleanse}`
       showOutcome({ label: s.name, total: r.total, detail: line })
       return line
     }
@@ -612,7 +620,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     const type = damage.type ? ` ${damage.type}` : ''
     const odds = conditionMods(sheet.value, situation.value, {
       ...attackOdds.value,
-      condemned: target.value.condemned ?? 0,
+      condemned: (target.value.condemned ?? 0) + (target.value.glowing ? 1 : 0),
       covered: !!target.value.covered,
       restrained: !!target.value.restrained,
     })
@@ -627,7 +635,8 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     }
     // This attack takes the target's Condemn advantage, and outside combat the
     // Disadvantage and Advantage steppers set for it.
-    if (target.value.condemned) target.value = { ...target.value, condemned: 0 }
+    if (target.value.condemned || target.value.glowing)
+      target.value = { ...target.value, condemned: 0, glowing: false }
     if (!sheet.value.inEncounter) attackOdds.value = { disadvantage: 0, advantage: 0 }
     const backfire = missHitsCaster(s)
     const fixed = /^\d+$/.test(damage.text) ? Number(damage.text) : 0
@@ -692,7 +701,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
         const range = /^(Range|Reach|Line|Cone)[^.]*/.exec(s.desc)?.[0] ?? ''
         const cond = conditionMods(sheet.value, situation.value, {
           ...attackOdds.value,
-          condemned: target.value.condemned ?? 0,
+          condemned: (target.value.condemned ?? 0) + (target.value.glowing ? 1 : 0),
           covered: !!target.value.covered,
           restrained: !!target.value.restrained,
         })

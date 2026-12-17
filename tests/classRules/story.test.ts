@@ -5,6 +5,12 @@ import { describe, expect, it } from 'vitest'
 import { knownSpells, sheetResource } from '../../utils/nimbleBuild'
 import { endEncounter, rollInitiative, stateNeeded } from '../../utils/nimblePlay'
 import { faces, hero, onTurn, play } from './kit'
+import {
+  beginEncounter as beginFight,
+  endTurn as endFightTurn,
+  rollInitiative as rollInit,
+  startTurn as startFightTurn,
+} from '../../utils/nimblePlay'
 
 describe('Oathbreaker (Oathsworn)', () => {
   it('Dark Benediction: loses True Strike, Heal, Warding Bond; gains Entice, Shadow Trap, Dread Visage', () => {
@@ -71,5 +77,51 @@ describe('Beastmaster (Hunter)', () => {
       const pet = actions.companionOptions.value
       expect(pet.length).toBeGreaterThan(0)
     })
+  })
+})
+
+describe('Spellblade: Firebrand (Heroes p. 77: “When you roll Initiative you may cast Enchant Weapon for free”)', () => {
+  it.each([false, true])(
+    'own dice %s: free from Initiative, off your turn, no actions or mana; gone after your first turn',
+    (own) => {
+      const level = 3
+      const sheet = hero('commander', level, 'spellblade')
+      sheet.ownDice = own
+      play(sheet, level, ({ tile }) =>
+        expect(
+          tile('Enchant Weapon')!.choices?.find((c) => c.key === 'initiative'),
+        ).toBeUndefined(),
+      )
+      beginFight(sheet)
+      rollInit(sheet, level, faces(20, 12), own ? 14 : undefined)
+      const mana = sheet.mana.current + sheet.mana.temp
+      const spent = sheet.actionsSpent
+      play(sheet, level, ({ tile }) => {
+        const ew = tile('Enchant Weapon')!
+        expect(ew.unavailable).toBe('')
+        expect(ew.offTurn).toBe(true)
+        ew.use()
+      })
+      expect(sheet.actionsSpent).toBe(spent)
+      expect(sheet.mana.current + sheet.mana.temp).toBe(mana)
+      expect(sheet.concentration).toBe('Enchant Weapon')
+      play(sheet, level, ({ tile, actions }) => {
+        const weapon = actions.attacks.value[0]!.name
+        expect(tile(weapon)!.upgrades!.names.some((n) => n.startsWith('Enchant Weapon (+'))).toBe(
+          true,
+        )
+      })
+    },
+  )
+
+  it('the free cast waits through your first turn, then is gone', () => {
+    const level = 3
+    const sheet = hero('commander', level, 'spellblade')
+    beginFight(sheet)
+    rollInit(sheet, level, faces(20, 12))
+    startFightTurn(sheet, level)
+    play(sheet, level, ({ tile }) => expect(tile('Enchant Weapon')!.unavailable).toBe(''))
+    endFightTurn(sheet, level)
+    expect(sheet.uses['Enchant Weapon~ready']?.used).toBe(0)
   })
 })
