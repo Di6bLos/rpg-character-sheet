@@ -46,6 +46,12 @@ const canSunder = computed(() =>
   ),
 )
 
+const canExploit = computed(() =>
+  draft.value.sheet.abilities.some((a) =>
+    /\bWhen you hit a Distracted target with a melee attack\b/.test(a.desc),
+  ),
+)
+
 function set(patch: Partial<typeof target.value>) {
   // Set by hand, Hampered stays until it's turned off (not just until your next turn).
   const byHand = 'hampered' in patch ? { hamperedUntilTurn: false } : {}
@@ -109,6 +115,18 @@ function set(patch: Partial<typeof target.value>) {
         @click="set({ sundered: !target.sundered })"
       >
         Sundered (melee ignores armor)
+      </button>
+      <button
+        v-if="canExploit"
+        type="button"
+        class="chip"
+        :class="{ 'chip--on': !!target.distracted }"
+        :aria-pressed="!!target.distracted"
+        :disabled="!canEdit"
+        title="Adjacent to or Taunted by an ally, or it can't see you: Vicious Opportunist makes your next melee hit on it a crit (1/turn)"
+        @click="set({ distracted: !target.distracted })"
+      >
+        Distracted
       </button>
       <button
         v-for="st in spellStatuses"

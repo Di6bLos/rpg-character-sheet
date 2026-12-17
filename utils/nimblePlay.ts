@@ -515,7 +515,7 @@ export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcom
     const titan = named(/\bAfter you miss an attack or are crit by an enemy, Rage for free\b/)
     if (titan) notes.push(`${abilityBaseName(titan.name)}: ${rage(sheet, level, true)}`)
     const feint = named(/\bIf you miss for the 2nd time in a single round\b/)
-    if (feint && bump(sheet, 'Feinting Attack@turn') === 2)
+    if (feint && bump(sheet, 'Feinting Attack@round') === 2)
       notes.push(`${abilityBaseName(feint.name)}: change the primary die to any result instead.`)
     const unleash = counterLeft(
       sheet,
@@ -751,6 +751,10 @@ export function selfGains(sheet: NimbleSheet, level: number, text: string): stri
     /(?:^|[,:)]\s*|\byou )gain (\d+) actions?\b/i.exec(first)?.[1] ??
     /\bGive all party members (\d+) actions?\b/.exec(text)?.[1]
   if (actions) notes.push(gainAction(sheet, Number(actions)))
+  if (HEADS.test(text)) {
+    sheet.uses[SURE_HITS] = { used: 1 }
+    notes.push('This round your attacks don’t miss and crit 1 lower.')
+  }
   const temp = /\byou gain (LVL|\d+) temp HP\b/.exec(text)?.[1]
   if (temp) {
     const amount = temp === 'LVL' ? level : Number(temp)
@@ -2253,9 +2257,64 @@ export function resourceOnAttack(
   if (r.kind === 'crit' && roll.crit && res.count === 0) {
     const rolls = rollResourceDice(r.roll, r.die, false, rng)
     res.count = 1
-    return { extra: total(rolls), note: ` ${r.name} +${total(rolls)} (${rolls.join(', ')}).` }
+    const twist = twistTheBlade(sheet, level, rolls, r.die)
+    return {
+      extra: total(rolls),
+      note: ` ${r.name} +${total(rolls)} (${rolls.join(', ')}).${twist}`,
+    }
   }
   return { extra: 0, note: '' }
+}
+
+const TWIST = /\bAction: Change one of your Sneak Attack dice to whatever you like\b/
+const FREE_TWIST = /\(1\/turn\) You can Twist the Blade for free\b/
+
+/**
+ * Twist the Blade: one Sneak Attack die can be set to its max. Free once a turn from level 13
+ * (the lowest die is raised in `rolls`); before that it takes an action, so the player is told.
+ */
+function twistTheBlade(sheet: NimbleSheet, level: number, rolls: number[], die: number): string {
+  if (!hasText(sheet, TWIST) || !rolls.length) return ''
+  const low = rolls.indexOf(Math.min(...rolls))
+  const gain = die - rolls[low]!
+  if (gain <= 0) return ''
+  const free = hasText(sheet, FREE_TWIST) ? counterLeft(sheet, level, FREE_TWIST)?.counter : null
+  if (!free)
+    return ` Twist the Blade (1 action): you may set the ${rolls[low]} to ${die} for +${gain}.`
+  sheet.uses[free.id] = { ...sheet.uses[free.id], used: free.used + 1 }
+  rolls[low] = die
+  return ` Twist the Blade: a ${die - gain} set to ${die} (+${gain}).`
+}
+
+/** Vicious Opportunist's limit, when this melee hit can use it (Distracted target, or a blade from Supreme Execution). */
+const VICIOUS =
+  /\bWhen you hit a Distracted target with a melee attack, you may change the Primary Die roll\b/
+const SUPREME = /\bWhen you attack with a blade, you do not require targets to be Distracted\b/
+const BLADES = ['Dagger', 'Sickle', 'Short Sword', 'Rapier', 'Longsword', 'Greatsword']
+
+export function viciousOpportunist(
+  sheet: NimbleSheet,
+  level: number,
+  attack: { name: string; melee: boolean },
+  distracted: boolean,
+): AbilityCounter | null {
+  if (!attack.melee) return null
+  const blade = BLADES.includes(attack.name) && hasText(sheet, SUPREME)
+  if (!distracted && !blade) return null
+  return counterLeft(sheet, level, VICIOUS)?.counter ?? null
+}
+
+export function spendVicious(sheet: NimbleSheet, counter: AbilityCounter): string {
+  sheet.uses[counter.id] = { ...sheet.uses[counter.id], used: counter.used + 1 }
+  return ' Vicious Opportunist: Primary Die set to its max, a crit.'
+}
+
+/** Heads I Win, Tails You Lose: this round your attacks don't miss and crit 1 lower. */
+const SURE_HITS = 'Heads I Win@round'
+const HEADS = /\bAttacks you make this round don’t miss, you crit on 1 less than normally needed\b/
+
+export function sureHits(sheet: NimbleSheet): boolean {
+  return !!sheet.uses[SURE_HITS]?.used
 }
 
 /** Actions a spell takes, from its "2 Actions, AoE" line; rituals and reactions take none. */

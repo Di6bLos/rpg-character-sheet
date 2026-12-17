@@ -279,7 +279,6 @@ describe('Berserker: Red Mist', () => {
   })
 })
 
-
 describe('Berserker: reminders the app gives for what it can’t track', () => {
   it('Swift Fury: gaining Fury Dice says to move DEX spaces for free', () => {
     const sheet = onTurn(hero('berserker', 4, 0, ['Swift Fury']), 4)

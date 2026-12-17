@@ -353,6 +353,12 @@ export interface NimbleRollRules {
   bump?: number
   /** Minions and flunkies never crit (GM's Guide p. 24): the max is just its value. */
   noCrit?: boolean
+  /** On a hit the Primary Die is set to its max, a crit (Vicious Opportunist). */
+  primaryMax?: boolean
+  /** A 1 on the Primary Die doesn't miss (Heads I Win, Tails You Lose). */
+  noMiss?: boolean
+  /** The Primary Die crits this much below its max too (Heads I Win: 1). */
+  critRange?: number
 }
 
 function nimbleRoll(
@@ -385,6 +391,8 @@ function nimbleRoll(
       rolled[reach] = expr.sides
     }
   }
+  if (rules.primaryMax && keptAt.length && (rolled[keptAt[0]!] !== 1 || rules.noMiss))
+    rolled[keptAt[0]!] = expr.sides
   const kept = keptAt.map((i) => rolled[i]!)
   const first = kept[0] ?? 1
   const shown = {
@@ -395,7 +403,7 @@ function nimbleRoll(
     mod: expr.mod,
     odds: disadvantage,
   }
-  if (first === 1) {
+  if (first === 1 && !rules.noMiss) {
     showDice({ ...shown, explosions: [], extra: null, total: 0, miss: true, crit: false })
     return { miss: true, crit: false, total: 0, bonus: 0, dice: kept }
   }
@@ -403,7 +411,8 @@ function nimbleRoll(
   const explosions: number[] = []
   // "When you crit, roll the Primary Die again" (Core p. 13), however the crit came.
   const anyMax = !!rules.critOnAnyMax && kept.some((v) => v === expr.sides)
-  let last = anyMax ? expr.sides : first
+  const wide = first >= expr.sides - Math.max(0, rules.critRange ?? 0) && expr.sides > 1
+  let last = anyMax || wide ? expr.sides : first
   while (last === expr.sides && !rules.noCrit) {
     last = rollDie(expr.sides, rng)
     explosions.push(last)

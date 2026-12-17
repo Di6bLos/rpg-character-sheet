@@ -41,6 +41,8 @@ export interface AttackTarget {
   condemned?: number
   /** Behind cover: attacks against it take +1 disadvantage. */
   covered?: boolean
+  /** Adjacent to or Taunted by your ally, or can't see you: Vicious Opportunist works on it. */
+  distracted?: boolean
 }
 
 /** The creature the hero is attacking, shared like the situation. */

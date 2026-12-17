@@ -91,6 +91,9 @@ import {
   spendInitiativeShift,
   addDiceWhy,
   turnUsed,
+  spendVicious,
+  sureHits,
+  viciousOpportunist,
 } from '~/utils/nimblePlay'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
@@ -237,6 +240,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         hamperedUntilTurn: false,
         condemned: 0,
         covered: false,
+        distracted: false,
       }
       attackOdds.value = { disadvantage: 0, advantage: 0 }
     },
@@ -528,6 +532,20 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               notes.push(`on a crit, press It crit: the target is Smoldering (${enchant.spell})`)
             if (sneak)
               notes.push(`on a crit, add ${r?.roll}d${r?.die} Sneak Attack and mark it used`)
+            const vicious = viciousOpportunist(
+              sheet.value,
+              draft.value.level,
+              w,
+              !!target.value.distracted,
+            )
+            if (vicious) {
+              spendVicious(sheet.value, vicious)
+              notes.push(
+                'on a hit, Vicious Opportunist sets the Primary Die to its max: a crit (press It crit)',
+              )
+            }
+            if (sureHits(sheet.value))
+              notes.push('this round a 1 doesn’t miss and you crit on 1 below the max')
             const ended = endEffects(sheet.value, 'attack')
             finish(false, false)
             spendAttackAction()
@@ -542,7 +560,19 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           }
           const expr = parseDice(w.dmg)
           if (!expr) return say(`${w.name}: “${w.dmg}” isn’t a dice expression like 1d12+3`)
-          const result = rollNimble(expr, null, Math.random, odds)
+          const vicious = viciousOpportunist(
+            sheet.value,
+            draft.value.level,
+            w,
+            !!target.value.distracted,
+          )
+          const sure = sureHits(sheet.value)
+          const result = rollNimble(expr, null, Math.random, odds, {
+            primaryMax: !!vicious,
+            noMiss: sure,
+            critRange: sure ? 1 : 0,
+          })
+          const viciousNote = vicious && !result.miss ? spendVicious(sheet.value, vicious) : ''
           if (w.flat !== undefined && !result.miss) result.total = w.flat
           if (fury && !result.miss) {
             result.total += fury
@@ -583,7 +613,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           const hints = situational.length ? ` (${situational.join(', ')})` : ''
           const message = result.miss
             ? `${w.name}: miss (first die rolled a 1)${hints}.${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
-            : `${w.name}: ${hit.damage} damage${hit.note}${riders.note}${result.crit ? ' · critical' : ''}${
+            : `${w.name}: ${hit.damage} damage${hit.note}${riders.note}${result.crit ? ' · critical' : ''}${viciousNote}${
                 result.bonus
                   ? ` (incl. ${result.bonus} ${resource.value?.diceName.toLowerCase() || 'bonus'})`
                   : ''
