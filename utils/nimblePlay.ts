@@ -1273,7 +1273,7 @@ export interface CounterCost {
   attack?: boolean
 }
 
-const OPTION_NAME = /([A-Z][\w'’ ]*[\w!]):\s*\(?\s*$/
+const OPTION_NAME = /(?!Level \d+:)([A-Z][\w'’ ]*[\w!]):\s*\(?\s*$/
 const OPTION_HEADING = /(?<=^|[.…)]\s)[A-Z][A-Za-z'’ ]*[A-Za-z!]:\s/g
 const REACTION_TRIGGER = /\b(?:when|whenever) you (?:use )?(defend|interpose)\b/i
 const LEAD = String.raw`(?:^|[,(;:).]\s*)`

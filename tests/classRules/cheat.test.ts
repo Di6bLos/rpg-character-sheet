@@ -194,3 +194,11 @@ describe('Cheat: Silent Blade', () => {
     expect(c.counters[0]!.max).toBe(2)
   })
 })
+
+describe('Cheat: Twist the Blade (2) on the board', () => {
+  it('its free use is named after the ability, not “Level 13”', () => {
+    const sheet = onTurn(hero('cheat', 13), 13)
+    const c = abilityCounters(sheet, 13).find((e) => e.ability.name === 'Twist the Blade (2)')!
+    expect(c.counters[0]!.name).toBe('')
+  })
+})
