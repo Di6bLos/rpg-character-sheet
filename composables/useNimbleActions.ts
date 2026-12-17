@@ -111,11 +111,16 @@ import {
   riderNotes,
 } from '~/utils/nimblePlay'
 import {
+  blur,
   exploitWeakness,
   intoTheFray,
   keepRampageRoll,
+  maneuver,
   rampageRoll,
   startInterposing,
+  stompy,
+  swiftstrikeAlso,
+  vengefulSpirit,
 } from '~/utils/nimbleTracked'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
