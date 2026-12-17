@@ -61,6 +61,7 @@ import {
   payShadowExploit,
   rage,
   rageWhy,
+  feedRage,
   safeRest,
   spendFury,
   shadowExploitCost,
@@ -570,6 +571,22 @@ describe('nimble turn tracker', () => {
     expect(rageWhy(berserker({ inEncounter: true, turnActive: true, actionsSpent: 3 }))).toBe(
       'No actions left',
     )
+  })
+
+  it('ends Rage after a round without attacking or Raging', () => {
+    const sheet = berserker({ inEncounter: true, turnActive: true })
+    rage(sheet, 1, false, faces(4, 3))
+    expect(endTurn(sheet, 1)).not.toMatch(/Rage ends/)
+    startTurn(sheet, 1)
+    sheet.rushed = 1
+    expect(endTurn(sheet, 1)).not.toMatch(/Rage ends/)
+    expect(sheet.resource.active).toBe(true)
+    feedRage(sheet)
+    startTurn(sheet, 1)
+    expect(endTurn(sheet, 1)).not.toMatch(/Rage ends/)
+    startTurn(sheet, 1)
+    expect(endTurn(sheet, 1)).toMatch(/without attacking or Raging: your Rage ends/)
+    expect(sheet.resource).toMatchObject({ active: false, rolls: [] })
   })
 
   it('drops the highest die for each Rushed Attack', () => {

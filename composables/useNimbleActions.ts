@@ -79,6 +79,7 @@ import {
   startTurn,
   rage,
   rageWhy,
+  feedRage,
   hitDiceToHp,
   orderUpgrade,
   orderUpgradeNote,
@@ -529,6 +530,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             finish(false, false)
             spendAttackAction()
             if (onTurn) sheet.value.rushed += 1
+            else feedRage(sheet.value)
             critReady.value = { ...critReady.value, [`w:${w.name}`]: 1 }
             const rush =
               odds > 0 ? ` with ${odds}× disadvantage` : odds < 0 ? ` with ${-odds}× advantage` : ''
@@ -589,6 +591,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           report(message)
           spendAttackAction()
           if (onTurn) sheet.value.rushed += 1
+          else feedRage(sheet.value)
         },
       }
     }),
