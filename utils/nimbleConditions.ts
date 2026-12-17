@@ -185,6 +185,8 @@ export interface AttackOdds {
   covered?: boolean
   /** Condemn: advantage on the next attack against the target. */
   condemned?: number
+  /** The target is Restrained (or Grappled): attacks against it have advantage (Core p. 11). */
+  restrained?: boolean
 }
 
 export function conditionMods(
@@ -195,17 +197,20 @@ export function conditionMods(
   const called = odds.disadvantage ?? 0
   const cover = odds.covered ? 1 : 0
   const granted = odds.advantage ?? 0
-  const targetAdvantage = odds.condemned ?? 0
+  const targetAdvantage = (odds.condemned ?? 0) + (odds.restrained ? 1 : 0)
   const has = (name: string) => sheet.conditions.includes(name)
   const present = SITUATIONAL.filter((s) => has(s.name))
   const helped = has('Helped') ? 1 : 0
   const strike = has('True Strike') ? 1 : 0
-  const condemned =
-    targetAdvantage > 1
-      ? [`Condemned (${targetAdvantage}× advantage)`]
-      : targetAdvantage
+  const condemnAdvantage = odds.condemned ?? 0
+  const condemned = [
+    ...(condemnAdvantage > 1
+      ? [`Condemned (${condemnAdvantage}× advantage)`]
+      : condemnAdvantage
         ? ['Condemned (advantage)']
-        : []
+        : []),
+    ...(odds.restrained ? ['Target Restrained (advantage)'] : []),
+  ]
   const blindsight =
     !!sheet.resource?.active &&
     sheet.abilities.some((a) => BLINDSIGHT_RAGING.test(a.desc)) &&

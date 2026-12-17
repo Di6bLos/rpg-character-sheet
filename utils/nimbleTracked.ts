@@ -188,3 +188,20 @@ export function incomingHit(sheet: NimbleSheet, amount: number): { taken: number
   const ward = wardedDamage(sheet, left)
   return { taken: ward.taken, note: `${notes.length ? ` ${notes.join(' ')}` : ''}${ward.note}` }
 }
+
+// --- Cheat -----------------------------------------------------------------------
+
+export const EXPLOIT_CONTEST = 'Exploit Weakness~contest@encounter'
+
+/** Exploit Weakness's contested INT check: rolled here, the result picked on its tile. */
+export function exploitWeakness(sheet: NimbleSheet, rng: () => number = Math.random): string {
+  sheet.uses[EXPLOIT_CONTEST] = { used: 1 }
+  if (sheet.ownDice)
+    return ` Roll d20${sign(sheet.stats.INT)} against the target's INT check, then pick Won or Lost.`
+  const d20 = Math.floor(rng() * 20) + 1
+  return ` Contested INT check: ${d20 + sheet.stats.INT} (d20 ${d20} ${sign(sheet.stats.INT)}); pick Won or Lost against the target's roll.`
+}
+
+function sign(n: number): string {
+  return n < 0 ? `−${-n}` : `+${n}`
+}

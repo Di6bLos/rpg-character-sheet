@@ -11,8 +11,12 @@ import {
   resourceOnAttack,
   rollInitiative,
   startTurn,
+  takeDamage,
 } from '../../utils/nimblePlay'
 import { faces, hero, onTurn, play } from './kit'
+
+const g = globalThis as unknown as Record<string, () => { value: Record<string, unknown> }>
+const useAttackTarget = () => g.useAttackTarget!()
 
 const hit = (crit: boolean) => ({ miss: false, crit, total: 5, bonus: 0, dice: [4] })
 const dagger = { name: 'Dagger', melee: true, props: '' }
@@ -200,5 +204,112 @@ describe('Cheat: Twist the Blade (2) on the board', () => {
     const sheet = onTurn(hero('cheat', 13), 13)
     const c = abilityCounters(sheet, 13).find((e) => e.ability.name === 'Twist the Blade (2)')!
     expect(c.counters[0]!.name).toBe('')
+  })
+})
+
+describe('Cheat: pass 2, tracked and usable', () => {
+  it('Escape Plan (Scoundrel L11): a hit that would drop you to 0 leaves you at 1 HP, Invisible, 1/Safe Rest', () => {
+    const sheet = onTurn(hero('cheat', 11, 'scoundrel'), 11)
+    const wounds = sheet.wounds
+    const said = takeDamage(sheet, sheet.hp + 10, 11)
+    expect(said).toContain('Escape Plan')
+    expect(sheet.hp).toBe(1)
+    expect(sheet.wounds).toBe(wounds)
+    expect(sheet.conditions).toContain('Invisible')
+    takeDamage(sheet, 10, 11)
+    expect(sheet.hp).toBe(0)
+    expect(sheet.wounds).toBe(wounds + 1)
+  })
+
+  it('Escape Plan at 0 HP: the Wounds a hit would add are not gained', () => {
+    const sheet = onTurn(hero('cheat', 11, 'scoundrel'), 11)
+    sheet.hp = 0
+    sheet.dying = true
+    const wounds = sheet.wounds
+    takeDamage(sheet, 5, 11)
+    expect(sheet.wounds).toBe(wounds)
+  })
+
+  it.each([
+    [10, 'it dies'],
+    [500, 'isn’t under'],
+  ])('KILL (Silent Blade L15): a crit on a target with %i max HP: %s', (maxHp, says) => {
+    const sheet = onTurn(hero('cheat', 15, 'silent-blade'), 15)
+    const note = afterAttack(sheet, 15, {
+      melee: true,
+      miss: false,
+      crit: true,
+      quarry: false,
+      targetMaxHp: maxHp,
+    })
+    expect(note.replace("isn't", 'isn’t')).toContain(says)
+  })
+
+  it('KILL on the board: the Target row’s max HP reaches the weapon’s crit', () => {
+    const sheet = onTurn(hero('cheat', 15, 'silent-blade'), 15)
+    const real = Math.random
+    play(sheet, 15, ({ actions, said }) => {
+      useAttackTarget().value = { ...useAttackTarget().value, maxHp: 5 }
+      Math.random = faces(4, 4, 1)
+      try {
+        actions.attacks.value[0]!.roll()
+      } finally {
+        Math.random = real
+      }
+      expect(said.at(-1)).toContain('KILL: its max HP 5 is under')
+    })
+  })
+
+  it('Cunning Strike: waits for a Sneak Attack; a failed save adds the dice’s max, a save spends nothing', () => {
+    const sheet = onTurn(hero('cheat', 7, 'silent-blade'), 7)
+    play(sheet, 7, ({ tile }) => {
+      expect(tile('Cunning Strike')!.unavailable).toBe('Land a Sneak Attack first')
+      expect(tile('Cunning Strike')!.choices).toHaveLength(2)
+    })
+    resourceOnAttack(sheet, 7, dagger, hit(true), 0, faces(8, 2, 3))
+    play(sheet, 7, ({ tile, said }) => {
+      tile('Cunning Strike')!.choices![1]!.use()
+      expect(said.at(-1)).toContain('no use spent')
+    })
+    sheet.resource.count = 0
+    resourceOnAttack(sheet, 7, dagger, hit(true), 0, faces(8, 2, 3))
+    play(sheet, 7, ({ tile, said }) => {
+      tile('Cunning Strike')!.choices![0]!.use()
+      expect(said.at(-1)).toContain('max 16: +11 damage')
+    })
+    const c = abilityCounters(sheet, 7).find((e) => e.ability.name === 'Cunning Strike')!
+    expect(c.counters[0]!.used).toBe(1)
+  })
+
+  it('Trickshot: a thrown dagger is a ranged attack and a hit ricochets for half', () => {
+    const sheet = onTurn(hero('cheat', 4, 0, ['Trickshot']), 4)
+    sheet.attacks = [{ name: 'Dagger', dmg: '1d4', props: 'Light, Thrown 4', melee: true }]
+    const real = Math.random
+    play(sheet, 4, ({ tile, actions, said }) => {
+      const grip = tile('Dagger')!.grips!.find((g) => g.key === 'throw')!
+      grip.toggle()
+      expect(actions.attacks.value[0]!.melee).toBe(false)
+      Math.random = faces(4, 4, 1)
+      try {
+        actions.attacks.value[0]!.roll()
+      } finally {
+        Math.random = real
+      }
+      expect(said.at(-1)).toMatch(
+        /Trickshot: it ricochets to another creature within 2 spaces for \d+/,
+      )
+      expect(actions.attacks.value[0]!.thrown).toBe(false)
+    })
+  })
+
+  it('Exploit Weakness: the action rolls the contest; winning marks the target Exploited for Vicious Opportunist', () => {
+    const sheet = onTurn(hero('cheat', 4, 0, ['Exploit Weakness']), 4)
+    play(sheet, 4, ({ tile, said }) => {
+      tile('Exploit Weakness')!.use()
+      expect(said.at(-1)).toContain('Contested INT check')
+      tile('Exploit Weakness: contest')!.choices![0]!.use()
+      expect(useAttackTarget().value.exploited).toBe(true)
+    })
+    expect(sheet.actionsSpent).toBe(1)
   })
 })

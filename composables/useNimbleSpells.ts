@@ -581,6 +581,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       ...attackOdds.value,
       condemned: target.value.condemned ?? 0,
       covered: !!target.value.covered,
+      restrained: !!target.value.restrained,
     })
     const rushed = nullified(sheet.value) ? -odds.advantage : sheet.value.rushed + odds.disadvantage
     spendNullify(sheet.value)
@@ -630,7 +631,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     const isCrit = result.crit
     const maxCrit = isCrit && !!rules.critOnAnyMax && result.dice[0] !== expr?.sides
     const bonus = isCrit ? critBonus(s, s.at) : 0
-    const crit = isCrit ? ` ${critTriggers(sheet.value, draft.value.level, s.name)}` : ''
+    const crit = isCrit
+      ? ` ${critTriggers(sheet.value, draft.value.level, s.name, target.value.maxHp)}`
+      : ''
     const hit = armorHit((result.total + bonus) * mult, (expr?.mod ?? 0) * mult, armorOf(s), isCrit)
     const effects = spellOnHit(s, { miss: false, crit: isCrit }, target.value, s.at)
     target.value = { ...target.value, ...effects.target }
@@ -654,6 +657,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
           ...attackOdds.value,
           condemned: target.value.condemned ?? 0,
           covered: !!target.value.covered,
+          restrained: !!target.value.restrained,
         })
         const odds = nullified(sheet.value)
           ? -cond.advantage
@@ -681,7 +685,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
               if (!canEdit.value || !spendCrit(critReady, `spell:${s.name}`)) return
               const own = spellOnCrit(s, target.value)
               target.value = { ...target.value, ...own.target }
-              const message = `${s.name} crit!${own.note} ${critTriggers(sheet.value, draft.value.level, s.name)}`
+              const message = `${s.name} crit!${own.note} ${critTriggers(sheet.value, draft.value.level, s.name, target.value.maxHp)}`
               say(message.trim())
               options.onResult?.(message.trim())
             },

@@ -330,9 +330,11 @@ const OVER_HERE =
 const MOUNTAIN =
   /\bWhile Dying, if an attack against you would be a crit, the attack is rerolled instead\b/
 const ESCAPE_PLAN = /\bWhen you would drop to 0 HP or gain a Wound, you don’t\b/
+const GLORIOUS_REPRIEVE =
+  /\bcannot drop below 1 HP\. Whenever this triggers, they gain 1 Wound instead\b/
 const COURAGE = /\bWhen you or an ally in your aura would drop to 0 HP, set their HP to 1 instead\b/
 
-/** A 1/encounter or 1/Safe Rest use that answers a fall on its own: spent, or null if none is left. */
+/** A limited use that answers a fall on its own (Escape Plan, Courage!): spent, or null if none is left. */
 function spendSaving(sheet: NimbleSheet, level: number, pattern: RegExp): string | null {
   const left = level ? counterLeft(sheet, level, pattern) : null
   if (!left) return null
@@ -383,7 +385,10 @@ export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit =
     }
   }
   if (left >= sheet.hp && level) {
-    const saved = spendSaving(sheet, level, ESCAPE_PLAN) ?? spendSaving(sheet, level, COURAGE)
+    const reprieve = hasText(sheet, GLORIOUS_REPRIEVE)
+    const saved = reprieve
+      ? null
+      : (spendSaving(sheet, level, ESCAPE_PLAN) ?? spendSaving(sheet, level, COURAGE))
     if (saved) {
       sheet.hp = 1
       const bloodied = bloodiedCharge(sheet, wasBloodied)
@@ -394,9 +399,7 @@ export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit =
   sheet.hp = Math.max(0, sheet.hp - left)
   const bloodied = bloodiedCharge(sheet, wasBloodied)
   if (sheet.hp > 0) return `${ended}${bloodied}${critNotes}`.trim()
-  if (
-    hasText(sheet, /\bcannot drop below 1 HP\. Whenever this triggers, they gain 1 Wound instead\b/)
-  ) {
+  if (hasText(sheet, GLORIOUS_REPRIEVE)) {
     sheet.hp = 1
     const charges = addWounds(sheet, 1, level)
     return `Glorious Reprieve: you stay at 1 HP and gain 1 Wound instead.${charges}${ended}${bloodied}${critNotes}`
@@ -519,6 +522,21 @@ export interface AttackOutcome {
   quarry: boolean
   /** Paid for with a class charge (Thrill of the Hunt): it can't generate new ones. */
   charged?: boolean
+  /** The target's max HP from the Target row (KILL), when the player set it. */
+  targetMaxHp?: number
+}
+
+const KILL = /\bWhen you crit an enemy with fewer max HP than you, it dies\b/
+
+/** KILL: a crit on an enemy with fewer max HP than the hero kills it. */
+export function killNote(sheet: NimbleSheet, targetMaxHp?: number): string {
+  const a = sheet.abilities.find((x) => KILL.test(x.desc))
+  if (!a) return ''
+  const name = abilityBaseName(a.name)
+  if (!targetMaxHp) return ` ${name}: it dies if its max HP is under ${sheet.hpMax}.`
+  return targetMaxHp < sheet.hpMax
+    ? ` ${name}: its max HP ${targetMaxHp} is under your ${sheet.hpMax}: it dies.`
+    : ` ${name}: its max HP ${targetMaxHp} isn't under your ${sheet.hpMax}.`
 }
 
 function counterLeft(sheet: NimbleSheet, level: number, pattern: RegExp) {
@@ -576,6 +594,10 @@ export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcom
       notes.push(
         `${abilityBaseName(unleash.entry!.ability.name)}: you can crit instead (use it in Actions).`,
       )
+  }
+  if (out.crit && !out.miss) {
+    const kill = killNote(sheet, out.targetMaxHp).trim()
+    if (kill) notes.push(kill)
   }
   if (out.crit) {
     const frenzy = sheet.resource.active ? counterLeft(sheet, level, FURY_ON_CRIT) : null
@@ -783,8 +805,15 @@ export function critTriggerSources(sheet: NimbleSheet, source: string): string[]
   return sheet.abilities.filter((a) => about.test(a.desc)).map((a) => abilityBaseName(a.name))
 }
 
-export function critTriggers(sheet: NimbleSheet, level: number, source: string): string {
+export function critTriggers(
+  sheet: NimbleSheet,
+  level: number,
+  source: string,
+  targetMaxHp?: number,
+): string {
   const notes: string[] = []
+  const kill = killNote(sheet, targetMaxHp).trim()
+  if (kill) notes.push(kill)
   for (const a of sheet.abilities) {
     const about = new RegExp(`\\bYour ${source}\\b[^.]*\\bwhenever they would crit\\b`)
     if (!about.test(a.desc)) continue
@@ -1350,7 +1379,7 @@ export const RAMPAGE_ROLL = 'Rampage~roll@turn'
 export function stateNeeded(sheet: NimbleSheet, text: string): string {
   const body = text.replace(/^\s*\([^)]*\)\s*/, '')
   if (
-    /^After you land a hit, you may treat your next attack\b/.test(body) &&
+    /\bAfter you land a hit, you may treat your next attack\b/.test(body) &&
     !sheet.ownDice &&
     !sheet.uses[RAMPAGE_ROLL]?.used
   )
@@ -2398,6 +2427,7 @@ export function resourceOnAttack(
     const rolls = rollResourceDice(r.roll, r.die, false, rng)
     res.count = 1
     const twist = twistTheBlade(sheet, level, rolls, r.die)
+    sheet.uses[SNEAK_LANDED] = { used: total(rolls), max: r.roll * r.die }
     return {
       extra: total(rolls),
       note: ` ${r.name} +${total(rolls)} (${rolls.join(', ')}).${twist}`,
@@ -2405,6 +2435,9 @@ export function resourceOnAttack(
   }
   return { extra: 0, note: '' }
 }
+
+/** The Sneak Attack that just landed this turn: its dice total (`used`) and their max (Cunning Strike). */
+export const SNEAK_LANDED = 'Sneak Attack~landed@turn'
 
 const TWIST = /\bAction: Change one of your Sneak Attack dice to whatever you like\b/
 const FREE_TWIST = /\(1\/turn\) You can Twist the Blade for free\b/

@@ -239,6 +239,15 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         on: w.extraOn,
         toggle: w.toggleExtra,
       })
+    if (w.throwable)
+      out.push({
+        key: 'throw',
+        label: 'Throw it (Trickshot)',
+        short: 'Throw',
+        title: 'Throw the dagger: a hit ricochets to another creature within 2 spaces for half',
+        on: w.thrown,
+        toggle: w.toggleThrow,
+      })
     return out
   }
 
@@ -727,7 +736,13 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       }))
     // The Actions panel's limited-use abilities (SheetActions `mine`), one tile per counter.
     const counters = nimble.abilities.value
-      .filter((a) => !a.linked && !a.companion && !nimble.attackAbilityKeys.value.has(a.key))
+      .filter(
+        (a) =>
+          !a.linked &&
+          !a.companion &&
+          !nimble.attackAbilityKeys.value.has(a.key) &&
+          !TRACKED_COUNTERS.has(a.key),
+      )
       .flatMap((a) =>
         a.counters.map((c) => {
           const mana = manaCost(c.text || a.desc)
@@ -931,7 +946,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         use: o.use,
         ...up({ target: o.name }),
       })
-    for (const o of nimble.linkedOptions.value) option(o, 'linked')
+    for (const o of nimble.linkedOptions.value)
+      if (!TRACKED_COUNTERS.has(abilityBaseName(o.name))) option(o, 'linked')
     for (const o of nimble.companionOptions.value) option(o, 'companion')
     return out.map((t) => ({
       ...t,

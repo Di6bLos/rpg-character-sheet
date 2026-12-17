@@ -4,7 +4,9 @@
 // utils/nimbleTracked.ts keeps and says why it can't be used yet.
 import type { NimbleSheet } from '~/types/sheets'
 import type { BattleTile } from '~/composables/useBattleActions'
+import { abilityCounters, SNEAK_LANDED } from '~/utils/nimblePlay'
 import {
+  EXPLOIT_CONTEST,
   FRAY_LANDED,
   armAutoshields,
   autoshieldsWhy,
@@ -19,11 +21,19 @@ import {
 
 const BASE = { tier: null, actions: 0, mana: 0, dice: '', school: null } as const
 
+/** Limited-use abilities whose tile here replaces their plain counter tile. */
+export const TRACKED_COUNTERS = new Set(['Cunning Strike'])
+
 export function useTrackedTiles(onResult: (message: string) => void) {
   const { draft, canEdit } = useSheet<NimbleSheet>()
   const sheet = computed(() => draft.value.sheet)
   const prepaid = useState(`nimble-prepaid-${draft.value.id}`, () => 0)
   const waiting = computed(() => sheet.value.inEncounter && !sheet.value.turnActive)
+  const target = useAttackTarget()
+  const counter = (name: string) =>
+    abilityCounters(sheet.value, draft.value.level).find(
+      (e) => e.ability.name === name || e.ability.name.startsWith(`${name} (`),
+    )?.counters[0]
   const desc = (name: string) =>
     sheet.value.abilities.find((a) => a.name === name || a.name.startsWith(`${name} (`))?.desc ?? ''
   const run = (name: string, fn: () => string) => () => {
@@ -87,6 +97,79 @@ export function useTrackedTiles(onResult: (message: string) => void) {
           prepaid.value += 1
           return 'Into the Fray: your next attack roll is free.'
         }),
+      })
+
+    const cunning = counter('Cunning Strike')
+    if (cunning) {
+      const landed = s.uses[SNEAK_LANDED]
+      const rolled = landed?.used ?? 0
+      const max = landed?.max ?? 0
+      const dc = 10 + s.stats.INT
+      tile({
+        key: 'tracked:cunning-strike',
+        name: 'Cunning Strike',
+        detail: `${cunning.max - cunning.used}/${cunning.max} per encounter · STR save DC ${dc}`,
+        pool: { label: 'Cunning Strike', left: cunning.max - cunning.used, max: cunning.max },
+        unavailable:
+          cunning.used >= cunning.max
+            ? 'Used this encounter'
+            : rolled
+              ? ''
+              : 'Land a Sneak Attack first',
+        choices: [
+          {
+            key: 'failed',
+            label: `Failed the save: max Sneak Attack (+${Math.max(0, max - rolled)})`,
+            unavailable: '',
+            use: run('Cunning Strike', () => {
+              s.uses[cunning.id] = { ...s.uses[cunning.id], used: cunning.used + 1 }
+              s.uses[SNEAK_LANDED] = { used: 0 }
+              return `Cunning Strike: the target failed its DC ${dc} STR save; your Sneak Attack deals its max ${max}: +${max - rolled} damage.`
+            }),
+          },
+          {
+            key: 'saved',
+            label: 'Saved: the use comes back',
+            unavailable: '',
+            use: run('Cunning Strike', () => {
+              s.uses[SNEAK_LANDED] = { used: 0 }
+              return `Cunning Strike: the target saved; no use spent.`
+            }),
+          },
+        ],
+        use: () => {},
+      })
+    }
+
+    if (s.uses[EXPLOIT_CONTEST]?.used)
+      tile({
+        key: 'tracked:exploit',
+        name: 'Exploit Weakness: contest',
+        desc: desc('Exploit Weakness'),
+        detail: 'Contested INT check',
+        offTurn: true,
+        choices: [
+          {
+            key: 'won',
+            label: 'Won: Vicious Opportunist works on it',
+            unavailable: '',
+            use: run('Exploit Weakness', () => {
+              s.uses[EXPLOIT_CONTEST] = { used: 0 }
+              target.value = { ...target.value, exploited: true }
+              return 'Exploit Weakness: you won; Vicious Opportunist works on this target as if it were Distracted (Target row: Exploited).'
+            }),
+          },
+          {
+            key: 'lost',
+            label: 'Lost',
+            unavailable: '',
+            use: run('Exploit Weakness', () => {
+              s.uses[EXPLOIT_CONTEST] = { used: 0 }
+              return 'Exploit Weakness: the target won the contest.'
+            }),
+          },
+        ],
+        use: () => {},
       })
 
     const shields = autoshieldsWhy(s)

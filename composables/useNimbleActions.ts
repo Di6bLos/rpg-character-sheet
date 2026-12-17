@@ -103,7 +103,13 @@ import {
   spendDeathbringer,
   riderNotes,
 } from '~/utils/nimblePlay'
-import { intoTheFray, keepRampageRoll, rampageRoll, startInterposing } from '~/utils/nimbleTracked'
+import {
+  exploitWeakness,
+  intoTheFray,
+  keepRampageRoll,
+  rampageRoll,
+  startInterposing,
+} from '~/utils/nimbleTracked'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
 export const MAX_PIPS = 10
@@ -222,6 +228,16 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     return ` ${e.spell}: the target is Smoldering.`
   }
   const critReady = useCritReady()
+  /** Trickshot: daggers the player throws on their next attack (they return at turn end). */
+  const thrownDice = useState<Record<string, boolean>>(
+    `nimble-thrown-${draft.value.id}`,
+    () => ({}),
+  )
+  const trickshot = computed(() =>
+    sheet.value.abilities.some((a) =>
+      /\bWhen you throw a dagger, it returns to your hand\b/.test(a.desc),
+    ),
+  )
   /** Weapons whose optional extra dice the player turned on for their next attack. */
   const extraDice = useState<Record<string, boolean>>(
     `nimble-extra-dice-${draft.value.id}`,
@@ -267,6 +283,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         covered: false,
         distracted: false,
         bloodied: false,
+        exploited: false,
+        restrained: false,
       }
       attackOdds.value = { disadvantage: 0, advantage: 0 }
     },
@@ -318,6 +336,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       ...attackOdds.value,
       condemned: target.value.condemned ?? 0,
       covered: !!target.value.covered,
+      restrained: !!target.value.restrained,
     }),
   )
 
@@ -338,7 +357,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       // "may roll +1d4" (Thunder Gauntlets Prototype): the player opts in per attack.
       const optional = OPTIONAL_DICE.exec(base.props)
       const extraOn = !!optional && !!extraDice.value[base.name]
-      const w = extraOn ? { ...base, dmg: withMoreDice(base.dmg, optional) } : base
+      const throwable =
+        trickshot.value && /\bThrown\b/.test(base.props) && /dagger/i.test(base.name)
+      const thrown = throwable && !!thrownDice.value[base.name]
+      const dealt = extraOn ? { ...base, dmg: withMoreDice(base.dmg, optional) } : base
+      const w = thrown ? { ...dealt, melee: false } : dealt
       const recoil = (dice: number[]) => {
         if (!extraOn) return ''
         extraDice.value = { ...extraDice.value, [base.name]: false }
@@ -461,6 +484,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                 crit,
                 quarry: hasMark.value && !!quarry.value,
                 charged,
+                targetMaxHp: target.value.maxHp,
               }) +
               (crit && !miss ? enchantCrit() : '')
       }
@@ -488,6 +512,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         critReady: !!critReady.value[`w:${w.name}`],
         optionalDice: optional ? `+${optional[1]}d${optional[2]}` : '',
         extraOn,
+        throwable,
+        thrown,
+        toggleThrow: () => {
+          if (canEdit.value) thrownDice.value = { ...thrownDice.value, [base.name]: !thrown }
+        },
         toggleExtra: () => {
           if (canEdit.value) extraDice.value = { ...extraDice.value, [base.name]: !extraOn }
         },
@@ -500,6 +529,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               miss: false,
               crit: true,
               quarry: hasMark.value && !!quarry.value,
+              targetMaxHp: target.value.maxHp,
             }).trim(),
           ]
           if (r?.kind === 'crit' && res.count === 0) {
@@ -586,6 +616,12 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                 `Zealot: spent ${n} mana; on a hit add +${zealDamage} radiant (or use Blessed Aim)`,
               )
             }
+            if (thrown) {
+              thrownDice.value = { ...thrownDice.value, [base.name]: false }
+              notes.push(
+                'Trickshot: on a hit it ricochets to another creature within 2 spaces for half the damage',
+              )
+            }
             if (w.onHit?.length) notes.push(`on a hit, add ${w.onHit.join(' + ')}`)
             if (w.onCrit?.length) notes.push(`on a crit, add ${w.onCrit.join(' + ')}`)
             if (enchant?.smoldering)
@@ -596,7 +632,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               sheet.value,
               draft.value.level,
               w,
-              !!target.value.distracted,
+              !!target.value.distracted || !!target.value.exploited,
             )
             if (vicious) {
               spendVicious(sheet.value, vicious)
@@ -633,7 +669,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             sheet.value,
             draft.value.level,
             w,
-            !!target.value.distracted,
+            !!target.value.distracted || !!target.value.exploited,
           )
           const sure = sureHits(sheet.value)
           const doom = deathbringer(sheet.value, w.melee, !!target.value.bloodied)
@@ -702,13 +738,18 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             result.crit,
           )
           const hints = situational.length ? ` (${situational.join(', ')})` : ''
+          if (thrown) thrownDice.value = { ...thrownDice.value, [base.name]: false }
+          const ricochet =
+            thrown && !result.miss
+              ? ` Trickshot: it ricochets to another creature within 2 spaces for ${Math.floor(hit.damage / 2)}; the dagger returns at the end of your turn.`
+              : ''
           const message = result.miss
             ? `${w.name}: miss (first die rolled a 1)${hints}.${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
             : `${w.name}: ${hit.damage} damage${hit.note}${riders.note}${result.crit ? ' · critical' : ''}${
                 result.bonus
                   ? ` (incl. ${result.bonus} ${resource.value?.diceName.toLowerCase() || 'bonus'})`
                   : ''
-              }${hints}.${viciousNote}${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
+              }${hints}.${viciousNote}${zealNote}${extra.note}${ricochet}${after}${triggers}${dying}${recoil(result.dice)}`
           // The tray's total: every bonus, the crit, armor and vulnerability, not just the dice.
           showOutcome({ label: w.name, total: result.miss ? 0 : hit.damage, detail: message })
           report(message)
@@ -1107,6 +1148,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       return ` Your next attack this turn counts as a roll of ${roll}.`
     }
     if (base === 'Into the Fray') return intoTheFray(sheet.value)
+    if (base === 'Exploit Weakness') return exploitWeakness(sheet.value)
     return ''
   }
 
