@@ -8,7 +8,7 @@
 //
 // Each system fills the slots: `band` (portrait, name, identity, stat tiles), `vitals` (the Vitals
 // panel and resources), `skills`, `items` (inventory and coins), `abilities`, `spells` (spells,
-// summons, forms), `story` (background and notes). Desktop: vitals and items | abilities and
+// summons, forms), `story` (background and notes). Desktop: vitals | items, abilities and
 // skills | story and spells. Tablet: vitals, skills and story | items,
 // abilities and spells. Phones: Hero (the band, vitals and skills) · Items · Abilities · Spells ·
 // Story tabs in the bottom bar.
@@ -95,13 +95,13 @@ useOwnChrome(() => ({ bottom: phone.value }))
     </div>
   </div>
 
-  <!-- Skills under Abilities and Spells under the story keep the three columns even. -->
+  <!-- The inventory heads the middle column; Spells under the story balance the right one. -->
   <div v-else class="sheet-cols sheet-cols--3">
     <div class="sheet-col">
       <slot name="vitals" />
-      <slot name="items" />
     </div>
     <div class="sheet-col">
+      <slot name="items" />
       <slot name="abilities" />
       <slot name="skills" />
     </div>

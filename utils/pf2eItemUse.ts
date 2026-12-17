@@ -5,6 +5,7 @@
 // `utils/pf2eInventory.ts`.
 import type { Pf2eEffectDef, Pf2eSpellDef } from '~/data/pf2e/types'
 import type { InventoryItem, Pf2eItemState, Pf2eRank, Pf2eSheet } from '~/types/sheets'
+import { payCoins } from '~/utils/coins'
 import { type Rng, parseDice, rollAttack, rollDice, rollDie, sign } from '~/utils/dice'
 import { NOT_YOUR_TURN, attacked, mapIndex, offTurn } from '~/utils/pf2eActions'
 import { durationRounds, toggleEffect } from '~/utils/pf2eEffects'
@@ -16,18 +17,9 @@ import { type Pf2eCastChoice, castEffect, heightenedRank } from '~/utils/pf2eSpe
 
 /** Takes the price of `count` from the hero's coins, making change; false when short. */
 export function pay(s: Pf2eSheet, cp: number): boolean {
-  const c = s.coins
-  const have = (c.pp ?? 0) * 1000 + c.gp * 100 + c.sp * 10 + c.cp
-  if (cp > have) return false
-  const left = have - cp
-  const pp = Math.min(c.pp ?? 0, Math.floor(left / 1000))
-  const rest = left - pp * 1000
-  s.coins = {
-    ...(c.pp !== undefined ? { pp } : {}),
-    gp: Math.floor(rest / 100),
-    sp: Math.floor((rest % 100) / 10),
-    cp: rest % 10,
-  }
+  const paid = payCoins(s.coins, cp, 'pf2e')
+  if (!paid) return false
+  s.coins = paid
   return true
 }
 

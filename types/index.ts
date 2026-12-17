@@ -427,6 +427,37 @@ export interface HeroHpChange {
   created_at: string
 }
 
+/** One stack of loot: a name, how many, and the inventory entry a catalog pick made. */
+export interface LootItem {
+  name: string
+  count: number
+  item?: import('~/types/sheets').InventoryItem
+}
+
+/** A hero's share of a loot split (Journal → Loot), waiting until their sheet picks it up. */
+export interface HeroLoot {
+  id: string
+  campaign_id: string
+  character_id: string
+  share_id: string
+  label: string
+  coins: import('~/utils/coins').Coins
+  items: LootItem[]
+  created_by: string | null
+  /** "GM", the sender's seated hero, or their display name. */
+  from_name: string
+  created_at: string
+  delivered_at: string | null
+}
+
+/** What the party holds in common: leftovers of splits and loot put aside. */
+export interface PartyStash {
+  campaign_id: string
+  coins: import('~/utils/coins').Coins
+  items: LootItem[]
+  updated_at: string
+}
+
 export interface HeroConditionChange {
   id: string
   campaign_id: string

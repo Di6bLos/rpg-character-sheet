@@ -20,7 +20,7 @@ type Change = Pick<HeroHpChange, 'id' | 'amount' | 'crit'> &
  * The rows not applied yet, oldest first, marking them taken: the initial load and
  * the live subscription can deliver the same row.
  */
-export function freshChanges<T extends Change & { created_at?: string }>(
+export function freshChanges<T extends { id: string; created_at?: string }>(
   rows: T[],
   taken: Set<string>,
 ): T[] {

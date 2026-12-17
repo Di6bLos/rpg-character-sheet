@@ -13,6 +13,7 @@ import { attunementLimit } from '~/utils/dnd5eArtificer'
 import { armorOf, carried, toggleAttune, wearItem } from '~/utils/dnd5eItems'
 import { chargesOf } from '~/utils/dnd5eMagicItems'
 import { dnd5eHero, norm5e } from '~/utils/dnd5ePlay'
+import { payCoins } from '~/utils/coins'
 
 const { draft, canEdit, say } = useSheet<Dnd5eSheet>()
 const { claim, resultIn } = useResultOwner()
@@ -125,9 +126,32 @@ const catalog = computed(() => {
   ]
 })
 
+const buy = useBuyConfirm()
+const newPrice = ref(0)
+
+/** Adds the item typed: a book item at its price, a hand-written one at the price given. */
 function add() {
   const name = adding.value.trim()
   if (!canEdit.value || !name) return
+  const d = data.value
+  const book =
+    find(d?.weapons, name) ?? (d ? armorOf(d.armor, name) : undefined) ?? find(d?.gear, name)
+  const cost = newPrice.value || book?.cost || 0
+  const label = book?.name ?? name
+  buy.ask(label, cost, (paid) => {
+    if (!canEdit.value) return
+    if (paid) {
+      const left = payCoins(sheet.value.coins ?? { gp: 0 }, cost, 'dnd5e')
+      if (!left) return
+      sheet.value.coins = left
+    }
+    addNow(name)
+    adding.value = ''
+    newPrice.value = 0
+  })
+}
+
+function addNow(name: string) {
   const d = data.value
   const weapon = find(d?.weapons, name)
   const armor = d ? armorOf(d.armor, name) : undefined
@@ -155,7 +179,6 @@ function add() {
         slug: weapon.slug,
       },
     ]
-  adding.value = ''
 }
 
 const COINS: (keyof Dnd5eCoins)[] = ['cp', 'sp', 'ep', 'gp', 'pp']
@@ -297,10 +320,19 @@ function setCoin(k: keyof Dnd5eCoins, v: string) {
       <datalist id="d5-catalog">
         <option v-for="n in catalog" :key="n" :value="n" />
       </datalist>
+      <SheetPriceInput id="d5-add-price" v-model="newPrice" system="dnd5e" class="add__price" />
       <button type="submit" class="btn btn--ghost btn--sm" :disabled="!canEdit || !adding.trim()">
         Add
       </button>
     </form>
+    <SheetBuyDialog
+      v-model="buy.open.value"
+      system="dnd5e"
+      :coins="sheet.coins"
+      :what="buy.what.value"
+      :price-cp="buy.priceCp.value"
+      @confirm="buy.confirm"
+    />
 
     <div class="coins" role="group" aria-label="Coins">
       <label v-for="k in COINS" :key="k" class="coin">
@@ -413,6 +445,8 @@ function setCoin(k: keyof Dnd5eCoins, v: string) {
 
 .add {
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 8px;
 
   .input {
