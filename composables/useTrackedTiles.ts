@@ -25,6 +25,9 @@ import {
   potions,
   nimbleSpeed,
   shieldWall,
+  blazingBurn,
+  blurDodge,
+  WINDSTEP_PASSED,
   direbeastForm,
   knownBoons,
   STORM_MAX,
@@ -550,6 +553,68 @@ export function useTrackedTiles(
           s.uses[STORM_MAX] = { used: 1 }
           return 'Stormborn: your next Wind spell deals its max damage instead of rolling.'
         }),
+      })
+
+    if (s.uses[WINDSTEP_PASSED]?.used)
+      tile({
+        key: 'tracked:blazing',
+        name: 'Blazing Speed: burn',
+        desc: desc('Blazing Speed'),
+        detail: `${s.stats.STR + s.stats.DEX} fire to enemies passed`,
+        choices: [
+          {
+            key: 'plain',
+            label: 'Burn them',
+            unavailable: '',
+            use: run('Blazing Speed', () => blazingBurn(s, false)),
+          },
+          {
+            key: 'smoldering',
+            label: 'Double on Smoldering enemies',
+            unavailable: '',
+            use: run('Blazing Speed', () => {
+              target.value = { ...target.value, smoldering: false }
+              return blazingBurn(s, true)
+            }),
+          },
+        ],
+        use: () => {},
+      })
+
+    if (
+      s.abilities.some((a) =>
+        /\bWhen you Defend, you may first move up to half your speed away\b/.test(a.desc),
+      )
+    )
+      tile({
+        key: 'tracked:blur-dodge',
+        name: 'Blur: out of range',
+        kind: 'reaction',
+        group: 'react',
+        offTurn: true,
+        desc: desc('Blur'),
+        detail: 'After Blur: the next hit deals no damage',
+        unavailable: s.reactionsUsed.includes('Defend') ? '' : 'Defend with Blur first',
+        use: run('Blur', () => blurDodge(s)),
+      })
+
+    if (
+      s.abilities.some((a) =>
+        /\bWhenever you avoid all the damage of a melee attack\b/.test(a.desc),
+      )
+    )
+      tile({
+        key: 'tracked:momentum',
+        name: 'Use Momentum',
+        kind: 'reaction',
+        group: 'react',
+        offTurn: true,
+        detail: 'A melee attack missed you or was fully Defended',
+        use: run(
+          'Use Momentum',
+          () =>
+            'Use Momentum: you swap places with the attacker; another creature now within the attack’s reach is hit instead.',
+        ),
       })
 
     const shields = autoshieldsWhy(s)

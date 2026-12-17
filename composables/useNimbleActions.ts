@@ -1351,6 +1351,14 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     }
     if (base === 'Vengeful Spirit') return vengefulSpirit(sheet.value, draft.value.level)
     if (base === 'Stompy') return stompy(sheet.value, draft.value.level)
+    if (base === 'Blur') return blur(sheet.value)
+    if (base === 'Mighty Soul') return ` +${sheet.value.stats.STR} to the save you were failing.`
+    if (base === 'Swiftstrike') {
+      const also = swiftstrikeAlso(sheet.value)
+      if (also) nextAttack.value = { ...nextAttack.value, alsoHits: also }
+    }
+    if (['Slipstream', 'Whirling Defense', 'Windstep', 'Swiftstrike'].includes(base))
+      return maneuver(sheet.value, base)
     if (base === 'Commanding Presence')
       return ` On a failed WIL save (DC ${10 + sheet.value.stats.STR}) they spend their entire next turn obeying; then they are immune for 1 day.`
     return ''

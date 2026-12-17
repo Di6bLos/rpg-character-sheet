@@ -6,7 +6,7 @@
 import type { NimbleSheet } from '~/types/sheets'
 import { abilityBaseName } from '~/utils/nimbleClassRules'
 import { sheetResource } from '~/utils/nimbleBuild'
-import { addCondition, conditionMods, wardedDamage } from '~/utils/nimbleConditions'
+import { addCondition, conditionMods, statusStats, wardedDamage } from '~/utils/nimbleConditions'
 import { CHAOS_TABLE, CONTROL_TABLE } from '~/data/nimble/chaos'
 import { GEAR } from '~/data/nimble/core'
 import { armorPiece, tracksWorn } from '~/utils/nimbleWornArmor'
@@ -143,6 +143,8 @@ export function rampageRoll(sheet: NimbleSheet): number {
 
 // --- Hits taken ------------------------------------------------------------------
 
+const BLUR_DODGE = 'Blur~dodge@round'
+export const WHIRLING = 'Whirling Defense@round'
 const ALPHA = /\bAlpha Protector: damage from the first attack against you each round is halved\b/
 const ALPHA_KEY = 'Alpha Protector@round'
 const INTERPOSING = 'Interposing@round'
@@ -199,6 +201,17 @@ export function incomingHit(sheet: NimbleSheet, amount: number): { taken: number
     mark(sheet, ALPHA_KEY)
     left = Math.floor(left / 2)
     notes.push(`Alpha Protector: the first attack this round is halved to ${left}.`)
+  }
+  if (used(sheet, BLUR_DODGE)) {
+    mark(sheet, BLUR_DODGE, 0)
+    left = 0
+    notes.push('Blur: out of range or behind full cover, no damage.')
+  }
+  if (sheet.inEncounter && used(sheet, WHIRLING)) {
+    const armor = Math.max(0, sheet.ac + statusStats(sheet).armor)
+    const cut = Math.min(left, armor)
+    left -= cut
+    notes.push(`Whirling Defense: your armor (${armor}) blocks ${cut}.`)
   }
   const ward = wardedDamage(sheet, left)
   return { taken: ward.taken, note: `${notes.length ? ` ${notes.join(' ')}` : ''}${ward.note}` }
@@ -578,3 +591,62 @@ export function thunderfangKill(sheet: NimbleSheet): string {
 
 /** Stormborn (2): a Beastshift charge spent makes the next Wind spell deal its max. */
 export const STORM_MAX = 'Stormborn~max@encounter'
+
+// --- Zephyr ----------------------------------------------------------------------------
+
+export const WINDSTEP_PASSED = 'Windstep~passed@turn'
+const BLAZING = /\bGain \+2 speed while using Windstep\b/
+
+/** A maneuver used from Burst of Speed: what it does past the Defend or attack it pays for. */
+export function maneuver(sheet: NimbleSheet, name: string): string {
+  if (name === 'Slipstream') return ' You Defend, and the attack misses.'
+  if (name === 'Whirling Defense') {
+    mark(sheet, WHIRLING)
+    return ' Your armor applies to every attack against you this round.'
+  }
+  if (name === 'Windstep') {
+    const blazing = has(sheet, BLAZING) ? 2 : 0
+    if (blazing) mark(sheet, WINDSTEP_PASSED)
+    return ` ${moveSpaces(sheet, nimbleSpeed(sheet) + blazing)}${blazing ? ' Blazing Speed: +2 speed; enemies you passed through burn when you stop.' : ''}`
+  }
+  if (name === 'Swiftstrike') {
+    const more = [
+      has(sheet, /\bYour Swiftstrike can also target a 2nd creature within Reach 2\b/)
+        ? 'a 2nd creature within Reach 2'
+        : '',
+      has(sheet, /\bYour Swiftstrike can also target a 3rd creature within Reach 4\b/)
+        ? 'a 3rd within Reach 4'
+        : '',
+    ].filter(Boolean)
+    return more.length ? ` It also hits ${more.join(' and ')} for the same damage.` : ''
+  }
+  return ''
+}
+
+/** Swiftstrike's extra targets (Share My Pain, Echoed Agony), said with the hit's damage. */
+export function swiftstrikeAlso(sheet: NimbleSheet): string {
+  const two = has(sheet, /\bYour Swiftstrike can also target a 2nd creature within Reach 2\b/)
+  const three = has(sheet, /\bYour Swiftstrike can also target a 3rd creature within Reach 4\b/)
+  if (!two && !three) return ''
+  return `${three ? 'Share My Pain and Echoed Agony: a 2nd and a 3rd creature take' : 'Share My Pain: a 2nd creature takes'} the same`
+}
+
+/** Blazing Speed: the burn when Windstep ends, STR+DEX fire (double on a Smoldering enemy). */
+export function blazingBurn(sheet: NimbleSheet, smoldering: boolean): string {
+  mark(sheet, WINDSTEP_PASSED, 0)
+  const n = sheet.stats.STR + sheet.stats.DEX
+  return smoldering
+    ? `Blazing Speed: Smoldering enemies you passed through take ${2 * n} fire (doubled), ending Smoldering; others take ${n}.`
+    : `Blazing Speed: enemies you passed through take ${n} fire.`
+}
+
+/** Blur: when you Defend, first move up to half your speed away. */
+export function blur(sheet: NimbleSheet): string {
+  const half = Math.floor(nimbleSpeed(sheet) / 2)
+  return ` ${moveSpaces(sheet, half)} If you are now out of range or behind full cover, mark it: you take no damage.`
+}
+
+export function blurDodge(sheet: NimbleSheet): string {
+  mark(sheet, BLUR_DODGE)
+  return 'Blur: out of range: the next hit deals you no damage.'
+}
