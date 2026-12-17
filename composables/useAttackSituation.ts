@@ -43,6 +43,8 @@ export interface AttackTarget {
   covered?: boolean
   /** Adjacent to or Taunted by your ally, or can't see you: Vicious Opportunist works on it. */
   distracted?: boolean
+  /** At half HP or less: Deathbringer's Touch crits it. */
+  bloodied?: boolean
 }
 
 /** The creature the hero is attacking, shared like the situation. */

@@ -99,6 +99,8 @@ import {
   predatorTurn,
   nullified,
   spendNullify,
+  deathbringer,
+  spendDeathbringer,
 } from '~/utils/nimblePlay'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
@@ -259,6 +261,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         condemned: 0,
         covered: false,
         distracted: false,
+        bloodied: false,
       }
       attackOdds.value = { disadvantage: 0, advantage: 0 }
     },
@@ -595,6 +598,10 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                 'on a hit, Vicious Opportunist sets the Primary Die to its max: a crit (press It crit)',
               )
             }
+            if (deathbringer(sheet.value, w.melee, !!target.value.bloodied)) {
+              spendDeathbringer(sheet.value)
+              notes.push('Deathbringer’s Touch: this attack is an automatic critical hit')
+            }
             if (sureHits(sheet.value))
               notes.push('this round a 1 doesn’t miss and you crit on 1 below the max')
             if (slash) notes.push('a 1 doesn’t miss this unarmored target (Slashing Mastery)')
@@ -623,13 +630,16 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             !!target.value.distracted,
           )
           const sure = sureHits(sheet.value)
+          const doom = deathbringer(sheet.value, w.melee, !!target.value.bloodied)
           const result = rollNimble(expr, null, Math.random, odds, {
-            primaryMax: !!vicious || !!next.crit,
-            noMiss: sure || slash || !!next.noMiss || !!next.crit,
+            primaryMax: !!vicious || !!next.crit || doom,
+            noMiss: sure || slash || !!next.noMiss || !!next.crit || doom,
             critRange: sure ? 1 : 0,
             primaryPlus: (next.primaryPlus ?? 0) + (unerring ? 1 : 0),
           })
-          const viciousNote = vicious && !result.miss ? spendVicious(sheet.value, vicious) : ''
+          const viciousNote =
+            (vicious && !result.miss ? spendVicious(sheet.value, vicious) : '') +
+            (doom ? spendDeathbringer(sheet.value) : '')
           if (w.flat !== undefined && !result.miss) result.total = w.flat
           if (fury && !result.miss) {
             result.total += fury

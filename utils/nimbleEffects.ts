@@ -285,10 +285,10 @@ export function isAttackRoll(sheet: NimbleSheet, ability: string): boolean {
 }
 
 /** An ability's dice with its upgrades: how many, which die, and a multiplier; null if none. */
-function rollShape(sheet: NimbleSheet, ability: string) {
+function rollShape(sheet: NimbleSheet, ability: string, as?: 'healing' | 'damage') {
   const def = ABILITY_ROLLS.find((r) => r.ability === ability)
   if (!def || (def.requires && !has(sheet, def.requires))) return null
-  const ups = (def.upgrades ?? []).filter((u) => has(sheet, u.name))
+  const ups = (def.upgrades ?? []).filter((u) => has(sheet, u.name) && (!u.as || u.as === as))
   const base = def.count.reduce<number>(
     (n, c) => n + (typeof c === 'number' ? c : Math.max(0, sheet.stats[c])),
     0,
@@ -321,6 +321,9 @@ export function rollsEither(sheet: NimbleSheet, ability: string): boolean {
   return rollShape(sheet, ability)?.def.kind === 'either'
 }
 
+const REVITALIZING =
+  /\bWhenever you roll a 6 or higher on one or more healing dice, the target may recover one Wound\b/
+
 export function abilityRoll(
   sheet: NimbleSheet,
   ability: string,
@@ -329,7 +332,7 @@ export function abilityRoll(
   armor: ArmorContext = { armor: 'none' },
   as?: 'healing' | 'damage',
 ): string {
-  const shape = rollShape(sheet, ability)
+  const shape = rollShape(sheet, ability, as)
   if (!shape) return ''
   const { ups, count, die, mult } = shape
   const def = { ...shape.def, kind: shape.def.kind === 'either' && as ? as : shape.def.kind }
@@ -384,5 +387,11 @@ export function abilityRoll(
   const word = `${def.kind === 'healing' ? 'HP healed' : def.kind === 'either' ? 'HP of healing or radiant damage' : shape.def.kind === 'either' ? 'radiant damage' : 'damage'}${crit ? ' · critical' : ''}`
   const shown = def.each ? `${rolls.join(', ')}` : rolls.join(' + ')
   const times = mult > 1 ? ` ×${mult}` : ''
+  if (
+    def.kind === 'healing' &&
+    rolls.some((r) => r >= 6) &&
+    sheet.abilities.some((a) => REVITALIZING.test(a.desc))
+  )
+    notes.push('Revitalizing Blessing (1/round): the target may recover one Wound.')
   return ` ${ability}: ${total} ${word}${hit.note} (${count}d${die}${oddsText}: ${shown}${times}).${notes.length ? ` ${notes.join(' ')}` : ''}`
 }

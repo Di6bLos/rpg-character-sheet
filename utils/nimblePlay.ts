@@ -777,6 +777,15 @@ export function selfGains(sheet: NimbleSheet, level: number, text: string): stri
     /(?:^|[,:)]\s*|\byou )gain (\d+) actions?\b/i.exec(first)?.[1] ??
     /\bGive all party members (\d+) actions?\b/.exec(text)?.[1]
   if (actions) notes.push(gainAction(sheet, Number(actions)))
+  if (
+    /\bReaction \(when you would drop to 0 HP\): drop to 1 HP instead\b/i.test(text) &&
+    sheet.hp <= 0
+  ) {
+    sheet.hp = 1
+    sheet.dying = false
+    sheet.wounds = Math.max(0, sheet.wounds - 1)
+    notes.push('You stay at 1 HP; the Wound from dropping is undone.')
+  }
   if (NULLIFY.test(text)) {
     sheet.uses[NULLIFIED] = { used: 1 }
     notes.push('Your next action this turn ignores all disadvantage; then Demand Control.')
@@ -2458,6 +2467,20 @@ export function spellRollNotes(sheet: NimbleSheet, out: { miss: boolean; crit: b
   if (out.crit && hasText(sheet, /\bwhenever you crit, Invoke Chaos\b/))
     notes.push('Force of Chaos: Invoke Chaos (roll on the Chaos Table).')
   return notes.length ? ` ${notes.join(' ')}` : ''
+}
+
+const DEATHBRINGER =
+  /\bYour first melee attack each round against a Bloodied creature is an automatic critical hit\b/
+const DEATHBRINGER_ROUND = 'Deathbringer’s Touch~used@round'
+
+/** Deathbringer's Touch: the first melee attack each round on a Bloodied target crits. */
+export function deathbringer(sheet: NimbleSheet, melee: boolean, bloodied: boolean): boolean {
+  return melee && bloodied && !sheet.uses[DEATHBRINGER_ROUND]?.used && hasText(sheet, DEATHBRINGER)
+}
+
+export function spendDeathbringer(sheet: NimbleSheet): string {
+  sheet.uses[DEATHBRINGER_ROUND] = { used: 1 }
+  return ' Deathbringer’s Touch: an automatic critical hit.'
 }
 
 /** Heads I Win, Tails You Lose: this round your attacks don't miss and crit 1 lower. */

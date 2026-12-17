@@ -53,6 +53,19 @@ export const ABILITY_ROLLS: AbilityRollDef[] = [
     die: 8,
     kind: 'either',
     note: 'Heal a Dying creature, or deal it as radiant damage to an undead or Bloodied enemy (Reach 6).',
+    upgrades: [
+      {
+        name: 'Merciful Healing',
+        as: 'healing',
+        mult: 2,
+        note: 'Merciful Healing: doubled for a Dying creature.',
+      },
+      {
+        name: 'Soul Reaper',
+        as: 'damage',
+        note: 'Soul Reaper: a 2nd enemy within range takes the same damage (ignoring armor).',
+      },
+    ],
   },
 ]
 
