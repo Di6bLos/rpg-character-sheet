@@ -202,6 +202,28 @@ export const SELF_EFFECTS: SelfEffectDef[] = [
     tempHpPerUpcast: '2×KEY',
   },
   {
+    source: 'Flame Barrier',
+    condition: 'Flame Barrier',
+    ends: ['turn'],
+    until:
+      'until the start of your next turn: melee attackers against you take KEY damage (ignoring armor) and gain Smoldering',
+    trigger: 'cast',
+  },
+  {
+    source: 'Barrier of Wind',
+    condition: 'Barrier of Wind',
+    ends: ['turn'],
+    until: 'this round: ranged attacks against you have disadvantage',
+    trigger: 'cast',
+  },
+  {
+    source: 'Dread Visage',
+    condition: 'Dread Visage',
+    ends: ['turn'],
+    until: 'this round: melee attackers are Frightened of you and take 1d12 if they attack you',
+    trigger: 'cast',
+  },
+  {
     source: 'Alacrity',
     condition: 'Charged',
     ends: ['encounter'],

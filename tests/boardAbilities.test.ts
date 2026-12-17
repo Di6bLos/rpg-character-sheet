@@ -536,7 +536,7 @@ describe('played at the table', () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
     try {
       board(sheet, 5, (tile, out) => {
-        expect(tile('Opportunistic Snark')).toBeUndefined()
+        expect(tile('Opportunistic Snark')!.group).toBe('react')
         const mockery = tile('Vicious Mockery')!
         expect(mockery.unavailable).toBe('')
         const way = mockery.choices!.find((c) => c.key === 'reaction')!

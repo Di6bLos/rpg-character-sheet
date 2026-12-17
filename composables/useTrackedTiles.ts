@@ -7,6 +7,8 @@ import type { BattleTile } from '~/composables/useBattleActions'
 import { CHAOS_TABLE, CONTROL_TABLE } from '~/data/nimble/chaos'
 import { abilityCounters, actionsLeft, SNEAK_LANDED } from '~/utils/nimblePlay'
 import { HEALED_KEY } from '~/utils/nimbleClassRules'
+import { upgradesFor } from '~/utils/nimbleUpgrades'
+import { parseDice, rollDice } from '~/utils/dice'
 import {
   CHAOS_NOW,
   controlChosen,
@@ -79,6 +81,12 @@ export function useTrackedTiles(
     if (canEdit.value) onResult(fn().replace(/^(?![A-Z][^:]*:)/, `${name}: `))
   }
 
+  /** Spell effects that change speed (Electrocharge, Fly…), on the Move tile's Upgraded by. */
+  const speedUps = (): Partial<BattleTile> => {
+    const names = upgradesFor(sheet.value, { target: 'Move' }, draft.value.level).map((m) => m.name)
+    return names.length ? { upgrades: { target: 'Move', names } } : {}
+  }
+
   return computed<BattleTile[]>(() => {
     const s = sheet.value
     const out: BattleTile[] = []
@@ -102,6 +110,7 @@ export function useTrackedTiles(
       desc: 'Move up to your speed (Core p. 12). Spaces moved this turn feed abilities that need movement.',
       unavailable: waiting.value ? 'Not your turn' : '',
       use: run('Move', () => moveAction(s)),
+      ...speedUps(),
     })
 
     const steps = thunderousSteps(s)
@@ -639,6 +648,40 @@ export function useTrackedTiles(
           if (canEdit.value) nimble.rollJudgment()
         },
       })
+
+    if (s.concentration === 'Shadow Trap') {
+      const sprung = !!s.uses['Shadow Trap~sprung@encounter']?.used
+      const spring = (small: boolean) =>
+        run('Shadow Trap', () => {
+          s.uses['Shadow Trap~sprung@encounter'] = { used: 1 }
+          if (small) target.value = { ...target.value, restrained: true }
+          const hit = s.ownDice
+            ? 'roll 3d12 yourself'
+            : `${rollDice(parseDice('3d12')!).total} damage (3d12)`
+          return `Shadow Trap: the creature that moved adjacent takes ${hit}.${small ? ' It is Restrained by shadowy tendrils while you concentrate or until it escapes.' : ''}`
+        })
+      tile({
+        key: 'tracked:shadow-trap',
+        name: 'Shadow Trap: sprung',
+        kind: 'reaction',
+        group: 'react',
+        offTurn: true,
+        dice: '3d12',
+        detail: 'A creature moved adjacent to you',
+        desc: 'The next creature to move adjacent to you suffers 3d12 damage; if Small or Tiny, it is also Restrained while you concentrate or until it escapes.',
+        unavailable: sprung ? 'Already sprung' : '',
+        choices: [
+          { key: 'big', label: 'It springs (3d12)', unavailable: '', use: spring(false) },
+          {
+            key: 'small',
+            label: 'Small or Tiny: also Restrained',
+            unavailable: '',
+            use: spring(true),
+          },
+        ],
+        use: () => {},
+      })
+    }
 
     const shields = autoshieldsWhy(s)
     if (shields !== null)

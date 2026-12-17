@@ -297,7 +297,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
 
   /** The tile's "Upgraded by", when anything upgrades it. */
   function up(t: UpgradeTarget): { upgrades?: BattleTile['upgrades'] } {
-    const names = upgradesFor(sheet.value, t).map((m) => m.name)
+    const names = upgradesFor(sheet.value, t, draft.value.level).map((m) => m.name)
     return names.length ? { upgrades: { ...t, names } } : {}
   }
 
@@ -518,7 +518,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       armorWhy: a.armorWhy,
       grips: needGrips(a.spell),
       use: a.run,
-      ...up({ target: a.name }),
+      ...up({ target: a.name, kind: 'attack' }),
       ...castChoices(a.spell, a.why, a.run, true),
     }))
     const support = spells.tiers.value
@@ -588,7 +588,35 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       ...up({ target: s.name }),
       ...castChoices(s, s.blocked, () => spells.cast(s)),
     }))
-    return [...attacks, ...support, ...reacts]
+    // A spell an ability lets the hero cast as a reaction (Opportunistic Snark's Vicious Mockery)
+    // also sits in Reactions under that ability's name, usable off your turn.
+    const reactionCasts = spells.tiers.value
+      .flatMap((g) => g.spells)
+      .flatMap((s) => {
+        const alt = s.alts.find((a) => a.key === 'reaction')
+        if (!alt) return []
+        const owner = /\(([^)]+)\)\s*$/.exec(alt.label)?.[1] ?? `${s.name} (reaction)`
+        const roll = attackNames.has(s.name)
+        const way = castWays({ ...s, incapacitated: incapacitated.value }, '').find(
+          (w) => w.key === 'reaction',
+        )
+        return [
+          {
+            ...base,
+            ...fields(s),
+            key: `react:cast:${s.name}`,
+            name: owner,
+            kind: 'reaction' as const,
+            group: 'react' as const,
+            detail: `Cast ${s.name} · ${alt.label.replace(/^Cast · /, '')}`,
+            offTurn: true,
+            unavailable: way?.unavailable ?? alt.why,
+            use: () => spells.cast(s, false, 'reaction', roll),
+            ...up({ target: s.name }),
+          },
+        ]
+      })
+    return [...attacks, ...support, ...reacts, ...reactionCasts]
   })
 
   const reactionTiles = computed<BattleTile[]>(() =>
