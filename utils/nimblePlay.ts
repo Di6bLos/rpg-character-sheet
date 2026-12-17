@@ -2085,6 +2085,30 @@ function primaryDie(first: number, sides: number, odds: number, rng: Rng): numbe
   return odds > 0 ? Math.min(...all) : Math.max(...all)
 }
 
+const PERCUSSIVE = /\bWhen you would experience a mishap, you may first increase 1 Mana Die by 1\b/
+
+/**
+ * Percussive Maintenance: when the only die at or under the dice count is a Mana Die showing
+ * exactly that count, raising it by 1 heads off the mishap, so the app does it (once per
+ * encounter, 3 with Precision Tuned Smack). Returns the line that says so.
+ */
+function percussive(
+  sheet: NimbleSheet,
+  level: number,
+  rolls: number[],
+  others: number[],
+  n: number,
+): string {
+  if (!isMishap([...others, ...rolls], n) || others.some((d) => d <= n)) return ''
+  const low = rolls.map((d, i) => [d, i] as const).filter(([d]) => d <= n)
+  if (low.length !== 1 || low[0]![0] !== n) return ''
+  const counter = counterLeft(sheet, level, PERCUSSIVE)?.counter
+  if (!counter) return ''
+  sheet.uses[counter.id] = { ...sheet.uses[counter.id], used: counter.used + 1 }
+  rolls[low[0]![1]] = n + 1
+  return `Percussive Maintenance: a ${n} raised to ${n + 1}, no mishap; `
+}
+
 export function operateInvention(
   sheet: NimbleSheet,
   level: number,
@@ -2123,18 +2147,19 @@ export function operateInvention(
   if (invention.use === 'blade' && odds && rolls.length)
     rolls[0] = primaryDie(rolls[0]!, r.die, odds, rng)
   res.count -= n
+  const primary = invention.use === 'cannon' ? primaryDie(rollDie(12, rng), 12, odds, rng) : 0
+  const smack = percussive(sheet, level, rolls, primary ? [primary] : [], n)
   const sum = total(rolls)
   const dice = `${n}d${r.die} (${rolls.join(', ')})`
-  let line = ''
+  let line = smack
   let mishapDice = rolls
   if (invention.use === 'cannon') {
-    const primary = primaryDie(rollDie(12, rng), 12, odds, rng)
     mishapDice = [primary, ...rolls]
     const crit = primary === 12 ? explodeDie(12, rng) : []
     const perDie = sheet.stats.INT + (has('Amplified Conduit') ? 2 : 0)
     const extra = sum + n * perDie
     const hit = armorHit(primary + total(crit) + extra, n * perDie, armor, !!crit.length)
-    line =
+    line +=
       primary === 1
         ? `miss (the d12 rolled a 1); ${dice}`
         : `${hit.damage} damage to the target${hit.note} and ${extra} to ALL creatures between${crit.length ? ' · critical' : ''} [d12 ${[primary, ...crit].join('+')}, ${dice} + ${perDie} each]`
@@ -2146,18 +2171,18 @@ export function operateInvention(
       { ...armor, lighter: true },
       !!crit.length,
     )
-    line =
+    line +=
       rolls[0] === 1
         ? `miss (the first Mana Die rolled a 1); ${dice}`
         : `${hit.damage} damage${hit.note}${crit.length ? ' · critical' : ''} [2 × (${dice}${crit.length ? ` + ${crit.join('+')}` : ''} + STR)]`
   } else if (invention.use === 'plate') {
-    line = `Defend with +${2 * Math.max(0, sheet.stats.STR) * n} Armor [${dice}]`
+    line += `Defend with +${2 * Math.max(0, sheet.stats.STR) * n} Armor [${dice}]`
   } else if (invention.use === 'jerkin') {
-    line = `Defend: first move ${n} space${n === 1 ? '' : 's'} [${dice}]`
+    line += `Defend: first move ${n} space${n === 1 ? '' : 's'} [${dice}]`
   } else if (mode === 'coil') {
-    line = `Coil: Restrain all creatures fully in a ${n}×${n} area, Range +${4 * Math.max(1, n)} [${dice}]`
+    line += `Coil: Restrain all creatures fully in a ${n}×${n} area, Range +${4 * Math.max(1, n)} [${dice}]`
   } else {
-    line = `Tether: pull a creature your size or smaller next to you (you may Restrain it), or move to a larger one and gain Riding; Range +${4 * Math.max(1, n)} [${dice}]`
+    line += `Tether: pull a creature your size or smaller next to you (you may Restrain it), or move to a larger one and gain Riding; Range +${4 * Math.max(1, n)} [${dice}]`
   }
   if (!isMishap(mishapDice, n))
     return `${name}${oddsNote}: ${line}. ${res.count} ${r.diceName} Dice left.`
@@ -2177,8 +2202,6 @@ export function operateInvention(
         ? 'Tangled! You are Restrained as well.'
         : 'Mistether! The GM may choose a different creature in Range.',
     )
-  if (sheet.abilities.some((a) => abilityBaseName(a.name) === 'Percussive Maintenance'))
-    notes.push('Percussive Maintenance: you may first raise 1 Mana Die by 1.')
   notes.push(armValve(sheet).trim())
   return `${name}${oddsNote}: ${line}. Mishap! (a die rolled ${n} or less) ${notes.filter(Boolean).join(' ')} ${res.count} ${r.diceName} Dice left.`
 }
