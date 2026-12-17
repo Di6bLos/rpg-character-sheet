@@ -923,8 +923,12 @@ export function spellshape(sheet: NimbleSheet, level: number, name: string, amou
     notes.push(`the spell costs ${cost.refund} less mana (min 1)`)
   }
   if (cost.faster) {
-    refundActions(sheet, 1)
-    notes.push('the spell takes 1 action less')
+    sheet.uses[STRETCHED] = { used: 1 }
+    notes.push('your next spell takes 1 action less (min 1)')
+  }
+  if (/\bcast a copy of that spell on a 2nd target for free\b/.test(desc)) {
+    sheet.uses[ECHO] = { used: 1 }
+    notes.push('your next tiered single-target spell also hits a 2nd target')
   }
   if (counter) sheet.uses[counter.id] = { ...sheet.uses[counter.id], used: counter.used + 1 }
   return `${name}: ${notes.join(', ')}.`
@@ -1385,6 +1389,13 @@ export function counterCost(text: string): CounterCost | undefined {
  * A use that only works in a state its text names ("While Dying, …", "While Raging, …",
  * "Reaction (when you would drop to 0 HP)"): why it can't be used now, or ''.
  */
+/** Demand Control's I INSIST: the next cantrip is free, ignores disadvantage and can't miss. */
+export const INSIST = 'I INSIST~next@turn'
+/** Stretch Time: the next spell takes 1 action less (min 1). */
+export const STRETCHED = 'Stretch Time~next@turn'
+/** Echo Casting: the next tiered single-target spell also hits a 2nd target. */
+export const ECHO = 'Echo Casting~next@turn'
+
 /** Spaces moved this turn (utils/nimbleTracked.ts counts them). */
 export const MOVED = 'Moved@turn'
 

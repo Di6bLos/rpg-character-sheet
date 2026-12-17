@@ -36,6 +36,9 @@ import {
   takeDamage,
   turnUsed,
   nullified,
+  INSIST,
+  STRETCHED,
+  ECHO,
   spendNullify,
   spellRollNotes,
 } from '~/utils/nimblePlay'
@@ -406,7 +409,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
         `${s.name}: already cast this turn. A 1/turn spell can be cast again only on another creature’s turn (Core p. 8).`,
       )
     if (s.needs) return say(`${s.name}: ${s.needs.toLowerCase()}.`)
-    if (s.noActions && !free) {
+    const insist = s.tier === 0 && !!sheet.value.uses[INSIST]?.used
+    const stretched = !free && !insist && !!sheet.value.uses[STRETCHED]?.used
+    if (s.noActions && !free && !insist) {
       const message = 'No actions left: they come back when your turn ends.'
       say(message)
       return
@@ -465,16 +470,34 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     if (status && !sheet.value.conditions.includes(status))
       notes.push(`On yourself? Turn on ${status} in Conditions.`)
     // Actions the turn can't cover carry over; Concentration starts once it is cast.
+    if (insist) {
+      sheet.value.uses[INSIST] = { used: 0 }
+      notes.push('I INSIST: free, ignoring all disadvantage; it can’t miss.')
+    }
+    if (stretched) {
+      sheet.value.uses[STRETCHED] = { used: 0 }
+      notes.push(
+        `Stretch Time: ${Math.max(1, s.actions - 1)} action${s.actions - 1 > 1 ? 's' : ''}.`,
+      )
+    }
     const progress = castSpell(
       sheet.value,
       s.name,
-      free ? 0 : s.actions,
+      free || insist ? 0 : stretched ? Math.max(1, s.actions - 1) : s.actions,
       draft.value.level,
       s.at,
     ).trim()
     if (progress) notes.push(progress)
+    insisting = insist
     if (ONCE_PER_TURN.test(s.desc)) sheet.value.uses[`${s.name}@turn`] = { used: 1 }
     if (roll) notes.push(damageNote(s, alt === 'reaction' && reactionCast(s)?.double ? 2 : 1))
+    const echo = !!sheet.value.uses[ECHO]?.used && s.tier > 0
+    const single = !!spellDamage(sheet.value, draft.value.level, s, s.at)?.single
+    if (roll && echo && single) {
+      sheet.value.uses[ECHO] = { used: 0 }
+      notes.push(`Echo Casting, 2nd target: ${damageNote(s)}`)
+    }
+    insisting = false
     if (sheet.value.ownDice && spellDamage(sheet.value, draft.value.level, s, s.at))
       critReady.value = { ...critReady.value, [`spell:${s.name}`]: 1 }
     if (spellDamage(sheet.value, draft.value.level, s, s.at)) {
@@ -573,6 +596,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     return line
   }
 
+  /** The cast in progress is I INSIST's cantrip: it ignores disadvantage and can't miss. */
+  let insisting = false
+
   function damageNote(s: CastableSpell, mult = 1): string {
     const damage = spellDamage(sheet.value, draft.value.level, s, s.at)
     if (!damage) return ''
@@ -583,11 +609,15 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       covered: !!target.value.covered,
       restrained: !!target.value.restrained,
     })
-    const rushed = nullified(sheet.value) ? -odds.advantage : sheet.value.rushed + odds.disadvantage
+    const rushed =
+      nullified(sheet.value) || insisting ? -odds.advantage : sheet.value.rushed + odds.disadvantage
     spendNullify(sheet.value)
     const rush =
       rushed > 0 ? ` with ${rushed}× disadvantage` : rushed < 0 ? ` with ${-rushed}× advantage` : ''
-    const rules = spellRollRules(s, s.at, target.value)
+    const rules = {
+      ...spellRollRules(s, s.at, target.value),
+      ...(insisting ? { noMiss: true } : {}),
+    }
     // This attack takes the target's Condemn advantage, and outside combat the
     // Disadvantage and Advantage steppers set for it.
     if (target.value.condemned) target.value = { ...target.value, condemned: 0 }

@@ -4,8 +4,14 @@
 // utils/nimbleTracked.ts keeps and says why it can't be used yet.
 import type { NimbleSheet } from '~/types/sheets'
 import type { BattleTile } from '~/composables/useBattleActions'
+import { CHAOS_TABLE, CONTROL_TABLE } from '~/data/nimble/chaos'
 import { abilityCounters, actionsLeft, SNEAK_LANDED } from '~/utils/nimblePlay'
 import {
+  CHAOS_NOW,
+  controlChosen,
+  demandControl,
+  invokeChaos,
+  invokesChaos,
   EXPLOIT_CONTEST,
   FRAY_LANDED,
   armAutoshields,
@@ -26,7 +32,7 @@ import {
 const BASE = { tier: null, actions: 0, mana: 0, dice: '', school: null } as const
 
 /** Limited-use abilities whose tile here replaces their plain counter tile. */
-export const TRACKED_COUNTERS = new Set(['Cunning Strike'])
+export const TRACKED_COUNTERS = new Set(['Cunning Strike', 'Force of Will'])
 
 export function useTrackedTiles(
   onResult: (message: string) => void,
@@ -245,6 +251,78 @@ export function useTrackedTiles(
           if (canEdit.value) nimble.noEscape()
         },
       })
+
+    if (invokesChaos(s)) {
+      const now = CHAOS_TABLE.find((e) => e.roll === s.uses[CHAOS_NOW]?.used)
+      const chaos = (picked?: number) =>
+        run('Invoke Chaos', () => {
+          const out = invokeChaos(s, draft.value.level, Math.random, picked)
+          if (out.smoldering) target.value = { ...target.value, smoldering: true }
+          return out.message
+        })
+      tile({
+        key: 'tracked:chaos',
+        name: 'Invoke Chaos',
+        offTurn: true,
+        detail: now ? `Now: ${now.roll} ${now.name}` : 'Roll on the Chaos Table',
+        desc: `Roll a d20 on the Chaos Table (GM's Guide p. 114) when an ability says to Invoke Chaos. Ongoing effects last up to 1 minute or until Chaos is invoked again.${now ? ` Now: ${now.name}: ${now.text}` : ''}`,
+        ...(s.ownDice
+          ? {
+              choices: CHAOS_TABLE.map((e) => ({
+                key: String(e.roll),
+                label: `${e.roll} ${e.name}`,
+                unavailable: '',
+                use: chaos(e.roll),
+              })),
+            }
+          : {}),
+        use: chaos(),
+      })
+    }
+
+    const will = counter('Force of Will')
+    if (will) {
+      const chosen = controlChosen(s)
+      const reacts = s.abilities.some((a) =>
+        /\bYou may Demand Control as a Reaction\b/.test(a.desc),
+      )
+      const why =
+        s.inEncounter && will.used >= will.max
+          ? 'Used this round'
+          : waiting.value && !reacts
+            ? 'Only on your turn'
+            : ''
+      const demand = (key: string, affliction?: 'Charged' | 'Smoldering' | 'Slowed') =>
+        run('Demand Control', () => {
+          if (s.inEncounter) s.uses[will.id] = { ...s.uses[will.id], used: will.used + 1 }
+          const out = demandControl(s, key, affliction)
+          if (out.smoldering) target.value = { ...target.value, smoldering: true }
+          if (out.hampered) target.value = { ...target.value, hampered: true }
+          return out.message
+        })
+      const open = CONTROL_TABLE.filter((o) => !chosen.includes(o.key))
+      tile({
+        key: 'tracked:control',
+        name: 'Force of Will',
+        kind: reacts && waiting.value ? 'reaction' : 'ability',
+        group: reacts && waiting.value ? 'react' : 'support',
+        offTurn: reacts,
+        detail: `Demand Control · 1/round · ${open.length} of ${CONTROL_TABLE.length} left`,
+        desc: desc('Force of Will'),
+        unavailable: why,
+        choices: open.flatMap((o) =>
+          o.key === 'affliction'
+            ? (['Charged', 'Smoldering', 'Slowed'] as const).map((c) => ({
+                key: `affliction:${c}`,
+                label: `${o.name}: ${c}${c === 'Charged' ? ' (you)' : ''}`,
+                unavailable: '',
+                use: demand('affliction', c),
+              }))
+            : [{ key: o.key, label: o.name, unavailable: '', use: demand(o.key) }],
+        ),
+        use: () => {},
+      })
+    }
 
     const shields = autoshieldsWhy(s)
     if (shields !== null)

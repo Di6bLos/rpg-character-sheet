@@ -10,7 +10,13 @@ import {
   spellshape,
   spellshapeCost,
 } from '../../utils/nimblePlay'
+import type { NimbleSheet } from '../../types/sheets'
+import { newRound, spellshape } from '../../utils/nimblePlay'
+import { applyChaos, invokeChaos } from '../../utils/nimbleTracked'
 import { faces, hero, onTurn, play } from './kit'
+
+const g = globalThis as unknown as Record<string, () => { value: Record<string, unknown> }>
+const useAttackTarget = () => g.useAttackTarget!()
 
 const mage = classBySlug('mage')!
 
@@ -124,7 +130,10 @@ describe('Mage: Invoker of Control', () => {
   it('Supreme Control (L15): Demand Control as a Reaction, off your turn', () => {
     const sheet = onTurn(hero('mage', 15, 'control'), 15)
     endTurn(sheet, 15)
-    play(sheet, 15, ({ tile }) => expect(tile('Force of Will')!.unavailable).toBe(''))
+    play(sheet, 15, ({ tile }) => {
+      expect(tile('Force of Will')!.unavailable).toBe('')
+      expect(tile('Force of Will')!.group).toBe('react')
+    })
   })
 
   it('Deny Fate (L3): a missed spell says to Demand Control', () => {
@@ -164,5 +173,115 @@ describe('Mage: Invoker of Chaos', () => {
     const sheet = hero('mage', 7, 'chaos')
     const c = abilityCounters(sheet, 7).find((e) => e.ability.name === 'Chaos Lash')!.counters[0]!
     expect([c.label, c.cost?.actions]).toEqual(['per encounter', 1])
+  })
+})
+
+describe('Mage: pass 2, the Chaos and Control Tables', () => {
+  it.each([
+    [2, (s: NimbleSheet, w: number) => expect(s.wounds).toBe(w + 1)],
+    [6, (s: NimbleSheet) => expect(s.conditions).toContain('Prone')],
+    [14, (s: NimbleSheet) => expect(s.conditions).toContain('Flying')],
+    [16, (s: NimbleSheet) => expect(s.tempHp).toBeGreaterThan(0)],
+  ])('Chaos Table %i applies its effect to the hero', (roll, check) => {
+    const sheet = onTurn(hero('mage', 3, 'chaos'), 3)
+    const wounds = sheet.wounds
+    const out = applyChaos(sheet, 3, roll)
+    expect(out.message).toMatch(new RegExp(`^${roll} `))
+    expect(sheet.uses['Chaos~effect@encounter']!.used).toBe(roll)
+    check(sheet, wounds)
+  })
+
+  it('Chaos Table 13 sets the target Smoldering from the board tile', () => {
+    const sheet = onTurn(hero('mage', 3, 'chaos'), 3)
+    sheet.ownDice = true
+    play(sheet, 3, ({ tile, said }) => {
+      const chaos = tile('Invoke Chaos')!
+      expect(chaos.choices).toHaveLength(20)
+      chaos.choices!.find((c) => c.key === '13')!.use()
+      expect(said.at(-1)).toBe('uses Invoke Chaos')
+      expect(useAttackTarget().value.smoldering).toBe(true)
+    })
+  })
+
+  it('Master of Chaos rolls with advantage; Thrive in Chaos rolls twice', () => {
+    const sheet = onTurn(hero('mage', 15, 'chaos'), 15)
+    const out = invokeChaos(sheet, 15, faces(20, 3, 17, 10, 12))
+    expect(out.message).toContain('with advantage, twice')
+    expect(out.message).toContain('17 Awakening')
+    expect(out.message).toContain('12 Chaos Step')
+  })
+
+  it('Force of Will’s Demand Control (Control L3): 1/round on your turn, each option once until all are chosen', () => {
+    const sheet = onTurn(hero('mage', 3, 'control'), 3)
+    play(sheet, 3, ({ tile }) => {
+      const t = tile('Force of Will')!
+      expect(t.choices!.map((c) => c.key)).toEqual([
+        'insist',
+        'affliction:Charged',
+        'affliction:Smoldering',
+        'affliction:Slowed',
+        'no',
+        'lose',
+      ])
+      t.choices!.find((c) => c.key === 'affliction:Slowed')!.use()
+      expect(useAttackTarget().value.hampered).toBe(true)
+      expect(tile('Force of Will')!.unavailable).toBe('Used this round')
+    })
+    newRound(sheet, 3)
+    play(sheet, 3, ({ tile }) => {
+      expect(tile('Force of Will')!.choices!.some((c) => c.key.startsWith('affliction'))).toBe(
+        false,
+      )
+    })
+    sheet.turnActive = false
+    play(sheet, 3, ({ tile }) =>
+      expect(tile('Force of Will')!.unavailable).toBe('Only on your turn'),
+    )
+  })
+
+  it('I INSIST: the next cantrip costs no action and can’t miss', () => {
+    const sheet = onTurn(hero('mage', 3, 'control'), 3)
+    const real = Math.random
+    play(sheet, 3, ({ tile, spells, said }) => {
+      tile('Force of Will')!
+        .choices!.find((c) => c.key === 'insist')!
+        .use()
+      const cantrip = spells.spellAttacks.value.find((a) => a.tier === 0)!
+      Math.random = faces(10, 1, 1, 1)
+      try {
+        cantrip.run()
+      } finally {
+        Math.random = real
+      }
+      expect(said.at(-1)).toContain('I INSIST')
+      expect(said.at(-1)).not.toMatch(/\bMiss\b/)
+    })
+    expect(sheet.actionsSpent).toBe(0)
+  })
+
+  it('Stretch Time: the next spell takes 1 action less, never below 1', () => {
+    const sheet = onTurn(hero('mage', 4, 'control', ['Stretch Time']), 4)
+    sheet.mana.current = 10
+    const shape = spellshape(sheet, 4, 'Stretch Time')
+    expect(shape).toContain('next spell takes 1 action less')
+    expect(sheet.actionsSpent).toBe(0)
+    play(sheet, 4, ({ spells }) => {
+      const cantrip = spells.spellAttacks.value.find((a) => a.tier === 0)!
+      cantrip.run()
+    })
+    expect(sheet.actionsSpent).toBe(1)
+  })
+
+  it('Echo Casting: the next tiered single-target spell rolls again for a 2nd target', () => {
+    const sheet = onTurn(hero('mage', 4, 'control', ['Echo Casting']), 4)
+    sheet.mana.current = 10
+    spellshape(sheet, 4, 'Echo Casting', 2)
+    play(sheet, 4, ({ spells, said }) => {
+      const tiered = spells.spellAttacks.value.find(
+        (a) => a.tier > 0 && !a.props.includes('does not miss') && a.why === '',
+      )!
+      tiered.run()
+      expect(said.at(-1)).toContain('Echo Casting, 2nd target:')
+    })
   })
 })

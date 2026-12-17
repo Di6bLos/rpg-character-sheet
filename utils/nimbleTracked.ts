@@ -5,11 +5,21 @@
 // refill them like every other counter.
 import type { NimbleSheet } from '~/types/sheets'
 import { abilityBaseName } from '~/utils/nimbleClassRules'
-import { conditionMods, wardedDamage } from '~/utils/nimbleConditions'
+import { addCondition, conditionMods, wardedDamage } from '~/utils/nimbleConditions'
+import { CHAOS_TABLE, CONTROL_TABLE } from '~/data/nimble/chaos'
 import { GEAR } from '~/data/nimble/core'
 import { armorPiece, tracksWorn } from '~/utils/nimbleWornArmor'
 import { parseDice, rollDice } from '~/utils/dice'
-import { actionsLeft, heal, MOVED, RAMPAGE_ROLL, spendActions } from '~/utils/nimblePlay'
+import {
+  actionsLeft,
+  gainWounds,
+  heal,
+  INSIST,
+  MOVED,
+  RAMPAGE_ROLL,
+  spendActions,
+  takeDamage,
+} from '~/utils/nimblePlay'
 
 const has = (sheet: NimbleSheet, pattern: RegExp) =>
   sheet.abilities.some((a) => pattern.test(a.desc))
@@ -257,4 +267,143 @@ export function shieldWall(sheet: NimbleSheet): { shield: string; armor: string 
   const tracked = tracksWorn(sheet)
   const worn = sheet.inventory.find((i) => (!tracked || i.worn) && armorPiece(sheet, i)?.shield)
   return { shield: worn?.name ?? '', armor: worn ? armorPiece(sheet, worn)!.formula : '' }
+}
+
+// --- Mage: the Chaos and Control Tables ----------------------------------------------
+
+export const CHAOS_NOW = 'Chaos~effect@encounter'
+
+const INVOKES_CHAOS = /\bInvoke Chaos\b|\broll on the Chaos Table\b/
+
+export function invokesChaos(sheet: NimbleSheet): boolean {
+  return has(sheet, INVOKES_CHAOS)
+}
+
+/** "INTd10" or "2d6" with the hero's stats: at least 1 die. */
+function statDice(sheet: NimbleSheet, dice: string): string {
+  return dice.replace(
+    /^(STR|DEX|INT|WIL)d/,
+    (_, stat: keyof NimbleSheet['stats']) => `${Math.max(1, sheet.stats[stat])}d`,
+  )
+}
+
+function rollStatDice(
+  sheet: NimbleSheet,
+  dice: string,
+  rng: () => number,
+): { total: number; text: string } {
+  const text = statDice(sheet, dice)
+  const expr = parseDice(text)
+  return { total: expr ? rollDice(expr, rng).total : 0, text }
+}
+
+/** One Chaos Table result put on the sheet: the hero's own part, and the target's Smoldering. */
+export function applyChaos(
+  sheet: NimbleSheet,
+  level: number,
+  roll: number,
+  rng: () => number = Math.random,
+): { message: string; smoldering: boolean } {
+  const entry = CHAOS_TABLE.find((e) => e.roll === roll)
+  if (!entry) return { message: '', smoldering: false }
+  mark(sheet, CHAOS_NOW, roll)
+  const head = `${roll} ${entry.name}: ${entry.text}`
+  const a = entry.apply
+  if (!a) return { message: head, smoldering: false }
+  if (a.kind === 'wound')
+    return { message: `${head}${gainWounds(sheet, 1, level)}`, smoldering: false }
+  if (a.kind === 'condition') {
+    addCondition(sheet, a.condition)
+    return { message: `${head} (${a.condition} is on.)`, smoldering: false }
+  }
+  if (sheet.ownDice)
+    return {
+      message: `${head} Roll ${statDice(sheet, a.dice)} yourself.`,
+      smoldering: a.kind === 'targetSmoldering',
+    }
+  const r = rollStatDice(sheet, a.dice, rng)
+  if (a.kind === 'selfDamage')
+    return {
+      message: `${head} ${r.total} fire (${r.text}): ${takeDamage(sheet, r.total, level)}`.trim(),
+      smoldering: false,
+    }
+  if (a.kind === 'tempHp') {
+    sheet.tempHp = Math.max(sheet.tempHp, r.total)
+    return { message: `${head} ${r.total} temp HP (${r.text}).`, smoldering: false }
+  }
+  return {
+    message: `${head} ${r.total} damage (${r.text}).`,
+    smoldering: a.kind === 'targetSmoldering',
+  }
+}
+
+/**
+ * Invoke Chaos: a d20 on the Chaos Table (Master of Chaos: with advantage; Thrive in Chaos:
+ * twice, both effects). `picked` is the result a player rolling their own dice got.
+ */
+export function invokeChaos(
+  sheet: NimbleSheet,
+  level: number,
+  rng: () => number = Math.random,
+  picked?: number,
+): { message: string; smoldering: boolean } {
+  const advantage = has(sheet, /\bWhenever you Invoke Chaos, roll with advantage\b/)
+  const twice = has(
+    sheet,
+    /\bWhenever you Invoke Chaos, you may roll twice and cause both effects\b/,
+  )
+  const d20 = () => Math.floor(rng() * 20) + 1
+  const once = () => {
+    const a = d20()
+    return advantage ? Math.max(a, d20()) : a
+  }
+  const rolls = picked ? [picked] : twice ? [once(), once()] : [once()]
+  const out = rolls.map((r) => applyChaos(sheet, level, r, rng))
+  const how = picked ? '' : ` (d20${advantage ? ' with advantage' : ''}${twice ? ', twice' : ''})`
+  return {
+    message: `Invoke Chaos${how}: ${out.map((o) => o.message).join(' Then ')}`,
+    smoldering: out.some((o) => o.smoldering),
+  }
+}
+
+/** The Control Table picks made since Initiative; all four made, they reset. */
+export function controlChosen(sheet: NimbleSheet): string[] {
+  return CONTROL_TABLE.filter((o) => used(sheet, `Control~${o.key}@encounter`)).map((o) => o.key)
+}
+
+/** Demand Control with `key`; `affliction` picks Charged, Smoldering or Slowed. */
+export function demandControl(
+  sheet: NimbleSheet,
+  key: string,
+  affliction: 'Charged' | 'Smoldering' | 'Slowed' = 'Smoldering',
+): { message: string; smoldering: boolean; hampered: boolean } {
+  const option = CONTROL_TABLE.find((o) => o.key === key)
+  if (!option) return { message: '', smoldering: false, hampered: false }
+  mark(sheet, `Control~${key}@encounter`)
+  if (controlChosen(sheet).length >= CONTROL_TABLE.length)
+    for (const o of CONTROL_TABLE) mark(sheet, `Control~${o.key}@encounter`, 0)
+  const twice = has(
+    sheet,
+    /\bWhenever you Demand Control, you may choose to trigger the selected option twice\b/,
+  )
+    ? ' Supreme Control: you may trigger it twice.'
+    : ''
+  const all = key === 'lose'
+  if (key === 'insist' || all) mark(sheet, INSIST)
+  const afflicts = key === 'affliction' || all
+  const self = afflicts && affliction === 'Charged'
+  if (self && !all) addCondition(sheet, 'Charged')
+  const parts = [
+    `Demand Control: ${option.name}. ${option.text}`,
+    key === 'insist' || all
+      ? 'Your next cantrip is free, ignores all disadvantage and can’t miss.'
+      : '',
+    key === 'affliction' ? `${affliction}${self ? ' (on you)' : ' on the target'}.` : '',
+    all ? 'The GM chooses the condition and the creatures.' : '',
+  ]
+  return {
+    message: `${parts.filter(Boolean).join(' ')}${twice}`,
+    smoldering: key === 'affliction' && affliction === 'Smoldering',
+    hampered: key === 'affliction' && affliction === 'Slowed',
+  }
 }
