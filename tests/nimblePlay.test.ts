@@ -60,6 +60,7 @@ import {
   payBloodCast,
   payShadowExploit,
   rage,
+  rageWhy,
   safeRest,
   spendFury,
   shadowExploitCost,
@@ -492,6 +493,8 @@ describe('nimble turn tracker', () => {
       hero({
         classSlug: 'berserker',
         stats: { STR: 2, DEX: 1, INT: 0, WIL: 0 },
+        inEncounter: true,
+        turnActive: true,
         abilities: [
           { name: 'Rage', src: 'Berserker', desc: '(1/turn) Action: Roll a Fury Die.' },
           ...extra.map((name) => ({ name, src: 'Berserker', desc: '' })),
@@ -539,6 +542,34 @@ describe('nimble turn tracker', () => {
     enduring.dying = true
     expect(startTurn(enduring, 1)).toMatch(/Enduring Rage: Rage: rolled/)
     expect(enduring.uses['Rage@turn']).toBeUndefined()
+  })
+
+  const berserker = (patch: Partial<NimbleSheet> = {}) =>
+    hero({
+      classSlug: 'berserker',
+      stats: { STR: 2, DEX: 1, INT: 0, WIL: 0 },
+      abilities: [{ name: 'Rage', src: 'Berserker', desc: '(1/turn) Action: Roll a Fury Die.' }],
+      ...patch,
+    })
+
+  it('keeps Rage ready out of combat, where there are no turns to limit it', () => {
+    const sheet = berserker({ actionsSpent: 3 })
+    expect(rageWhy(sheet)).toBe('')
+    rage(sheet, 1, false, faces(4, 3))
+    expect(rageWhy(sheet)).toBe('')
+    expect(rage(sheet, 1, false, faces(4, 2))).toMatch(/^Rage again: rolled 2/)
+    expect(sheet.uses['Rage@turn']?.used).toBeFalsy()
+  })
+
+  it('limits Rage to 1/turn and an action on your turn in combat', () => {
+    expect(rageWhy(berserker({ inEncounter: true }))).toBe('Not your turn')
+    const sheet = berserker({ inEncounter: true, turnActive: true })
+    expect(rageWhy(sheet)).toBe('')
+    rage(sheet, 1, false, faces(4, 3))
+    expect(rageWhy(sheet)).toBe('Used this turn')
+    expect(rageWhy(berserker({ inEncounter: true, turnActive: true, actionsSpent: 3 }))).toBe(
+      'No actions left',
+    )
   })
 
   it('drops the highest die for each Rushed Attack', () => {

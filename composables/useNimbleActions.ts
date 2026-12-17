@@ -78,6 +78,7 @@ import {
   spendResourceMove,
   startTurn,
   rage,
+  rageWhy,
   hitDiceToHp,
   orderUpgrade,
   orderUpgradeNote,
@@ -1486,10 +1487,13 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     startTurn: () => canEdit.value && act(startTurn(sheet.value, draft.value.level)),
     rage: (values?: number[]) => {
       if (!canEdit.value) return
-      if (offTurn.value) return report(`${resource.value?.name ?? 'Rage'}: not your turn.`)
-      if (left.value === 0) return report(NO_ACTIONS)
+      const why = rageWhy(sheet.value)
+      if (why === 'Not your turn')
+        return report(`${resource.value?.name ?? 'Rage'}: not your turn.`)
+      if (why === 'No actions left') return report(NO_ACTIONS)
       const message = rage(sheet.value, draft.value.level, false, Math.random, values)
-      if (message && !/already used|enter what you rolled/.test(message)) spendActions(sheet.value)
+      const paid = message && !/already used|enter what you rolled/.test(message)
+      if (paid && sheet.value.inEncounter) spendActions(sheet.value)
       act(message)
     },
     addFury: (values: number[]) =>

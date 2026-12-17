@@ -1056,6 +1056,13 @@ function addFury(
   return `rolled ${rolled.join(', ')} (d${die})${dropped ? `, kept the best ${max}` : ''}; Fury ${total(kept)} on every STR attack.`
 }
 
+export function rageWhy(sheet: NimbleSheet): string {
+  if (!sheet.inEncounter) return ''
+  if (!sheet.turnActive) return 'Not your turn'
+  if (sheet.uses['Rage@turn']?.used) return 'Used this turn'
+  return actionsLeft(sheet) === 0 ? 'No actions left' : ''
+}
+
 export function rage(
   sheet: NimbleSheet,
   level: number,
@@ -1065,7 +1072,8 @@ export function rage(
 ): string {
   const r = sheetResource(sheet, level)
   if (r?.kind !== 'rage') return ''
-  if (!free && sheet.uses['Rage@turn']?.used) return `${r.name}: already used this turn.`
+  const turn = !free && sheet.inEncounter
+  if (turn && sheet.uses['Rage@turn']?.used) return `${r.name}: already used this turn.`
   const count = sheet.abilities.some((a) => /Whenever you Rage, gain 2 Fury Dice/.test(a.desc))
     ? 2
     : 1
@@ -1073,7 +1081,7 @@ export function rage(
     return `${r.name}: roll ${count}d${r.die} and enter what you rolled.`
   const was = sheet.resource.active
   sheet.resource.active = true
-  if (!free) sheet.uses['Rage@turn'] = { ...sheet.uses['Rage@turn'], used: 1 }
+  if (turn) sheet.uses['Rage@turn'] = { ...sheet.uses['Rage@turn'], used: 1 }
   return `${was ? 'Rage again' : r.name}: ${addFury(sheet, level, count, rng, values)}`
 }
 

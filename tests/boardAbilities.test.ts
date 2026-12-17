@@ -13,6 +13,7 @@ import {
   beginEncounter,
   counterCost,
   endTurn,
+  furyMax,
   gainWounds,
   rollInitiative,
   spendActions,
@@ -226,6 +227,35 @@ describe('played at the table', () => {
     })
     expect(sheet.resource.active).toBe(false)
     expect(sheet.actionsSpent).toBe(spent)
+  })
+
+  it('Berserker: Rage spends 1 action on your turn and counts its Fury Dice against KEY', () => {
+    const sheet = hero('berserker', 7)
+    onTurn(sheet, 7)
+    const before = sheet.actionsSpent
+    board(sheet, 7, (tile) => {
+      tile('Rage')!.use()
+      expect(sheet.actionsSpent).toBe(before + 1)
+      expect(tile('Rage')!.unavailable).toBe('Used this turn')
+      expect(tile('Rage')!.pool).toEqual({
+        label: 'Fury Dice',
+        left: sheet.resource.rolls.length,
+        max: furyMax(sheet),
+      })
+    })
+  })
+
+  it('Berserker: out of combat Rage stays clickable and spends no action', () => {
+    const sheet = hero('berserker', 7)
+    sheet.actionsSpent = 3
+    sheet.uses['Rage@turn'] = { used: 1 }
+    board(sheet, 7, (tile) => {
+      expect(tile('Rage')!.unavailable).toBe('')
+      tile('Rage')!.use()
+      expect(sheet.resource.active).toBe(true)
+      expect(tile('Rage')!.unavailable).toBe('')
+    })
+    expect(sheet.actionsSpent).toBe(3)
   })
 
   it('Berserker: "Rage (2)" changes Rage, it is not a button that adds Fury Dice', () => {

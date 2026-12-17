@@ -19,6 +19,7 @@ import {
   freeMove,
   furyMax,
   isHollowOne,
+  rageWhy,
 } from '~/utils/nimblePlay'
 
 const props = defineProps<{ only?: 'resource' }>()
@@ -58,7 +59,6 @@ const {
   toggleCrit,
   inventions,
   rage,
-  left,
   addFury,
   endRage,
   spendFury,
@@ -146,7 +146,7 @@ function adjustCount(delta: number) {
             type="button"
             class="btn"
             :class="{ 'btn--ghost': res.active }"
-            :disabled="!canEdit || !!sheet.uses['Rage@turn']?.used || left === 0"
+            :disabled="!canEdit || !!rageWhy(sheet)"
             @click="rage()"
           >
             {{ res.active ? `${resource.name} again` : resource.name }} · 1 action
