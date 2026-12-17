@@ -9,7 +9,7 @@ The following items were still open in the former feature list; some may need re
 against later work.
 
 - When i rolled highest initiative in an encounter the GM still had to maually make it my turn even tho it said i was "acting"
-- party loot that distributes money evenly to all party members
+- [x] party loot that distributes money evenly to all party members (2026-12-16, Party loot)
 - Make the custom NPC generator a toggle, default closed so the GMs dont get confused when adding monsters
   and make it more obvious to use the library/index first
 - Add the ability to make an NPC an ally when adding creatures
@@ -66,6 +66,31 @@ against later work.
 - [ ] Site redesign (`design/screens/redesign/`), one PR per page after the shell: dashboard,
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
+
+## 2026-12-16 — Party loot and buying items
+
+- [x] **Journal → Loot**: anyone at the table splits coins and items among the seated heroes they
+      tick. Coins split evenly. What doesn't divide is broken into smaller coins (1 gp = 10 sp =
+      100 cp), and the last few copper go 1 cp each to the heroes with the fewest coins on their
+      saved sheets.
+- [x] Items that don't divide open **Who gets the extras?**: everyone gets the even share, and
+      you tick who gets each leftover. Unticked leftovers go to the **party stash**, which can be
+      split later or topped up with **Put it all in the stash**. The GM and assistants can
+      remove things from the stash.
+- [x] Item names autocomplete from the system's books, so a catalog item reaches the sheet with
+      its numbers (PF2e Bulk, runes, healing…).
+- [x] Each share waits until the hero's sheet or board is open (`hero_loot`, `useHeroLoot`). The
+      coins are added and items stack with ones of the same name. The Journal shows **Past
+      splits** with what each hero got, whether it has reached their sheet, and a line in party
+      chat.
+- [x] The desktop sheet puts the inventory at the top of the middle column (vitals | inventory,
+      abilities and skills | story and spells).
+- [x] **Buying from the inventory** (all three systems): adding a book item with a price, or a
+      hand-written one with the new **Price** field, asks **Buy for X** (paying makes change) or
+      **It was free**. Buy is off when the coins are short. PF2e's "Pay from your coins" checkbox
+      is gone.
+- Migration `20261216150000_party_loot.sql` (`party_stash`, `hero_loot`, `share_loot`,
+  `stash_change`). Applied to the hosted project.
 
 ## 2026-12-16 — Assistant GMs
 

@@ -6,7 +6,7 @@
 // hero's level and uncommon or rare ones behind switches (GM Core p. 222: rarity; Player Core
 // p. 25: buying at your level), how many, the spell a scroll or Magic Wand holds (a spell of
 // that rank that isn't a cantrip or focus spell, GM Core pp. 262, 282; a specific wand casts
-// its own), and whether to pay from the coins.
+// its own). Paying for it is the inventory's `SheetBuyDialog`, after this closes.
 import { loadPf2e } from '~/data/pf2e'
 import type { Pf2eSpellDef } from '~/data/pf2e/types'
 import type { InventoryItem } from '~/types/sheets'
@@ -14,7 +14,7 @@ import { type Pf2eOwnable, bulkLabel, itemFromDef } from '~/utils/pf2eInventory'
 import { priceLabel } from '~/utils/pf2eItemUse'
 import { loreHtml } from '~/utils/loreText'
 
-const props = defineProps<{ level: number; coinsCp: number }>()
+const props = defineProps<{ level: number }>()
 const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ add: [item: InventoryItem, cost: number] }>()
 
@@ -126,7 +126,6 @@ const matches = computed(() => {
 
 const picked = ref<Entry | null>(null)
 const count = ref(1)
-const payFor = ref(true)
 const spellId = ref('')
 watch(picked, () => {
   count.value = 1
@@ -157,14 +156,13 @@ const spellChoices = computed(() =>
     : [],
 )
 const cost = computed(() => (picked.value?.own.def.price ?? 0) * count.value)
-const short = computed(() => payFor.value && cost.value > props.coinsCp)
 const needsSpell = computed(() => !!spellRank.value && !spellId.value)
 
 function add() {
   const e = picked.value
-  if (!e || needsSpell.value || short.value) return
+  if (!e || needsSpell.value) return
   const spell = fixedSpell.value ?? spells.value.find((s) => s.id === spellId.value)
-  emit('add', itemFromDef(e.own, count.value, spell), payFor.value ? cost.value : 0)
+  emit('add', itemFromDef(e.own, count.value, spell), cost.value)
   picked.value = null
   open.value = false
 }
@@ -269,11 +267,9 @@ const meta = (e: Entry) => {
           </select>
         </div>
       </div>
-      <label class="check">
-        <input v-model="payFor" type="checkbox" />
-        Pay {{ priceLabel(cost) }} from your coins
-      </label>
-      <p v-if="short" class="small" role="alert">Not enough coins for that.</p>
+      <p v-if="cost" class="small muted">
+        {{ priceLabel(cost) }} in all. You’ll confirm paying for it, or that it was free.
+      </p>
     </div>
 
     <template v-if="picked" #actions>
@@ -281,8 +277,8 @@ const meta = (e: Entry) => {
       <button
         type="button"
         class="btn"
-        :aria-disabled="needsSpell || short"
-        :disabled="needsSpell || short || count < 1"
+        :aria-disabled="needsSpell"
+        :disabled="needsSpell || count < 1"
         @click="add"
       >
         Add {{ count > 1 ? `${count} ` : '' }}to inventory
@@ -292,21 +288,6 @@ const meta = (e: Entry) => {
 </template>
 
 <style scoped lang="scss">
-.check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  font-size: 15px;
-  cursor: pointer;
-
-  input {
-    width: 20px;
-    height: 20px;
-    accent-color: var(--accent);
-  }
-}
-
 .picks {
   list-style: none;
   margin: 0;

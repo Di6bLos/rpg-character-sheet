@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Journal tab: session log, characters (backstories + GM secrets), NPCs and the
-// bestiary, with search and a compose form for the open section.
+// Journal tab: session log, characters (backstories + GM secrets), NPCs, the bestiary and
+// party loot (`BoardLootView`), with search and a compose form for the open section.
 import type { ReportTarget } from '~/components/ReportDialog.vue'
 import { supabase } from '~/lib/supabase'
 import type {
@@ -13,7 +13,7 @@ import type {
 import { extOf, formatSize, plural, shortDate, stamp } from '~/utils/format'
 import { authorLabel } from '~/utils/roster'
 
-type JournalSlug = 'log' | 'characters' | 'npcs' | 'bestiary'
+type JournalSlug = 'log' | 'characters' | 'npcs' | 'bestiary' | 'loot'
 
 const props = defineProps<{ section: JournalSlug }>()
 
@@ -21,8 +21,9 @@ const auth = useAuthStore()
 const snackbar = useSnackbarStore()
 const { campaign, campaignId, gmControls, isGm, roster, base } = useCampaignBoard()
 const journal = useJournal(campaignId)
+const loot = useLoot(campaignId)
 
-const SLUG_TO_SECTION: Record<JournalSlug, JournalSection> = {
+const SLUG_TO_SECTION: Record<Exclude<JournalSlug, 'loot'>, JournalSection> = {
   log: 'log',
   characters: 'character',
   npcs: 'npc',
@@ -72,10 +73,18 @@ const SECTIONS: Record<
     titleField: 'Name',
     bodyField: 'What we learned',
   },
+  loot: {
+    label: 'Loot',
+    title: 'Party loot',
+    blurb: 'Split coins and items evenly among the party. Leftovers wait in the stash.',
+    newLabel: '',
+    titleField: '',
+    bodyField: '',
+  },
 }
 
 const sec = computed(() => SECTIONS[props.section])
-const dbSection = computed(() => SLUG_TO_SECTION[props.section])
+const dbSection = computed(() => (props.section === 'loot' ? null : SLUG_TO_SECTION[props.section]))
 
 /** Row-level security already hides GM-only entries from players. */
 const entries = computed(() => journal.entries.value)
@@ -110,6 +119,7 @@ const counts = computed(() => ({
   characters: heroes.value.length,
   npcs: entries.value.filter((e) => e.section === 'npc').length,
   bestiary: entries.value.filter((e) => e.section === 'bestiary').length,
+  loot: loot.waiting.value,
 }))
 
 const shown = computed(() =>
@@ -127,6 +137,7 @@ const sessionNo = computed(() => {
 
 const empty = computed(() => {
   if (props.section === 'characters') return !shownHeroes.value.length
+  if (props.section === 'loot') return false
   return !shown.value.length
 })
 const emptyText = computed(() => {
@@ -136,6 +147,7 @@ const emptyText = computed(() => {
     characters: 'No one has seated a character yet.',
     npcs: 'No one met yet. NPCs the GM adds to a fight or a scene show up here too.',
     bestiary: 'No creatures yet. They appear here when they enter initiative.',
+    loot: '',
   }[props.section]
 })
 
@@ -219,6 +231,7 @@ function onAttach(event: Event) {
 }
 
 async function post() {
+  if (!dbSection.value) return
   const ok = await journal.post({
     section: dbSection.value,
     title: cTitle.value,
@@ -388,7 +401,7 @@ async function confirmRemove() {
         <span class="journal__count">{{ counts[slug] }}</span>
       </NuxtLink>
       <button
-        v-if="section !== 'characters' && canPost"
+        v-if="section !== 'characters' && section !== 'loot' && canPost"
         type="button"
         class="btn btn--block journal__new"
         :aria-expanded="composeOpen"
@@ -409,7 +422,7 @@ async function confirmRemove() {
       </div>
 
       <form
-        v-if="composeOpen"
+        v-if="composeOpen && section !== 'loot'"
         class="panel compose"
         :aria-label="sec.newLabel"
         @submit.prevent="post"
@@ -471,8 +484,9 @@ async function confirmRemove() {
         </fieldset>
       </form>
 
+      <BoardLootView v-if="section === 'loot'" :loot="loot" />
       <div
-        v-if="journal.loading.value"
+        v-else-if="journal.loading.value"
         class="spinner"
         role="status"
         aria-label="Loading the journal"
@@ -785,6 +799,10 @@ async function confirmRemove() {
 
   .journal__sec--bestiary & {
     background: var(--danger);
+  }
+
+  .journal__sec--loot & {
+    background: var(--warn-text, var(--accent));
   }
 }
 
