@@ -1920,6 +1920,11 @@ export function poweredBy(r: SheetResource | null, props: string): boolean {
   return r?.kind === 'power' && props.includes(`${r.diceName} Dice`)
 }
 
+/** Why a powered use waits for its dice: "Add a Mana Die", "Add 2 Mana Dice". */
+export function addDiceWhy(min: number, diceName: string): string {
+  return min === 1 ? `Add a ${diceName} Die` : `Add ${min} ${diceName} Dice`
+}
+
 export function heldInventions(sheet: NimbleSheet): typeof INVENTIONS {
   return INVENTIONS.filter((i) => sheet.abilities.some((a) => abilityBaseName(a.name) === i.name))
 }

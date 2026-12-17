@@ -7,6 +7,7 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { BattleTile } from '../composables/useBattleActions'
+import { tileSteps } from '../utils/battleActions'
 import type { Dnd5eSheet } from '../types/sheets'
 import { newTurn, spendUses, usesLeft } from '../utils/dnd5ePlay'
 import { SORCERY_POINTS, slotsMax } from '../utils/dnd5eSpells'
@@ -25,7 +26,7 @@ const extra = Object.fromEntries(
   ]),
 )
 
-type Need = 'grips' | 'castWith' | 'choices'
+type Need = 'grips' | 'castWith' | 'choices' | 'amount'
 interface Play {
   name: string
   from: string
@@ -55,7 +56,7 @@ function sheetPlays(sheet: Dnd5eSheet): Play[] {
     ...attacks.riders.value,
     ...reactions.shown.value,
   ])
-    add(e.name, 'feature', [!!e.rule?.pool && usesLeft(sheet, e.resource ?? '') > 0 && 'choices'])
+    add(e.name, 'feature', [!!e.rule?.pool && usesLeft(sheet, e.resource ?? '') > 0 && 'amount'])
   for (const r of reactions.attacks.value) add(r.name, 'reaction attack')
   for (const m of reactions.meet.value) add(m.ac ? `${m.name} +${m.ac}` : m.name, 'reaction')
   for (const v of summons.views.value) {
@@ -67,8 +68,8 @@ function sheetPlays(sheet: Dnd5eSheet): Play[] {
   for (const f of sheet.beastForms ?? []) add(`Wild Shape: ${f.name}`, 'wild shape')
   const has = (name: string) => sheet.resources?.some((r) => r.name === name)
   if (has(SORCERY_POINTS) && slotsMax(sheet).some((n) => n > 0)) {
-    add('Font of Magic: slot → points', 'font of magic', ['choices'])
-    add('Font of Magic: points → slot', 'font of magic', ['choices'])
+    add('Font of Magic: slot → points', 'font of magic', ['amount'])
+    add('Font of Magic: points → slot', 'font of magic', ['amount'])
   }
   if (has('Magical Cunning')) add('Magical Cunning', 'resource')
   if (has('Arcane Recovery')) add('Arcane Recovery', 'resource')
@@ -77,7 +78,7 @@ function sheetPlays(sheet: Dnd5eSheet): Play[] {
 
 function hasNeed(t: BattleTile, need: Need): boolean {
   if (need === 'grips') return !!t.grips?.length
-  if (need === 'castWith') return !!t.castWith && t.castWith.options.length > 1
+  if (need === 'castWith' || need === 'amount') return tileSteps(t).some((x) => x.key === need)
   return !!t.choices?.length
 }
 
@@ -190,7 +191,7 @@ describe('5e board review fixes', () => {
     const before = JSON.stringify(sorcerer)
     board5e(sorcerer, 5, (b) => {
       ;(g.useSheet!() as unknown as { canEdit: { value: boolean } }).canEdit.value = false
-      tileOf(b, 'Font of Magic: slot → points').choices![0]!.use()
+      tileOf(b, 'Font of Magic: slot → points').use()
     })
     expect(JSON.stringify(sorcerer)).toBe(before)
   })
@@ -200,11 +201,11 @@ describe('5e board review fixes', () => {
     onTurn(sorcerer)
     board5e(sorcerer, 5, (b) => {
       const points = usesLeft(sorcerer, SORCERY_POINTS)
-      tileOf(b, 'Font of Magic: points → slot').choices![0]!.use()
+      tileOf(b, 'Font of Magic: points → slot').use()
       expect(usesLeft(sorcerer, SORCERY_POINTS)).toBe(points - 2)
       expect(sorcerer.turn!.bonus).toBe(false)
       expect(tileOf(b, 'Font of Magic: points → slot').unavailable).toBe('Bonus Action used')
-      tileOf(b, 'Font of Magic: points → slot').choices![0]!.use()
+      tileOf(b, 'Font of Magic: points → slot').use()
       expect(usesLeft(sorcerer, SORCERY_POINTS)).toBe(points - 2)
     })
   })
@@ -291,7 +292,7 @@ describe('the new 5e tiles do what the sheet did', () => {
       g.provideDnd5eCasting!(api)
       const tiles = (g.useBattleDnd5eActions!() as ReturnType<typeof useBattleDnd5eActions>).actions
       const before = usesLeft(sorcerer, SORCERY_POINTS)
-      tiles.value.find((t) => t.name === 'Font of Magic: slot → points')!.choices![0]!.use()
+      tiles.value.find((t) => t.name === 'Font of Magic: slot → points')!.use()
       expect(usesLeft(sorcerer, SORCERY_POINTS)).toBe(before + 1)
     })
   })

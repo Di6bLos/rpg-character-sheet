@@ -30,6 +30,11 @@ export interface BattleAction {
   offTurn: boolean
   /** Why it can't be used right now; '' when it can. */
   unavailable: string
+  /**
+   * Unavailable only until its own stepper is raised (a powered tile at 0 Mana Dice): it stays in
+   * Ready now so the stepper can be reached.
+   */
+  stepFix?: boolean
 }
 
 export interface ActionSection {
@@ -218,7 +223,7 @@ export function sectionsFor(
   let sections: ActionSection[]
   if (filter === 'ready') {
     const kept = (a: BattleAction) => a.key === keep
-    const open = found.filter((a) => a.unavailable === '' || kept(a))
+    const open = found.filter((a) => a.unavailable === '' || a.stepFix || kept(a))
     sections = onTurn
       ? [
           section(
@@ -245,7 +250,7 @@ export function sectionsFor(
           ),
           section(
             'Off-turn',
-            open.filter((a) => a.group === 'support' && (a.offTurn || kept(a))),
+            open.filter((a) => a.group === 'support' && (a.offTurn || a.stepFix || kept(a))),
           ),
           section(
             'Reactions',
@@ -384,4 +389,119 @@ export interface ActionOdds {
 export function oddsLine(odds: ActionOdds | undefined): string {
   const text = odds ? oddsLabel(odds.rushed, odds.advantage) : ''
   return text && odds?.why ? `${text} (${odds.why})` : text
+}
+
+/** What a tile lets the player choose an amount of before using it (see `tileSteps`). */
+export interface StepSource {
+  upcast?: {
+    at: number
+    min?: number
+    max: number
+    cap?: number
+    capWhy?: string
+    set: (n: number) => void
+  }
+  castWith?: {
+    options: { key: string; label: string }[]
+    at: string
+    short: string
+    set: (key: string) => void
+  }
+  amount?: {
+    at: number
+    min?: number
+    max: number
+    set: (n: number) => void
+    label?: string
+    show?: string
+  }
+  manaDice?: { at: number; max: number; die: number; label: string; set: (n: number) => void }
+}
+
+/**
+ * One "− N +" control on a tile's face: `text` is what it shows ("2d4", "T3", "L2", "×4"),
+ * `hint` its tooltip ("2 / 3 available"); − stops at `min`, + at `top`, greyed with `upWhy`.
+ */
+export interface TileStep {
+  key: string
+  label: string
+  text: string
+  hint: string
+  at: number
+  min: number
+  top: number
+  upWhy: string
+  set: (n: number) => void
+}
+
+/**
+ * The tile-face steppers of a tile: readied Mana Dice, an upcast tier (up to what the hero can
+ * pay for), a 5e cast-with option and a chosen amount to spend. Each drives the same field the
+ * details card and the hero column set, so all of them stay in step.
+ */
+export function tileSteps(t: StepSource): TileStep[] {
+  const out: TileStep[] = []
+  const m = t.manaDice
+  if (m)
+    out.push({
+      key: 'manaDice',
+      label: `${m.label} readied`,
+      text: `${m.at}d${m.die}`,
+      hint: `${m.label}: ${m.at} / ${m.max} available`,
+      at: m.at,
+      min: 0,
+      top: m.max,
+      upWhy: m.max ? `All ${m.max} ${m.label} readied` : `No ${m.label} left`,
+      set: m.set,
+    })
+  const u = t.upcast
+  if (u) {
+    const top = Math.min(u.max, Math.max(u.at, u.cap ?? u.max))
+    out.push({
+      key: 'upcast',
+      label: 'Cast tier',
+      text: `T${u.at}`,
+      hint: `Cast at tier ${u.at} (tier ${u.min ?? 0}–${u.max})`,
+      at: u.at,
+      min: u.min ?? 0,
+      top,
+      upWhy: top < u.max ? (u.capWhy ?? 'Not enough mana') : `Tier ${u.max} is your highest`,
+      set: u.set,
+    })
+  }
+  const c = t.castWith
+  if (c && c.options.length > 1) {
+    const at = Math.max(
+      0,
+      c.options.findIndex((o) => o.key === c.at),
+    )
+    out.push({
+      key: 'castWith',
+      label: 'Cast with',
+      text: c.short,
+      hint: `Cast with: ${c.options[at]?.label ?? c.short}`,
+      at,
+      min: 0,
+      top: c.options.length - 1,
+      upWhy: 'No higher way to cast it',
+      set: (n) => {
+        const o = c.options[n]
+        if (o) c.set(o.key)
+      },
+    })
+  }
+  const a = t.amount
+  if (a)
+    out.push({
+      key: 'amount',
+      label: a.label ?? 'Amount to spend',
+      text: a.show ?? `×${a.at}`,
+      hint: `${a.label ?? 'Amount to spend'}: ${a.at} / ${a.max} available`,
+      at: a.at,
+      min: a.min ?? 1,
+      top: a.max,
+      upWhy: `${a.max} is the most`,
+      set: a.set,
+    })
+  return out
 }

@@ -13,6 +13,7 @@ import {
   sectionsFor,
   spellNotNow,
   tileButton,
+  tileSteps,
   tileSub,
   weaponReason,
   type BattleAction,
@@ -210,6 +211,26 @@ describe('sectionsFor', () => {
     expect(on.map((a) => a.name)).toEqual(['Bolt'])
     const off = sectionsFor(upcast, 'ready', '', false, 'aid').flatMap((x) => x.actions)
     expect(off.map((a) => a.name)).toEqual(['Aid'])
+  })
+
+  it('keeps a tile waiting only on its own stepper (0 Mana Dice) in Ready now', () => {
+    const cannon = act({
+      name: 'Cannon',
+      kind: 'weapon',
+      group: 'attack',
+      unavailable: 'Add a Mana Die',
+      stepFix: true,
+    })
+    const coil = act({
+      name: 'Coil',
+      group: 'support',
+      unavailable: 'Add a Mana Die',
+      stepFix: true,
+    })
+    const on = sectionsFor([cannon, coil], 'ready', '', true).flatMap((x) => x.actions)
+    expect(on.map((a) => a.name)).toEqual(['Cannon', 'Coil'])
+    const off = sectionsFor([coil], 'ready', '', false).flatMap((x) => x.actions)
+    expect(off.map((a) => a.name)).toEqual(['Coil'])
   })
 
   it('ready off turn shows only off-turn support', () => {
@@ -511,5 +532,63 @@ describe('5e tiles', () => {
     expect(dnd5eReadyNote([], { onTurn: true, ...sheet.turn!, movement: null })).toBe(
       'Action used · Bonus Action used · Reaction used',
     )
+  })
+})
+
+describe('tileSteps (the "− N +" on a tile\'s face)', () => {
+  it('readies Mana Dice from 0 up to the dice held, through the shared setter', () => {
+    let at = 0
+    const set = vi.fn((n: number) => {
+      at = n
+    })
+    const steps = () => tileSteps({ manaDice: { at, max: 3, die: 4, label: 'Mana Dice', set } })
+    const [m] = steps()
+    expect(m).toMatchObject({ key: 'manaDice', text: '0d4', min: 0, top: 3 })
+    expect(m!.hint).toBe('Mana Dice: 0 / 3 available')
+    m!.set(m!.at + 1)
+    expect(set).toHaveBeenCalledWith(1)
+    expect(steps()[0]!.text).toBe('1d4')
+  })
+
+  it('stops an upcast at the tier the mana pays for, saying why', () => {
+    const set = vi.fn()
+    const [u] = tileSteps({
+      upcast: { at: 2, min: 1, max: 5, cap: 3, capWhy: 'Needs 4 mana', set },
+    })
+    expect(u).toMatchObject({ text: 'T2', min: 1, top: 3 })
+    const [full] = tileSteps({
+      upcast: { at: 3, min: 1, max: 5, cap: 3, capWhy: 'Needs 4 mana', set },
+    })
+    expect(full!.upWhy).toBe('Needs 4 mana')
+    const [top] = tileSteps({ upcast: { at: 5, min: 1, max: 5, cap: 9, set } })
+    expect(top!.top).toBe(5)
+    expect(top!.upWhy).toBe('Tier 5 is your highest')
+  })
+
+  it('steps a 5e cast-with list by option and an amount from its own minimum', () => {
+    const pick = vi.fn()
+    const steps = tileSteps({
+      castWith: {
+        options: [
+          { key: 'l1', label: '1st' },
+          { key: 'l2', label: '2nd' },
+        ],
+        at: 'l1',
+        short: 'L1',
+        set: pick,
+      },
+      amount: { at: 3, min: 2, max: 6, set: vi.fn(), label: 'Mana to spend', show: '3 mana' },
+    })
+    expect(steps.map((x) => x.key)).toEqual(['castWith', 'amount'])
+    steps[0]!.set(1)
+    expect(pick).toHaveBeenCalledWith('l2')
+    expect(steps[1]).toMatchObject({ text: '3 mana', min: 2, top: 6 })
+    expect(steps[1]!.hint).toBe('Mana to spend: 3 / 6 available')
+  })
+
+  it('gives a tile with nothing to choose no stepper', () => {
+    expect(tileSteps({})).toEqual([])
+    const one = { options: [{ key: 'a', label: 'A' }], at: 'a', short: 'A', set: vi.fn() }
+    expect(tileSteps({ castWith: one })).toEqual([])
   })
 })

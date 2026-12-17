@@ -52,8 +52,6 @@ const res = computed(() => sheet.value.resource)
 const {
   readied,
   held,
-  setReady,
-  rollPower,
   rollJudgment,
   expendJudgment,
   useMove,
@@ -227,43 +225,12 @@ function adjustCount(delta: number) {
             </button>
           </div>
         </div>
-        <div v-if="resource.kind === 'power'" class="row" style="gap: 8px">
-          <span class="small" style="font-size: 14px">Ready to spend</span>
-          <button
-            type="button"
-            class="step step--sm"
-            :aria-label="`Ready one fewer ${resource.diceName} Die`"
-            :disabled="!canEdit || readied === 0"
-            @click="setReady(readied - 1)"
-          >
-            −
-          </button>
-          <span class="res-dice" aria-live="polite">{{ readied }}d{{ resource.die }}</span>
-          <button
-            type="button"
-            class="step step--sm"
-            :aria-label="`Ready one more ${resource.diceName} Die`"
-            :disabled="!canEdit || readied >= res.count"
-            @click="setReady(readied + 1)"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            class="btn btn--ghost btn--sm"
-            style="margin-left: auto"
-            :disabled="!canEdit || readied === 0"
-            @click="rollPower"
-          >
-            Roll {{ readied }}d{{ resource.die }}
-          </button>
-        </div>
         <div v-if="resource.kind === 'power' && inventions.length" class="stack" style="gap: 6px">
           <NimbleInventionCard v-for="inv in inventions" :key="inv.name" :name="inv.name" />
         </div>
         <p v-if="resource.kind === 'power'" class="small muted" style="font-size: 13px">
-          Readied dice go on your next powered-weapon attack or Roll, then reset. Mishap if any die
-          rolls {{ readied || 'the number spent' }} or less.
+          Set the dice to spend on each powered weapon or invention; they reset after it's used.
+          Mishap if any die rolls {{ readied || 'the number spent' }} or less.
         </p>
       </template>
 

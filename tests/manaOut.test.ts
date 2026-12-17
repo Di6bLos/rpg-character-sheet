@@ -153,9 +153,8 @@ describe('running out of mana', () => {
 
   it("Zealot's mana steps stop at the pool", () => {
     const zeal = (mana: number) =>
-      board(hero('oathsworn', 'vengeance', 11, mana), 11)
-        .find((t) => t.name === 'Mace')!
-        .grips?.filter((x) => x.key.startsWith('zealot')).length ?? 0
+      board(hero('oathsworn', 'vengeance', 11, mana), 11).find((t) => t.name === 'Mace')!.amount
+        ?.max ?? 0
     expect(zeal(0)).toBe(0)
     expect(zeal(1)).toBe(1)
     expect(zeal(2)).toBe(2)
