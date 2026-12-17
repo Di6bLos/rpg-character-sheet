@@ -823,6 +823,21 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
             ...(abilityBaseName(a.name) === 'Lay on Hands' && c.left > 0
               ? layOnHandsPicks(c, a.name)
               : {}),
+            ...(abilityBaseName(a.name) === 'Songweaver’s Inspiration' && allies.value.length
+              ? {
+                  choices: allies.value.map((ally) => ({
+                    key: ally.id,
+                    label: ally.name,
+                    unavailable: '',
+                    use: () => {
+                      nimble.spend(c, a.name, 1)
+                      onResult(
+                        `Songweaver’s Inspiration: ${ally.name} may reroll a single die of an attack or save (keeping either result).`,
+                      )
+                    },
+                  })),
+                }
+              : {}),
             ...(rollsEither(sheet.value, abilityBaseName(a.name))
               ? {
                   choices: (['healing', 'damage'] as const).map((as) => ({

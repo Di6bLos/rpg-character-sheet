@@ -25,6 +25,10 @@ import {
   potions,
   nimbleSpeed,
   shieldWall,
+  fightPickerWhy,
+  MOCKERY_ROLL,
+  OWN_MOCKERY,
+  rhapsodyWhy,
   vortexPulse,
   vortexWhy,
   shiningMandate,
@@ -37,7 +41,9 @@ import {
 const BASE = { tier: null, actions: 0, mana: 0, dice: '', school: null } as const
 
 /** Limited-use abilities whose tile here replaces their plain counter tile. */
-export const TRACKED_COUNTERS = new Set(['Cunning Strike', 'Force of Will'])
+export const TRACKED_COUNTERS = new Set(['Cunning Strike', 'Force of Will', 'Fight Picker'])
+
+const INSPIRATION = 'Songweaver’s Inspiration'
 
 export function useTrackedTiles(
   onResult: (message: string) => void,
@@ -424,6 +430,58 @@ export function useTrackedTiles(
         unavailable: vortex,
         use: run('Vengeful Spirit', () => vortexPulse(s, draft.value.level)),
       })
+
+    const inspiration = counter(INSPIRATION)
+    const inspirationLeft = inspiration ? inspiration.max - inspiration.used : 0
+    const rhapsody = rhapsodyWhy(s, inspirationLeft)
+    if (rhapsody !== null)
+      tile({
+        key: 'tracked:rhapsody',
+        name: 'Rhapsody of the Normal',
+        offTurn: true,
+        detail: '1 Inspiration · Vicious Mockery 4+',
+        pool: inspiration
+          ? { label: 'Inspiration', left: inspirationLeft, max: inspiration.max }
+          : undefined,
+        unavailable: rhapsody,
+        use: run('Rhapsody of the Normal', () => {
+          if (inspiration)
+            s.uses[inspiration.id] = { ...s.uses[inspiration.id], used: inspiration.used + 1 }
+          const own =
+            s.uses[MOCKERY_ROLL]?.used === OWN_MOCKERY
+              ? ' (if your Mockery die rolled 4 or more)'
+              : ''
+          s.uses[MOCKERY_ROLL] = { used: 0 }
+          return `Rhapsody of the Normal${own}: until the end of its next turn the target can only attack once for 1d4 and move 6 spaces (no armor, spells, flying, regeneration or other features). ${inspirationLeft - 1} Inspiration left.`
+        }),
+      })
+
+    const picker = fightPickerWhy(s)
+    if (picker !== null) {
+      const taunt = (who: string) =>
+        run('Fight Picker', () => {
+          s.uses['Fight Picker~used@turn'] = { used: 1 }
+          return `Fight Picker: ${who} Taunts the target until the end of its turn (instead of you).`
+        })
+      tile({
+        key: 'tracked:fight-picker',
+        name: 'Fight Picker',
+        offTurn: true,
+        detail: '1/turn · after Vicious Mockery damage',
+        unavailable: picker,
+        ...(allies.value.length
+          ? {
+              choices: allies.value.map((a) => ({
+                key: a.id,
+                label: a.name,
+                unavailable: '',
+                use: taunt(a.name),
+              })),
+            }
+          : {}),
+        use: taunt('An ally'),
+      })
+    }
 
     const shields = autoshieldsWhy(s)
     if (shields !== null)

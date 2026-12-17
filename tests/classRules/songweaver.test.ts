@@ -94,3 +94,59 @@ describe('Songweaver: Courage', () => {
     expect(sheet.actionsSpent).toBe(1)
   })
 })
+
+describe('Songweaver: pass 2, tracked and usable', () => {
+  const mock = (sheet: ReturnType<typeof hero>, level: number, face: number) => {
+    const real = Math.random
+    play(sheet, level, ({ spells }) => {
+      const vm = spells.spellAttacks.value.find((a) => a.name === 'Vicious Mockery')!
+      Math.random = faces(6, face, face)
+      try {
+        vm.run()
+      } finally {
+        Math.random = real
+      }
+    })
+  }
+
+  it('Rhapsody of the Normal: a Vicious Mockery die of 4+ lets 1 Inspiration suppress the target', () => {
+    const sheet = onTurn(hero('songweaver', 4, 0, ['Rhapsody of the Normal']), 4)
+    play(sheet, 4, ({ tile }) =>
+      expect(tile('Rhapsody of the Normal')!.unavailable).toBe('Hit with Vicious Mockery first'),
+    )
+    mock(sheet, 4, 2)
+    play(sheet, 4, ({ tile }) =>
+      expect(tile('Rhapsody of the Normal')!.unavailable).toBe('Needs a 4+ on the Mockery die'),
+    )
+    sheet.actionsSpent = 0
+    mock(sheet, 4, 4)
+    const before = inspiration(sheet, 4).used
+    play(sheet, 4, ({ tile, said }) => {
+      tile('Rhapsody of the Normal')!.use()
+      expect(said.at(-1)).toContain('can only attack once for 1d4')
+    })
+    expect(inspiration(sheet, 4).used).toBe(before + 1)
+  })
+
+  it('Fight Picker (Snark L7): after Vicious Mockery damage, an ally Taunts it instead, 1/turn', () => {
+    const sheet = onTurn(hero('songweaver', 7, 'snark'), 7)
+    play(sheet, 7, ({ tile }) =>
+      expect(tile('Fight Picker')!.unavailable).toBe('Damage with Vicious Mockery first'),
+    )
+    mock(sheet, 7, 3)
+    play(sheet, 7, ({ tile, said }) => {
+      tile('Fight Picker')!.use()
+      expect(said.at(-1)).toContain('Taunts the target')
+      expect(tile('Fight Picker')!.unavailable).toBe('Used this turn')
+    })
+  })
+
+  it('Stompy: 3 actions, 1/Safe Rest; the Influence check sets his way and LVL + check damage', () => {
+    const sheet = onTurn(hero('songweaver', 4, 0, ['Stompy']), 4)
+    play(sheet, 4, ({ tile, said }) => {
+      tile('Stompy')!.use()
+      expect(said.at(-1)).toMatch(/Influence \d+ .* vs DC 10: .* dealing \d+ damage/)
+    })
+    expect(sheet.actionsSpent).toBe(3)
+  })
+})

@@ -1323,6 +1323,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       return ' Your next healing roll heals its max (or gives that many temp HP).'
     }
     if (base === 'Vengeful Spirit') return vengefulSpirit(sheet.value, draft.value.level)
+    if (base === 'Stompy') return stompy(sheet.value, draft.value.level)
     if (base === 'Commanding Presence')
       return ` On a failed WIL save (DC ${10 + sheet.value.stats.STR}) they spend their entire next turn obeying; then they are immune for 1 day.`
     return ''

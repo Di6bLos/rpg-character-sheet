@@ -71,6 +71,7 @@ import {
 } from '~/utils/nimbleTargetArmor'
 import { sacrificeMinions, VENGEFUL_READY } from '~/utils/nimbleSummons'
 import { noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
+import { MOCKERY_ROLL, OWN_MOCKERY } from '~/utils/nimbleTracked'
 import type { NimbleResultOptions } from './useNimbleActions'
 
 /** A spell that is itself 1/turn ("… 1/turn. …"), not one with a 1/turn part (Summon Shadows' command). */
@@ -648,6 +649,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       showOutcome({ label: s.name, total: hit.damage, detail: line })
       return line
     }
+    if (s.name === 'Vicious Mockery') sheet.value.uses[MOCKERY_ROLL] = { used: OWN_MOCKERY }
     if (sheet.value.ownDice || !damage.rollable) {
       const onHit = spellOnHit(s, { miss: false, crit: false }, target.value, s.at)
       const chips = onHit.chips.length
@@ -663,6 +665,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     const result = rollSpellDamage(damage, Math.random, rushed, rules)
     if (!result) return ''
     if (result.miss) {
+      if (s.name === 'Vicious Mockery') sheet.value.uses[MOCKERY_ROLL] = { used: 0 }
       let back = ''
       if (backfire) {
         const struck = result.dice.reduce((a, b) => a + b, 0) + (parseDice(damage.dice)?.mod ?? 0)
@@ -673,6 +676,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       showOutcome({ label: s.name, total: 0, detail: `Miss (first die rolled a 1).${back}${fate}` })
       return `Miss (first die rolled a 1)${rush} [${result.detail}].${back}${fate}`
     }
+    if (s.name === 'Vicious Mockery') sheet.value.uses[MOCKERY_ROLL] = { used: result.dice[0] ?? 0 }
     const expr = parseDice(damage.dice)
     const isCrit = result.crit
     const maxCrit = isCrit && !!rules.critOnAnyMax && result.dice[0] !== expr?.sides

@@ -487,3 +487,47 @@ export function vortexPulse(
   const total = expr ? rollDice(expr, rng).total : 0
   return `Vengeful Spirit: ${total} radiant to every enemy within 3 spaces, ignoring armor and cover (${dice}).${rest}`
 }
+
+// --- Songweaver ----------------------------------------------------------------------
+
+/** This turn's Vicious Mockery hit: its die (OWN_MOCKERY when the player rolled it), 0 for none. */
+export const MOCKERY_ROLL = 'Mockery~roll@turn'
+export const OWN_MOCKERY = 99
+
+const RHAPSODY =
+  /\bWhen you roll 4 or more on your Vicious Mockery, you may spend a Songweaver’s Inspiration charge\b/
+const FIGHT_PICKER =
+  /\bWhen an enemy is damaged by your Vicious Mockery, you may have one of your allies Taunt them\b/
+
+/** Why Rhapsody of the Normal can't suppress the target now ('' when it can); null when not known. */
+export function rhapsodyWhy(sheet: NimbleSheet, inspirationLeft: number): string | null {
+  if (!has(sheet, RHAPSODY)) return null
+  const roll = used(sheet, MOCKERY_ROLL)
+  if (!roll) return 'Hit with Vicious Mockery first'
+  if (roll < 4) return 'Needs a 4+ on the Mockery die'
+  return inspirationLeft < 1 ? 'No Inspiration left' : ''
+}
+
+export function fightPickerWhy(sheet: NimbleSheet): string | null {
+  if (!has(sheet, FIGHT_PICKER)) return null
+  if (!used(sheet, MOCKERY_ROLL)) return 'Damage with Vicious Mockery first'
+  return sheet.inEncounter && used(sheet, 'Fight Picker~used@turn') ? 'Used this turn' : ''
+}
+
+const STOMPY = /\bSummon a huge hill giant for 1 round\b/
+
+/** Stompy's Stomp: a DC 10 Influence check; he deals LVL + the check to everything in his path. */
+export function stompy(sheet: NimbleSheet, level: number, rng: () => number = Math.random): string {
+  if (!has(sheet, STOMPY)) return ''
+  const skill = sheet.skills.find((k) => k.name === 'Influence')
+  const bonus = skill ? Math.min(12, sheet.stats[skill.stat] + skill.points) : 0
+  if (sheet.ownDice)
+    return ` Stompy's Stomp: roll Influence (d20${bonus < 0 ? '' : '+'}${bonus}) against DC 10: on a success he moves 6 spaces your way, on a failure toward YOU; everything in his path takes ${level} + the check. Any creature within 6 spaces of him may Stomp instead of attacking this round.`
+  const d20 = Math.floor(rng() * 20) + 1
+  const check = d20 + bonus
+  const way =
+    check >= 10
+      ? 'he moves 6 spaces in the direction you choose'
+      : 'he moves toward YOU (“YOU NOT FRIEND!”)'
+  return ` Stompy's Stomp: Influence ${check} (d20 ${d20} ${bonus < 0 ? '−' : '+'} ${Math.abs(bonus)}) vs DC 10: ${way}, dealing ${level + check} damage to everything in his path. Any creature within 6 spaces of him may Stomp instead of attacking this round.`
+}
