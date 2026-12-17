@@ -229,18 +229,23 @@ export function endEffect(sheet: NimbleSheet, source: string): string {
   return ending.length ? finish(sheet, ending).join(' ') : ''
 }
 
+/** Beast of the Pack: +1d4 lightning on Thunderfang per crit or kill until combat ends. */
+const THUNDERFANG = 'Thunderfang~stacks@encounter'
+
 export function effectAttacks(sheet: NimbleSheet, level: number): NimbleAttack[] {
   return sheet.effects.flatMap((e) => {
     const attack = effectDef(e.source)?.attack
     if (!attack) return []
     const [dice = '', ...rest] = attack.dice.split('+')
     const flat = rest.length ? value(sheet, level, rest.join('+')) : 0
+    const stacks = attack.name === 'Thunderfang' ? (sheet.uses[THUNDERFANG]?.used ?? 0) : 0
     return [
       {
         name: attack.name,
         props: [e.source, attack.note].filter(Boolean).join(', '),
         dmg: flat ? `${dice}+${flat}` : dice,
         melee: true,
+        ...(stacks ? { onHit: [`${stacks}d4 lightning`] } : {}),
       },
     ]
   })
@@ -258,6 +263,11 @@ export function afterEffectAttack(
     return { extra: 0, note: ` Gore: ${level} temp HP.` }
   }
   if (name === 'Sting' && roll.crit) return { extra: level, note: ' Sting crit: 4×LVL acid.' }
+  if (name === 'Thunderfang' && roll.crit) {
+    const stacks = (sheet.uses[THUNDERFANG]?.used ?? 0) + 1
+    sheet.uses[THUNDERFANG] = { used: stacks }
+    return { extra: 0, note: ` Thunderfang: +${stacks}d4 lightning until combat ends.` }
+  }
   return { extra: 0, note: '' }
 }
 

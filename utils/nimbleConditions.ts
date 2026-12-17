@@ -75,6 +75,12 @@ const ARMOR_PLUS = /\+(\d+) armor\b/
 const LVL_ARMOR = /\bLVL Armor\b/
 const MAX_ACTIONS = /\+(\d+) max actions?\b/
 const BLINDSIGHT_RAGING = /\bBlindsight \d+ while Raging: you ignore the Blinded condition\b/
+/** Direbeast forms' own speed: Beast of the Pack +DEX, Beast of Nightmares 2. */
+const FORM_SPEED: Partial<Record<string, (sheet: NimbleSheet) => { plus?: number; set?: number }>> =
+  {
+    'Beast of the Pack': (sheet) => ({ plus: Math.max(0, sheet.stats.DEX) }),
+    'Beast of Nightmares': () => ({ set: 2 }),
+  }
 const RAGE_SPEED = /\bWhile Raging, gain \+(\d+) speed\b/
 const SPEED_TIMES = /\b(\d+)× speed\b/
 const FLY_SPEED = /\bfly(?:ing)? speed of (\d+)\b/
@@ -238,12 +244,19 @@ export function conditionMods(
   const raging = sheet.resource?.active
     ? sheet.abilities.map((a) => RAGE_SPEED.exec(a.desc)).find(Boolean)
     : null
-  const bonus = Number(raging?.[1] ?? 0)
-  const walk = Number.parseInt(sheet.speed, 10) + bonus
+  const rageBonus = Number(raging?.[1] ?? 0)
+  const form = sheet.effects.find((e) => FORM_SPEED[e.source])
+  const formSpeed = form ? FORM_SPEED[form.source]!(sheet) : null
+  const bonus = rageBonus + (formSpeed?.plus ?? 0)
+  const walk = formSpeed?.set ?? Number.parseInt(sheet.speed, 10) + bonus
   const base = Number.isFinite(walk) ? walk * stats.speedTimes : walk
   let speed: number | null =
-    (stats.speedTimes !== 1 || bonus) && Number.isFinite(base) ? base : null
-  let speedNote = [bonus ? `+${bonus} while Raging` : '', ...stats.speedNotes]
+    (stats.speedTimes !== 1 || bonus || formSpeed) && Number.isFinite(base) ? base : null
+  let speedNote = [
+    rageBonus ? `+${rageBonus} while Raging` : '',
+    formSpeed ? `${form!.source}: ${formSpeed.set ?? `+${formSpeed.plus}`}` : '',
+    ...stats.speedNotes,
+  ]
     .filter(Boolean)
     .join(' · ')
   if (has('Grappled') || has('Restrained')) {

@@ -270,7 +270,7 @@ export const SELF_EFFECTS: SelfEffectDef[] = [
     attack: {
       name: 'Thunderfang',
       dice: '1d4+LVL',
-      note: '+1d4 lightning for each crit or kill this combat (add by hand)',
+      note: '+1d4 lightning for each crit (counted) or kill (add by hand) this combat',
     },
     form: {
       requires: 'Direbeast Form',
