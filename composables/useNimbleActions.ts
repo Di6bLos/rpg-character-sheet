@@ -62,6 +62,7 @@ import {
   isBloodied,
   heal,
   takeDamage,
+  GRAND_MECHANIST,
   manaCost,
   manaPool,
   noteMiss,
@@ -1351,6 +1352,10 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     }
     if (base === 'Vengeful Spirit') return vengefulSpirit(sheet.value, draft.value.level)
     if (base === 'Stompy') return stompy(sheet.value, draft.value.level)
+    if (base === 'Grand Mechanist') {
+      sheet.value.uses[GRAND_MECHANIST] = { used: 1 }
+      return ' Your next Mana Dice are rolled as d20s.'
+    }
     if (base === 'Blur') return blur(sheet.value)
     if (base === 'Mighty Soul') return ` +${sheet.value.stats.STR} to the save you were failing.`
     if (base === 'Swiftstrike') {

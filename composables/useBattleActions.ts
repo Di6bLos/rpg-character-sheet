@@ -812,61 +812,63 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           !TRACKED_COUNTERS.has(a.key),
       )
       .flatMap((a) =>
-        a.counters.map((c) => {
-          const mana = manaCost(c.text || a.desc)
-          return {
-            ...base,
-            key: `counter:${c.id}`,
-            name: c.name || a.name,
-            actions: c.cost?.actions ?? 0,
-            mana,
-            detail: `${c.left}/${c.max} ${c.label}`,
-            desc: a.desc,
-            unavailable:
-              c.left === 0
-                ? usedUpLabel(c)
-                : c.notNow ||
-                  c.needs ||
-                  (mana > manaPool(sheet.value)
-                    ? `Needs ${mana} mana`
-                    : c.short
-                      ? 'Not enough actions'
-                      : ''),
-            use: () => nimble.spend(c, a.name, 1),
-            ...(abilityBaseName(a.name) === 'Lay on Hands' && c.left > 0
-              ? layOnHandsPicks(c, a.name)
-              : {}),
-            ...(abilityBaseName(a.name) === 'Songweaver’s Inspiration' && allies.value.length
-              ? {
-                  choices: allies.value.map((ally) => ({
-                    key: ally.id,
-                    label: ally.name,
-                    unavailable: '',
-                    use: () => {
-                      nimble.spend(c, a.name, 1)
-                      onResult(
-                        `Songweaver’s Inspiration: ${ally.name} may reroll a single die of an attack or save (keeping either result).`,
-                      )
-                    },
-                  })),
-                }
-              : {}),
-            ...(rollsEither(sheet.value, abilityBaseName(a.name))
-              ? {
-                  choices: (['healing', 'damage'] as const).map((as) => ({
-                    key: as,
-                    label: as === 'healing' ? 'Heal' : 'Harm (an attack)',
-                    unavailable: '',
-                    use: () => nimble.spend(c, a.name, 1, [], as),
-                  })),
-                }
-              : {}),
-            ...(c.pips || c.left < 2 || !/\bany amount\b/i.test(c.text || a.desc)
-              ? {}
-              : poolAmount(c.id, c.left, (n) => nimble.spend(c, a.name, n))),
-            ...up({ target: a.name }),
-          }
-        }),
+        a.counters
+          .filter((c) => !TRACKED_COUNTERS.has(c.name))
+          .map((c) => {
+            const mana = manaCost(c.text || a.desc)
+            return {
+              ...base,
+              key: `counter:${c.id}`,
+              name: c.name || a.name,
+              actions: c.cost?.actions ?? 0,
+              mana,
+              detail: `${c.left}/${c.max} ${c.label}`,
+              desc: a.desc,
+              unavailable:
+                c.left === 0
+                  ? usedUpLabel(c)
+                  : c.notNow ||
+                    c.needs ||
+                    (mana > manaPool(sheet.value)
+                      ? `Needs ${mana} mana`
+                      : c.short
+                        ? 'Not enough actions'
+                        : ''),
+              use: () => nimble.spend(c, a.name, 1),
+              ...(abilityBaseName(a.name) === 'Lay on Hands' && c.left > 0
+                ? layOnHandsPicks(c, a.name)
+                : {}),
+              ...(abilityBaseName(a.name) === 'Songweaver’s Inspiration' && allies.value.length
+                ? {
+                    choices: allies.value.map((ally) => ({
+                      key: ally.id,
+                      label: ally.name,
+                      unavailable: '',
+                      use: () => {
+                        nimble.spend(c, a.name, 1)
+                        onResult(
+                          `Songweaver’s Inspiration: ${ally.name} may reroll a single die of an attack or save (keeping either result).`,
+                        )
+                      },
+                    })),
+                  }
+                : {}),
+              ...(rollsEither(sheet.value, abilityBaseName(a.name))
+                ? {
+                    choices: (['healing', 'damage'] as const).map((as) => ({
+                      key: as,
+                      label: as === 'healing' ? 'Heal' : 'Harm (an attack)',
+                      unavailable: '',
+                      use: () => nimble.spend(c, a.name, 1, [], as),
+                    })),
+                  }
+                : {}),
+              ...(c.pips || c.left < 2 || !/\bany amount\b/i.test(c.text || a.desc)
+                ? {}
+                : poolAmount(c.id, c.left, (n) => nimble.spend(c, a.name, n))),
+              ...up({ target: a.name }),
+            }
+          }),
       )
     const support = [...actions, ...counters, ...shaperTiles()].map((a) => ({
       ...a,

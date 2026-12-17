@@ -2131,6 +2131,33 @@ export function rollResourceDice(
   return rolls
 }
 
+/** Grand Mechanist: the next Mana Dice rolled are d20s (1/encounter). */
+export const GRAND_MECHANIST = 'Grand Mechanist~next@encounter'
+
+function manaSides(sheet: NimbleSheet, die: number): number {
+  if (!sheet.uses[GRAND_MECHANIST]?.used) return die
+  sheet.uses[GRAND_MECHANIST] = { used: 0 }
+  return 20
+}
+
+const POWERFUL_WEAPONRY =
+  /\bWhenever you use 2 or more Mana Dice, your Thunder Gauntlets push \+1 space\b/
+
+/** Powerful Weaponry's rider for an attack with 2+ Mana Dice. */
+export function powerfulWeaponry(
+  sheet: NimbleSheet,
+  n: number,
+  what: 'gauntlets' | 'blade' | 'cannon',
+): string {
+  if (n < 2 || !hasText(sheet, POWERFUL_WEAPONRY)) return ''
+  return {
+    gauntlets: ' Powerful Weaponry: the push goes +1 space.',
+    blade: ' Powerful Weaponry: the Manablade can hit +1 adjacent target.',
+    cannon:
+      ' Powerful Weaponry: the Manabolt Cannon may deal its damage half as far in a Cone instead.',
+  }[what]
+}
+
 const VALVE = 'Mana Recovery Valve~ready'
 
 function valveReady(sheet: NimbleSheet): boolean {
@@ -2241,12 +2268,16 @@ export function operateInvention(
     ? disadvantage - (invention.use === 'blade' && has('Stabilized Mana Core') ? 1 : 0)
     : 0
   const oddsNote = odds > 0 ? ` (${odds}× disadvantage)` : odds < 0 ? ` (${-odds}× advantage)` : ''
-  const rolls = rollResourceDice(n, r.die, valveReady(sheet), rng)
+  const rolls = rollResourceDice(n, manaSides(sheet, r.die), valveReady(sheet), rng)
   if (invention.use === 'blade' && odds && rolls.length)
     rolls[0] = primaryDie(rolls[0]!, r.die, odds, rng)
   res.count -= n
   const primary = invention.use === 'cannon' ? primaryDie(rollDie(12, rng), 12, odds, rng) : 0
   const smack = percussive(sheet, level, rolls, primary ? [primary] : [], n)
+  const weaponry =
+    invention.use === 'blade' || invention.use === 'cannon'
+      ? powerfulWeaponry(sheet, n, invention.use)
+      : ''
   const sum = total(rolls)
   const dice = `${n}d${r.die} (${rolls.join(', ')})`
   let line = smack
@@ -2283,7 +2314,7 @@ export function operateInvention(
     line += `Tether: pull a creature your size or smaller next to you (you may Restrain it), or move to a larger one and gain Riding; Range +${4 * Math.max(1, n)} [${dice}]`
   }
   if (!isMishap(mishapDice, n))
-    return `${name}${oddsNote}: ${line}. ${res.count} ${r.diceName} Dice left.`
+    return `${name}${oddsNote}: ${line}.${weaponry} ${res.count} ${r.diceName} Dice left.`
   const notes: string[] = []
   if (invention.use === 'cannon' || invention.use === 'blade') {
     const hurt = invention.use === 'cannon' ? 2 * n : sum
@@ -2301,7 +2332,7 @@ export function operateInvention(
         : 'Mistether! The GM may choose a different creature in Range.',
     )
   notes.push(armValve(sheet).trim())
-  return `${name}${oddsNote}: ${line}. Mishap! (a die rolled ${n} or less) ${notes.filter(Boolean).join(' ')} ${res.count} ${r.diceName} Dice left.`
+  return `${name}${oddsNote}: ${line}.${weaponry} Mishap! (a die rolled ${n} or less) ${notes.filter(Boolean).join(' ')} ${res.count} ${r.diceName} Dice left.`
 }
 
 export function spendPower(
@@ -2318,7 +2349,7 @@ export function spendPower(
     res.count -= n
     return `Spent ${n} ${r.diceName} ${diceWord(n)}; roll ${n}d${r.die} yourself (mishap if any die rolls ${n} or less). ${res.count} left.`
   }
-  const rolls = rollResourceDice(n, r.die, valveReady(sheet), rng)
+  const rolls = rollResourceDice(n, manaSides(sheet, r.die), valveReady(sheet), rng)
   res.count -= n
   const mishap = isMishap(rolls, n) ? ` Mishap! (a die rolled ${n} or less)${armValve(sheet)}` : ''
   return `${n} ${r.diceName} ${diceWord(n)}: ${rolls.join(', ')} = ${total(rolls)}.${mishap} ${res.count} left.`
@@ -2437,15 +2468,16 @@ export function resourceOnAttack(
   if (poweredBy(r, attack.props)) {
     const n = Math.min(Math.max(0, Math.floor(ready)), res.count)
     if (n < 1) return { extra: 0, note: '' }
-    const rolls = rollResourceDice(n, r.die, valveReady(sheet), rng)
+    const rolls = rollResourceDice(n, manaSides(sheet, r.die), valveReady(sheet), rng)
     res.count -= n
     const mishap = isMishap([...roll.dice, ...rolls], n)
       ? ` Mishap! (a die rolled ${n} or less)${applyMishapEffect(sheet, attack.name)}${armValve(sheet)}`
       : ''
     const added = roll.miss ? '' : ` +${total(rolls)}`
+    const riders = /Gauntlets/.test(attack.name) ? powerfulWeaponry(sheet, n, 'gauntlets') : ''
     return {
       extra: roll.miss ? 0 : total(rolls),
-      note: ` ${n} ${r.diceName} ${diceWord(n)} (${rolls.join(', ')})${added}.${mishap}`,
+      note: ` ${n} ${r.diceName} ${diceWord(n)} (${rolls.join(', ')})${added}.${mishap}${riders}`,
     }
   }
   if (r.kind === 'judgment' && attack.melee && res.rolls.length) {

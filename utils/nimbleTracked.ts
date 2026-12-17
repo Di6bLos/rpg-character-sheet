@@ -150,7 +150,7 @@ const ALPHA_KEY = 'Alpha Protector@round'
 const INTERPOSING = 'Interposing@round'
 const DIVINE_GRACE = /\bYou are resistant to all damage while Interposing\b/
 const AUTOSHIELDS = 'Autoshields~armed@round'
-const AUTOSHIELDS_USED = 'Autoshields@round'
+const AUTOSHIELDS_USED = 'Manaforged Plate@turn'
 
 /** Interpose was taken: the hit it draws meets Divine Grace. */
 export function startInterposing(sheet: NimbleSheet): void {

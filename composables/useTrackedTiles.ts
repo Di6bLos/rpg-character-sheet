@@ -49,7 +49,12 @@ import {
 const BASE = { tier: null, actions: 0, mana: 0, dice: '', school: null } as const
 
 /** Limited-use abilities whose tile here replaces their plain counter tile. */
-export const TRACKED_COUNTERS = new Set(['Cunning Strike', 'Force of Will', 'Fight Picker'])
+export const TRACKED_COUNTERS = new Set([
+  'Cunning Strike',
+  'Force of Will',
+  'Fight Picker',
+  'Autoshields',
+])
 
 const INSPIRATION = 'Songweaver’s Inspiration'
 
