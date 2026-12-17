@@ -43,6 +43,7 @@ import {
   endCustomSummons,
   endSummons,
   initiativeSummons,
+  minionCount,
   summonFromSpell,
 } from '~/utils/nimbleSummons'
 
@@ -325,8 +326,13 @@ const OVER_HERE =
  * concentration; damage taken while already at 0 HP causes 2 Wounds.
  */
 export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit = false): string {
-  let left = Math.max(0, Math.floor(amount))
-  const critNotes = crit ? critTaken(sheet, level) : ''
+  const shadows = hasAbility(sheet, 'Armor of Shadows') ? minionCount(sheet) : 0
+  let left = Math.max(0, Math.floor(amount) - shadows)
+  const critNotes =
+    (crit ? critTaken(sheet, level) : '') +
+    (shadows && amount > 0
+      ? ` Armor of Shadows: ${Math.min(shadows, Math.floor(amount))} less.`
+      : '')
   const absorbed = Math.min(sheet.tempHp, left)
   const hpBefore = sheet.hp
   sheet.tempHp -= absorbed

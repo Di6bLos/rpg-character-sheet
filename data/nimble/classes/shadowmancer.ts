@@ -220,15 +220,13 @@ export const shadowmancer: ClassDef = {
           'Lesser Invocation: choose a 2nd Lesser Shadow Invocation',
           ['lesser-invocations'],
         ),
+        shadowmastery('Shadowmastery (2): choose a 2nd Necrotic Utility Spell'),
       ],
     },
     9: {
       abilities: [],
       statIncrease: inc('STR', 'WIL'),
-      choices: [
-        shadowmastery('Shadowmastery (2): choose a 2nd Necrotic Utility Spell'),
-        greater(3, '3rd'),
-      ],
+      choices: [greater(3, '3rd')],
     },
     10: { spellTier: 4, notes: [pactTierNote(4), UPGRADED_CANTRIPS], abilities: [] },
     11: {
