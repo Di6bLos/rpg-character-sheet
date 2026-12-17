@@ -17,6 +17,7 @@ import { ABILITY_ROLLS } from '../data/nimble/effects'
 import { abilityRollDice } from '../utils/nimbleEffects'
 import { targetNeed } from '../utils/nimbleSpellRules'
 import type { BattleTile } from '../composables/useBattleActions'
+import { sectionsFor, tileSteps } from '../utils/battleActions'
 import { character, withSheet } from './helpers/board'
 import { build, levelTo } from './helpers/nimble'
 
@@ -110,29 +111,32 @@ function sheetPlays(sheet: NimbleSheet): Play[] {
       add(r.ability, 'gadget roll', ['dice'])
   if (summons.spirit.value) add(`${summons.spirit.value.name} heals`, 'spirit heal', ['pool'])
   const r = nimble.resource.value
-  if (r?.kind === 'power') {
-    add(`Ready ${r.diceName} Dice`, 'resource', ['choices'])
-    add(`Roll ${r.diceName} Dice`, 'resource')
-  }
+  // Readying Mana Dice is no action of its own: each powered weapon and invention above carries
+  // the stepper ('manaDice'), so the resource itself has no tile.
   if (r?.kind === 'rage') add(r.name, 'resource')
   if (r?.kind === 'judgment') add(`Roll ${r.diceName} Dice`, 'resource')
   return out
 }
 
+/** The tile has the "− N +" on its face for `key` (Mana Dice, upcast tier, an amount). */
+function step(t: BattleTile, key: string): boolean {
+  return tileSteps(t).some((x) => x.key === key)
+}
+
 function hasNeed(t: BattleTile, need: Need): boolean {
   switch (need) {
     case 'upcast':
-      return !!t.upcast
+      return step(t, 'upcast')
     case 'choices':
       return !!t.choices?.length
     case 'extra':
       return !!t.grips?.some((x) => x.key === 'extra')
     case 'zealot':
-      return !!t.grips?.some((x) => x.key.startsWith('zealot'))
+      return !!t.amount?.label?.startsWith('Zealot') && step(t, 'amount')
     case 'need':
       return !!t.grips?.some((x) => x.key.startsWith('need:'))
     case 'manaDice':
-      return !!t.manaDice
+      return step(t, 'manaDice')
     case 'react':
       return t.group === 'react'
     case 'dice':
@@ -250,15 +254,20 @@ function hero(slug: string, level: number, extra: string[] = [], drop: string[] 
 }
 
 describe('the new board tiles do what the sheet did', () => {
-  it('readies Mana Dice for the Thunder Gauntlets and rides the Jerkin on a Defend', () => {
+  it('readies Mana Dice on the Jerkin tile itself and rides the Jerkin on a Defend', () => {
     const sheet = hero('artificer', 2, ['Aethertuned Jerkin'], ['Manabolt Cannon'])
     sheet.resource.count = 2
-    onBoard(sheet, 2, (tile) => {
-      expect(tile('Aethertuned Jerkin').unavailable).toBe('Ready Mana Dice first')
-      tile('Ready Mana Dice')
-        .choices!.find((c) => c.label === 'Ready 2d4')!
-        .use()
+    onBoard(sheet, 2, (tile, tiles) => {
+      expect(tiles().some((t) => /^(Ready|Roll) Mana Dice$/.test(t.name))).toBe(false)
+      expect(tile('Aethertuned Jerkin').unavailable).toBe('')
+      const step = tileSteps(tile('Aethertuned Jerkin')).find((x) => x.key === 'manaDice')!
+      expect(step.text).toBe('0d4')
+      step.set(2)
+      expect(tileSteps(tile('Aethertuned Jerkin'))[0]!.hint).toBe('Mana Dice: 2 / 2 available')
+      expect(tileSteps(tile('Aethertuned Jerkin'))[0]!.top).toBe(2)
       expect(tile('Thunder Gauntlets').manaDice?.at).toBe(2)
+      const nimble = g.useNimbleActions!() as never as ReturnType<typeof useNimbleActions>
+      expect(nimble.readied.value).toBe(2)
       expect(tile('Thunder Gauntlets').dice).toContain('+2d4')
       const jerkin = tile('Aethertuned Jerkin')
       expect(jerkin.group).toBe('react')
@@ -269,24 +278,29 @@ describe('the new board tiles do what the sheet did', () => {
     })
   })
 
-  it('rolls readied Mana Dice and works Tethercoil by mode', () => {
+  it('holds a powered tile at 0 dice in Ready now with its stepper, and works Tethercoil by mode', () => {
     const inventor = NIMBLE_CLASSES.find((c) => c.slug === 'artificer')!.subclasses.findIndex(
       (x) => x.slug === 'inventor',
     )
     const sheet = hero('artificer', 5, [], [], inventor)
     sheet.resource.count = 3
-    onBoard(sheet, 5, (tile) => {
-      expect(tile('Roll Mana Dice').unavailable).not.toBe('')
+    onBoard(sheet, 5, (tile, tiles) => {
+      expect(tile('Tethercoil').unavailable).toBe('Add a Mana Die')
+      expect(tile('Tethercoil').stepFix).toBe(true)
+      const ready = sectionsFor(tiles(), 'ready', '', true).flatMap((x) => x.actions)
+      expect(ready.map((t) => t.name)).toContain('Tethercoil')
+      tileSteps(tile('Tethercoil'))
+        .find((x) => x.key === 'manaDice')!
+        .set(2)
+      expect(tile('Thunder Gauntlets').manaDice?.at).toBe(2)
       tile('Thunder Gauntlets').manaDice!.set(1)
-      tile('Roll Mana Dice').use()
-      expect(sheet.resource.count).toBe(2)
-      tile('Thunder Gauntlets').manaDice!.set(1)
+      expect(tile('Tethercoil').unavailable).toBe('')
       const before = sheet.actionsSpent
       tile('Tethercoil')
         .choices!.find((c) => c.key === 'tether')!
         .use()
       expect(sheet.actionsSpent).toBe(before + 1)
-      expect(sheet.resource.count).toBe(1)
+      expect(sheet.resource.count).toBe(2)
     })
   })
 

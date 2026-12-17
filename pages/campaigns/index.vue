@@ -102,6 +102,35 @@ const seats = computed(() =>
   ),
 )
 
+// --- Leave a table (players) ----------------------------------------------------------------
+const leaveTarget = ref<{ id: string; name: string } | null>(null)
+const leaving = ref(false)
+const leaveOpen = computed({
+  get: () => !!leaveTarget.value,
+  set: (open: boolean) => {
+    if (!open) leaveTarget.value = null
+  },
+})
+
+function askLeave(id: string, name: string) {
+  leaveTarget.value = { id, name }
+}
+
+async function confirmLeave() {
+  const target = leaveTarget.value
+  if (!target) return
+  leaving.value = true
+  try {
+    await store.leave(target.id)
+    leaveTarget.value = null
+    snackbar.show(`You left ${target.name}`)
+  } catch (err) {
+    snackbar.error(err, 'Could not leave the campaign')
+  } finally {
+    leaving.value = false
+  }
+}
+
 async function copyInvite(campaignId: string) {
   try {
     const link = await store.inviteLink(campaignId)
@@ -170,12 +199,7 @@ async function copyInvite(campaignId: string) {
             >{{ t.gm ? 'GM console' : 'Open board' }}</NuxtLink
           >
           <NuxtLink :to="journalLink(t.id)" class="btn btn--ghost btn--sm">Journal</NuxtLink>
-          <UiMenu
-            v-if="t.gm || t.heroId"
-            v-slot="{ close }"
-            :label="`More for ${t.name}`"
-            class="camps__more"
-          >
+          <UiMenu v-slot="{ close }" :label="`More for ${t.name}`" class="camps__more">
             <button
               v-if="t.gm"
               type="button"
@@ -192,6 +216,15 @@ async function copyInvite(campaignId: string) {
               class="umenu__item"
               >Open {{ t.heroName ?? 'your hero' }}</NuxtLink
             >
+            <button
+              v-if="!t.gm"
+              type="button"
+              role="menuitem"
+              class="umenu__item umenu__item--danger"
+              @click="(close(), askLeave(t.id, t.name))"
+            >
+              Leave campaign
+            </button>
           </UiMenu>
         </CampaignTableCard>
       </section>
@@ -272,6 +305,24 @@ async function copyInvite(campaignId: string) {
     </div>
 
     <CampaignCreateDialog v-model="createOpen" @created="load()" />
+
+    <UiDialog
+      v-model="leaveOpen"
+      :title="`Leave ${leaveTarget?.name ?? 'campaign'}?`"
+      alert
+      width="460px"
+    >
+      <p>
+        You lose access to its board, journal and messages, and your hero comes off its initiative.
+        Your hero stays on your account. The GM can invite you again.
+      </p>
+      <template #actions>
+        <button type="button" class="btn btn--ghost" @click="leaveTarget = null">Stay</button>
+        <button type="button" class="btn btn--danger" :disabled="leaving" @click="confirmLeave">
+          Leave campaign
+        </button>
+      </template>
+    </UiDialog>
   </div>
 </template>
 

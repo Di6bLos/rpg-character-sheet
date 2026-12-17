@@ -6,7 +6,7 @@
 import type { Dnd5eSheet, Dnd5eSpellRef } from '~/types/sheets'
 import type { Dnd5eAttackCard } from '~/composables/useDnd5eAttacks'
 import { MASTERY_TEXT, type Dnd5eGrip } from '~/utils/dnd5eAttacks'
-import type { BattleChoice, BattleGrip, BattleTile } from '~/composables/useBattleActions'
+import type { BattleGrip, BattleTile } from '~/composables/useBattleActions'
 import { sign } from '~/utils/dice'
 import { DND5E_CORE_ACTIONS, type Dnd5eEntry, entryWhy, useEntry } from '~/utils/dnd5eFeatures'
 import { COST_LABEL, type Dnd5eCost, costWhy, newTurn, payCost, usesLeft } from '~/utils/dnd5ePlay'
@@ -46,11 +46,6 @@ function shortOf(o: Dnd5eCastOption | undefined): string {
   if (o.kind === 'pact') return 'Pact'
   if (o.kind === 'free' || o.kind === 'resource' || o.kind === 'atWill') return 'Free'
   return o.level ? `L${o.level}` : '—'
-}
-
-/** Points to offer for a pool (Lay on Hands): 1, 5, 10 and all that's left. */
-function poolAmounts(left: number): number[] {
-  return [...new Set([1, 5, 10, left])].filter((n) => n >= 1 && n <= left).sort((a, b) => a - b)
 }
 
 export function useBattleDnd5eActions(options: { onResult?: (message: string) => void } = {}) {
@@ -270,6 +265,18 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
       .filter((t): t is BattleTile => t !== null)
   })
 
+  const amounts = ref<Record<string, number>>({})
+  /** The tile's chosen amount, kept per tile and clamped to `min`…`max`. */
+  function amountOf(id: string, min: number, max: number) {
+    const clamp = (n: number) => Math.max(min, Math.min(max, Math.floor(n) || min))
+    return {
+      at: clamp(amounts.value[id] ?? min),
+      set: (n: number) => {
+        amounts.value = { ...amounts.value, [id]: clamp(n) }
+      },
+    }
+  }
+
   function entryTile(e: Dnd5eEntry, group: 'attack' | 'support' | 'react'): BattleTile {
     const key = `act:${e.key}`
     const why = entryWhy(sheet.value, e)
@@ -279,14 +286,7 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
       run(e.name, { ...typed, key }, () =>
         typed.run(key, e.name, () => say(useEntry(sheet.value, level.value, e, { amount }))),
       )
-    const choices: BattleChoice[] | undefined = e.rule?.pool
-      ? poolAmounts(left).map((n) => ({
-          key: String(n),
-          label: `Spend ${n} of ${left}`,
-          unavailable: '',
-          use: useWith(n),
-        }))
-      : undefined
+    const spend = e.rule?.pool && left > 0 ? amountOf(key, 1, left) : null
     return {
       ...base,
       key: `${group === 'react' ? 'react' : 'ability'}:${e.key}`,
@@ -303,8 +303,12 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
       desc: e.text,
       offTurn: group === 'react' || (waiting.value && why === ''),
       unavailable: why || (e.rule?.pool && left < 1 ? 'None left' : ''),
-      choices,
-      use: useWith(1),
+      ...(spend
+        ? {
+            amount: { ...spend, min: 1, max: left, label: `${e.resource ?? e.name} to spend` },
+            use: useWith(spend.at),
+          }
+        : { use: useWith(1) }),
     }
   }
 
@@ -541,6 +545,12 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
     const points = usesLeft(s, SORCERY_POINTS)
     if (s.resources?.some((r) => r.name === SORCERY_POINTS) && levels.length) {
       const font = levels.filter((x) => x.level <= 5)
+      const lo = font[0]?.level ?? 1
+      const hi = font.at(-1)?.level ?? 1
+      const slotPick = amountOf('font:slot', lo, hi)
+      const pointPick = amountOf('font:points', lo, hi)
+      const slotAt = font.find((x) => x.level === slotPick.at)
+      const cost = FONT_COST[pointPick.at] ?? 99
       out.push(
         extra({
           key: 'font:slot',
@@ -548,37 +558,40 @@ export function useBattleDnd5eActions(options: { onResult?: (message: string) =>
           cost: 'Free',
           detail: `${points} Sorcery Points`,
           offTurn: true,
-          unavailable: font.some((x) => x.left > 0) ? '' : 'No slots left',
-          choices: font.map((x) => ({
-            key: String(x.level),
-            label: `${levelName(x.level)} slot (${x.left} left) → ${x.level} points`,
-            unavailable: x.left > 0 ? '' : 'None left',
-            use: said('Font of Magic', () => slotToPoints(s, x.level)),
-          })),
-          use: () => {},
+          unavailable: !font.some((x) => x.left > 0)
+            ? 'No slots left'
+            : slotAt && slotAt.left > 0
+              ? ''
+              : `No ${levelName(slotPick.at)} slots left`,
+          amount: {
+            ...slotPick,
+            min: lo,
+            max: hi,
+            label: `Slot level (${slotAt?.left ?? 0} left) → ${slotPick.at} points`,
+            show: `L${slotPick.at}`,
+          },
+          use: said('Font of Magic', () => slotToPoints(s, slotPick.at)),
         }),
         extra({
           key: 'font:points',
           name: 'Font of Magic: points → slot',
           cost: 'Bonus Action',
           detail: `${points} Sorcery Points`,
-          unavailable: costWhy(s, 'bonus'),
-          choices: font.map((x) => {
-            const cost = FONT_COST[x.level] ?? 99
-            return {
-              key: String(x.level),
-              label: `${levelName(x.level)} slot · ${cost} points`,
-              unavailable: points >= cost ? '' : `Needs ${cost} points`,
-              use: said('Font of Magic', () => {
-                const why = costWhy(s, 'bonus')
-                if (why) return `Font of Magic: ${why}.`
-                const line = pointsToSlot(s, x.level)
-                if (line.startsWith('Font of Magic:')) payCost(s, level.value, 'bonus')
-                return line
-              }),
-            }
+          unavailable: costWhy(s, 'bonus') || (points >= cost ? '' : `Needs ${cost} points`),
+          amount: {
+            ...pointPick,
+            min: lo,
+            max: hi,
+            label: `Slot level · ${cost} points`,
+            show: `L${pointPick.at}`,
+          },
+          use: said('Font of Magic', () => {
+            const why = costWhy(s, 'bonus')
+            if (why) return `Font of Magic: ${why}.`
+            const line = pointsToSlot(s, pointPick.at)
+            if (line.startsWith('Font of Magic:')) payCost(s, level.value, 'bonus')
+            return line
           }),
-          use: () => {},
         }),
       )
     }

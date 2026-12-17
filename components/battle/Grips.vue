@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // A weapon tile's toggles before its attack, as the sheet's weapon card has them. 5e: Two
 // hands, Thrown, Off-hand, Long range, Sneak Attack and the riders (Divine Smite, maneuvers,
-// Brutal Strike…; useDnd5eAttacks). Nimble: the optional extra die (Thunder Gauntlets) and
-// Zealot's mana (useNimbleActions). A toggle that can't go on now is greyed with why; a 5e
+// Brutal Strike…; useDnd5eAttacks). Nimble: the optional extra die (Thunder Gauntlets;
+// useNimbleActions). A toggle that can't go on now is greyed with why; a 5e
 // rider with a choice of damage type gets a select once on (as RiderPicks). In the
 // tile's popover and in ActionDetails.
 import type { BattleGrip } from '~/composables/useBattleActions'
