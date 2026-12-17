@@ -30,6 +30,9 @@ export function armorValue(formula: string, stats: NimbleSheet['stats']): number
   return total
 }
 
+/** Aura of Refuge: "Your shields gain +WIL armor". */
+const SHIELD_STAT = /\bYour shields gain \+(STR|DEX|INT|WIL) armor\b/
+
 /** An invention worn as armor says so in its ability text (Armor Prototype: "Armor: INT+DEX."). */
 const INVENTION_ARMOR = /^Armor: ([\dA-Z+]+)\./
 
@@ -136,6 +139,14 @@ export function wornArmor(
     const bonus = read(shield.item.name, shield.piece.formula)
     value += bonus
     parts.push(`${shield.item.name} ${sign(bonus)}`)
+    const refuge = sheet.abilities
+      .map((a) => [a, SHIELD_STAT.exec(a.desc)?.[1]] as const)
+      .find(([, stat]) => stat)
+    if (refuge) {
+      const more = sheet.stats[refuge[1] as keyof NimbleSheet['stats']]
+      value += more
+      parts.push(`${abilityBaseName(refuge[0].name)} ${sign(more)}`)
+    }
   }
   const extra =
     (ancestryBySlug(sheet.ancestrySlug)?.armor ?? 0) +

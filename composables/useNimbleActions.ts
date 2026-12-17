@@ -799,6 +799,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         prepaid.value += 1
         notes.push(`${own}: your next attack roll is free.`)
       }
+      if (temp || strike.test(a.desc) || /\(\d+\/(?:turn|round|encounter)\)/.test(a.desc)) continue
+      const rider = new RegExp(
+        `(?:^|[.!]\\s)((?:When(?:ever)? you ${name}\\b|You are [^.]* while ${name.replace(/e$/, '')}ing\\b)[^.]*\\.)`,
+      ).exec(a.desc)?.[1]
+      if (rider) notes.push(`${own}: ${rider}`)
     }
     return notes.length ? ` ${notes.join(' ')}` : ''
   }
