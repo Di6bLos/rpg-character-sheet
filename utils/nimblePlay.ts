@@ -2226,6 +2226,13 @@ export function spendPower(
   return `${n} ${r.diceName} ${diceWord(n)}: ${rolls.join(', ')} = ${total(rolls)}.${mishap} ${res.count} left.`
 }
 
+const MAXIMUM_JUDGMENT = /\bWhenever you are attacked, set a Judgment Die to its max\b/
+
+/** Maximum Judgment: being attacked while holding Judgment Dice still does something. */
+export function judgmentWhenHeld(sheet: NimbleSheet): boolean {
+  return hasText(sheet, MAXIMUM_JUDGMENT)
+}
+
 export function rollJudgment(
   sheet: NimbleSheet,
   level: number,
@@ -2235,9 +2242,7 @@ export function rollJudgment(
   const r = sheetResource(sheet, level)
   const res = sheet.resource
   if (r?.kind !== 'judgment') return ''
-  const maximum = sheet.abilities.find((a) =>
-    /\bWhenever you are attacked, set a Judgment Die to its max\b/.test(a.desc),
-  )
+  const maximum = sheet.abilities.find((a) => MAXIMUM_JUDGMENT.test(a.desc))
   const maxOne = () => {
     const low = res.rolls.indexOf(Math.min(...res.rolls))
     if (low < 0 || res.rolls[low] === r.die) return ''

@@ -35,6 +35,7 @@ import {
   furyMax,
   rageWhy,
   turnUsed,
+  judgmentWhenHeld,
 } from '~/utils/nimblePlay'
 import { ruleKey } from '~/utils/ruleTips'
 import { summonById } from '~/data/nimble/summons'
@@ -864,10 +865,14 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     if (r?.kind === 'judgment') {
       tile({
         key: 'res:judgment',
-        name: `Roll ${r.diceName} Dice`,
+        name:
+          res.rolls.length && judgmentWhenHeld(sheet.value)
+            ? 'Attacked: max a Judgment Die'
+            : `Roll ${r.diceName} Dice`,
         dice: `${r.roll}d${r.die}`,
         offTurn: true,
-        unavailable: res.rolls.length ? `${r.diceName} Dice held` : '',
+        unavailable:
+          res.rolls.length && !judgmentWhenHeld(sheet.value) ? `${r.diceName} Dice held` : '',
         use: sheet.value.ownDice
           ? () =>
               askDice(
