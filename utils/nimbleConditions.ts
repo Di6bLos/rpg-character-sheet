@@ -74,6 +74,7 @@ const STATUS_SPELL: Partial<Record<string, string>> = { Flying: 'Fly' }
 const ARMOR_PLUS = /\+(\d+) armor\b/
 const LVL_ARMOR = /\bLVL Armor\b/
 const MAX_ACTIONS = /\+(\d+) max actions?\b/
+const RAGE_SPEED = /\bWhile Raging, gain \+(\d+) speed\b/
 const SPEED_TIMES = /\b(\d+)× speed\b/
 const FLY_SPEED = /\bfly(?:ing)? speed of (\d+)\b/
 const CAN_FLY = /\byou can fly\b/
@@ -226,10 +227,17 @@ export function conditionMods(
   ]
   const hints = present.filter((s) => !applies.includes(s.name)).map((s) => `${s.name}: ${s.hint}`)
   const stats = statusStats(sheet)
-  const walk = Number.parseInt(sheet.speed, 10)
+  const raging = sheet.resource?.active
+    ? sheet.abilities.map((a) => RAGE_SPEED.exec(a.desc)).find(Boolean)
+    : null
+  const bonus = Number(raging?.[1] ?? 0)
+  const walk = Number.parseInt(sheet.speed, 10) + bonus
   const base = Number.isFinite(walk) ? walk * stats.speedTimes : walk
-  let speed: number | null = stats.speedTimes !== 1 && Number.isFinite(base) ? base : null
-  let speedNote = stats.speedNotes.join(' · ')
+  let speed: number | null =
+    (stats.speedTimes !== 1 || bonus) && Number.isFinite(base) ? base : null
+  let speedNote = [bonus ? `+${bonus} while Raging` : '', ...stats.speedNotes]
+    .filter(Boolean)
+    .join(' · ')
   if (has('Grappled') || has('Restrained')) {
     speed = 0
     speedNote = has('Grappled') ? 'Grappled: can’t move' : 'Restrained: can’t move'

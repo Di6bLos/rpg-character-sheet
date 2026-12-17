@@ -32,6 +32,8 @@ import {
   usedUpLabel,
   usableOffTurn,
   addDiceWhy,
+  furyMax,
+  rageWhy,
 } from '~/utils/nimblePlay'
 import { ruleKey } from '~/utils/ruleTips'
 import { summonById } from '~/data/nimble/summons'
@@ -358,7 +360,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     if (r.kind === 'crit') return { label: r.name, left: res.count ? 0 : 1, max: 1 }
     if (r.kind === 'uses')
       return { label: r.name, left: Math.max(0, r.max - res.count), max: r.max }
-    if (r.kind === 'judgment' || r.kind === 'rage')
+    if (r.kind === 'rage')
+      return { label: `${r.diceName} Dice`, left: res.rolls.length, max: furyMax(sheet.value) }
+    if (r.kind === 'judgment')
       return { label: `${r.diceName} Dice`, left: res.rolls.length, max: r.max }
     return { label: r.name, left: res.count, max: r.max }
   })
@@ -823,13 +827,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         name: r.name,
         actions: 1,
         detail: res.active ? `${r.name} again · +${fury} Fury` : `d${r.die} Fury Die`,
-        unavailable: waiting.value
-          ? 'Not your turn'
-          : sheet.value.uses['Rage@turn']?.used
-            ? 'Used this turn'
-            : nimble.left.value === 0
-              ? 'No actions left'
-              : '',
+        unavailable: rageWhy(sheet.value),
         use: sheet.value.ownDice
           ? () =>
               askDice(r.name, `Fury Dice you rolled (d${r.die})`, `${r.name} · 1 action`, (v) =>

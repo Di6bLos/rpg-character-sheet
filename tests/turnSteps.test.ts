@@ -114,6 +114,14 @@ describe('seatChange', () => {
     expect(seatChange(false, 'a', { inEncounter: true, awaitingInitiative: true })).toBeNull()
   })
 
+  it('joins with the Initiative rolled before the GM seated the hero', () => {
+    const rolled = { ...fighting, rolled: true }
+    expect(seatChange(false, 'a', rolled)).toBe('join')
+    expect(seatChange(undefined, 'a', rolled)).toBe('join')
+    expect(seatChange(undefined, 'a', { ...inA, rolled: true })).toBeNull()
+    expect(seatChange(undefined, 'b', { ...inA, rolled: true })).toBe('begin')
+  })
+
   it('on load, joins only when not in an encounter yet', () => {
     expect(seatChange(null, 'a', idle)).toBe('begin')
     expect(seatChange(undefined, 'a', idle)).toBe('begin')

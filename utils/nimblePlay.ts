@@ -983,10 +983,22 @@ function continueCasting(sheet: NimbleSheet, level: number): string {
   return ` ${spell} takes effect (${paid} action${paid === 1 ? '' : 's'} spent).${done}`
 }
 
+const TURN_TAKEN = 'Turn@encounter'
+
+export function initiativePending(sheet: NimbleSheet): boolean {
+  return (
+    sheet.initiative != null &&
+    !sheet.turnActive &&
+    !sheet.turnDone &&
+    !sheet.uses[TURN_TAKEN]?.used
+  )
+}
+
 export function startTurn(sheet: NimbleSheet, level: number): string {
   sheet.turnActive = true
   sheet.inEncounter = true
   sheet.turnDone = false
+  sheet.uses[TURN_TAKEN] = { used: 1 }
   refillTurn(sheet, level, false)
   const stolen = settleStolenAtStart(sheet)
   const intensify = sheet.resource.active && hasAbility(sheet, 'Intensifying Fury')
@@ -998,6 +1010,7 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
       : ` Intensifying Fury: ${addFury(sheet, level, 1)}`
   else if (enduring && sheet.ownDice) {
     sheet.resource.active = true
+    sheet.uses[RAGE_FED] = { used: 1 }
     fury = ' Enduring Rage: you Rage for free; roll your Fury Dice and add them.'
   } else if (enduring) fury = ` Enduring Rage: ${rage(sheet, level, true)}`
   const dazed = dazedAtTurnStart(sheet)
@@ -1014,6 +1027,7 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
 export function endTurn(sheet: NimbleSheet, level: number): string {
   sheet.turnActive = false
   sheet.turnDone = true
+  const idle = idleRage(sheet)
   // 1/turn abilities (not 1/round) can be used again on another creature's turn (Core p. 15).
   refillTurn(sheet, level, false)
   sheet.actionsSpent = 0
@@ -1026,7 +1040,7 @@ export function endTurn(sheet: NimbleSheet, level: number): string {
   const n = turnActions(sheet)
   const recharged = refillResource(sheet, level, 'turnEnd')
   const ended = endEffects(sheet, 'turnEnd') + clearConditionsAt(sheet, 'turnEnd')
-  return `End of turn: ${stolen ? `${n - sheet.actionsSpent} of ${n}` : `all ${n}`} actions back, reactions ready.${stolen}${recharged}${ended}`
+  return `End of turn: ${stolen ? `${n - sheet.actionsSpent} of ${n}` : `all ${n}`} actions back, reactions ready.${stolen}${recharged}${ended}${idle}`
 }
 
 export function furyMax(sheet: NimbleSheet): number {
@@ -1056,6 +1070,19 @@ function addFury(
   return `rolled ${rolled.join(', ')} (d${die})${dropped ? `, kept the best ${max}` : ''}; Fury ${total(kept)} on every STR attack.`
 }
 
+const RAGE_FED = 'Rage@fed'
+
+export function rageWhy(sheet: NimbleSheet): string {
+  if (!sheet.inEncounter) return ''
+  if (!sheet.turnActive) return 'Not your turn'
+  if (sheet.uses['Rage@turn']?.used) return 'Used this turn'
+  return actionsLeft(sheet) === 0 ? 'No actions left' : ''
+}
+
+export function feedRage(sheet: NimbleSheet): void {
+  if (sheet.resource.active) sheet.uses[RAGE_FED] = { used: 1 }
+}
+
 export function rage(
   sheet: NimbleSheet,
   level: number,
@@ -1065,7 +1092,8 @@ export function rage(
 ): string {
   const r = sheetResource(sheet, level)
   if (r?.kind !== 'rage') return ''
-  if (!free && sheet.uses['Rage@turn']?.used) return `${r.name}: already used this turn.`
+  const turn = !free && sheet.inEncounter
+  if (turn && sheet.uses['Rage@turn']?.used) return `${r.name}: already used this turn.`
   const count = sheet.abilities.some((a) => /Whenever you Rage, gain 2 Fury Dice/.test(a.desc))
     ? 2
     : 1
@@ -1073,7 +1101,8 @@ export function rage(
     return `${r.name}: roll ${count}d${r.die} and enter what you rolled.`
   const was = sheet.resource.active
   sheet.resource.active = true
-  if (!free) sheet.uses['Rage@turn'] = { ...sheet.uses['Rage@turn'], used: 1 }
+  sheet.uses[RAGE_FED] = { used: 1 }
+  if (turn) sheet.uses['Rage@turn'] = { ...sheet.uses['Rage@turn'], used: 1 }
   return `${was ? 'Rage again' : r.name}: ${addFury(sheet, level, count, rng, values)}`
 }
 
@@ -1082,7 +1111,17 @@ export function endRage(sheet: NimbleSheet): string {
   sheet.resource.active = false
   sheet.resource.rolls = []
   sheet.resource.dice = 0
+  delete sheet.uses[RAGE_FED]
   return 'Your Rage ends; its Fury Dice are lost.'
+}
+
+function idleRage(sheet: NimbleSheet): string {
+  if (!sheet.resource.active) return ''
+  const fed = sheet.rushed > 0 || !!sheet.uses[RAGE_FED]?.used
+  sheet.uses[RAGE_FED] = { used: 0 }
+  if (fed) return ''
+  endRage(sheet)
+  return ' A round without attacking or Raging: your Rage ends; its Fury Dice are lost.'
 }
 
 export function spendFury(sheet: NimbleSheet, index: number): string {
@@ -1190,7 +1229,8 @@ export function counterCost(text: string): CounterCost | undefined {
 export function stateNeeded(sheet: NimbleSheet, text: string): string {
   const body = text.replace(/^\s*\([^)]*\)\s*/, '')
   if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'
-  if (/^While Raging\b/.test(body) && !sheet.resource.active) return 'Only while Raging'
+  if (/^(?:(?:\d+ )?actions?: )?While Raging\b/i.test(body) && !sheet.resource.active)
+    return 'Only while Raging'
   if (/\bReaction \(when you would drop to 0 HP\)/.test(body) && sheet.hp > 0) return 'Only at 0 HP'
   return ''
 }

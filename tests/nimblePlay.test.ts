@@ -60,6 +60,10 @@ import {
   payBloodCast,
   payShadowExploit,
   rage,
+  rageWhy,
+  feedRage,
+  initiativePending,
+  stateNeeded,
   safeRest,
   spendFury,
   shadowExploitCost,
@@ -70,6 +74,7 @@ import {
   takeDamage,
   turnActions,
 } from '../utils/nimblePlay'
+import { conditionMods } from '../utils/nimbleConditions'
 import {
   NIMBLE_RULES_VERSION,
   defaultSheet,
@@ -492,6 +497,8 @@ describe('nimble turn tracker', () => {
       hero({
         classSlug: 'berserker',
         stats: { STR: 2, DEX: 1, INT: 0, WIL: 0 },
+        inEncounter: true,
+        turnActive: true,
         abilities: [
           { name: 'Rage', src: 'Berserker', desc: '(1/turn) Action: Roll a Fury Die.' },
           ...extra.map((name) => ({ name, src: 'Berserker', desc: '' })),
@@ -539,6 +546,107 @@ describe('nimble turn tracker', () => {
     enduring.dying = true
     expect(startTurn(enduring, 1)).toMatch(/Enduring Rage: Rage: rolled/)
     expect(enduring.uses['Rage@turn']).toBeUndefined()
+  })
+
+  const berserker = (patch: Partial<NimbleSheet> = {}) =>
+    hero({
+      classSlug: 'berserker',
+      stats: { STR: 2, DEX: 1, INT: 0, WIL: 0 },
+      abilities: [{ name: 'Rage', src: 'Berserker', desc: '(1/turn) Action: Roll a Fury Die.' }],
+      ...patch,
+    })
+
+  it('keeps Rage ready out of combat, where there are no turns to limit it', () => {
+    const sheet = berserker({ actionsSpent: 3 })
+    expect(rageWhy(sheet)).toBe('')
+    rage(sheet, 1, false, faces(4, 3))
+    expect(rageWhy(sheet)).toBe('')
+    expect(rage(sheet, 1, false, faces(4, 2))).toMatch(/^Rage again: rolled 2/)
+    expect(sheet.uses['Rage@turn']?.used).toBeFalsy()
+  })
+
+  it('limits Rage to 1/turn and an action on your turn in combat', () => {
+    expect(rageWhy(berserker({ inEncounter: true }))).toBe('Not your turn')
+    const sheet = berserker({ inEncounter: true, turnActive: true })
+    expect(rageWhy(sheet)).toBe('')
+    rage(sheet, 1, false, faces(4, 3))
+    expect(rageWhy(sheet)).toBe('Used this turn')
+    expect(rageWhy(berserker({ inEncounter: true, turnActive: true, actionsSpent: 3 }))).toBe(
+      'No actions left',
+    )
+  })
+
+  it('ends Rage after a round without attacking or Raging', () => {
+    const sheet = berserker({ inEncounter: true, turnActive: true })
+    rage(sheet, 1, false, faces(4, 3))
+    expect(endTurn(sheet, 1)).not.toMatch(/Rage ends/)
+    startTurn(sheet, 1)
+    sheet.rushed = 1
+    expect(endTurn(sheet, 1)).not.toMatch(/Rage ends/)
+    expect(sheet.resource.active).toBe(true)
+    feedRage(sheet)
+    startTurn(sheet, 1)
+    expect(endTurn(sheet, 1)).not.toMatch(/Rage ends/)
+    startTurn(sheet, 1)
+    expect(endTurn(sheet, 1)).toMatch(/without attacking or Raging: your Rage ends/)
+    expect(sheet.resource).toMatchObject({ active: false, rolls: [] })
+  })
+
+  it('keeps Rage through a Manual dice Enduring Rage turn without an attack', () => {
+    const sheet = berserker({
+      inEncounter: true,
+      ownDice: true,
+      dying: true,
+      hp: 0,
+      abilities: [
+        { name: 'Rage', src: 'Berserker', desc: '(1/turn) Action: Roll a Fury Die.' },
+        { name: 'Enduring Rage', src: 'Berserker', desc: '' },
+      ],
+    })
+    startTurn(sheet, 4)
+    expect(sheet.resource.active).toBe(true)
+    expect(endTurn(sheet, 4)).not.toMatch(/Rage ends/)
+    expect(sheet.resource.active).toBe(true)
+  })
+
+  it('gates "Action: While Raging" uses (You’re Next!) on Rage', () => {
+    const text = 'Action: While Raging, make a Might skill check to demoralize an enemy.'
+    expect(stateNeeded(berserker(), text)).toBe('Only while Raging')
+    const raging = berserker()
+    raging.resource.active = true
+    expect(stateNeeded(raging, text)).toBe('')
+  })
+
+  it('adds Onslaught’s +2 speed only while Raging', () => {
+    const onslaught = {
+      name: 'Onslaught',
+      src: 'Red Mist',
+      desc: 'While Raging, gain +2 speed. (1/round) You may move for free.',
+    }
+    const sheet = berserker({ speed: '6', abilities: [onslaught] })
+    expect(conditionMods(sheet).speed).toBeNull()
+    sheet.resource.active = true
+    expect(conditionMods(sheet).speed).toBe(8)
+    sheet.conditions = ['Slowed']
+    expect(conditionMods(sheet).speed).toBe(4)
+  })
+
+  it('holds an own-fight Initiative for the GM only until a turn of that fight is played', () => {
+    const sheet = berserker()
+    beginEncounter(sheet)
+    expect(initiativePending(sheet)).toBe(false)
+    rollInitiative(sheet, 1, faces(20, 12))
+    expect(initiativePending(sheet)).toBe(true)
+    startTurn(sheet, 1)
+    expect(initiativePending(sheet)).toBe(false)
+    endTurn(sheet, 1)
+    newRound(sheet, 1)
+    expect(initiativePending(sheet)).toBe(false)
+    beginEncounter(sheet)
+    rollInitiative(sheet, 1, faces(20, 9))
+    expect(initiativePending(sheet)).toBe(true)
+    endEncounter(sheet, 1)
+    expect(initiativePending(sheet)).toBe(false)
   })
 
   it('drops the highest die for each Rushed Attack', () => {
@@ -1060,7 +1168,7 @@ describe('limited-use abilities', () => {
       'B@encounter#2': { used: 1 },
       'C@rest': { used: 3 },
     })
-    const used = (sheet: NimbleSheet) => Object.values(sheet.uses).map((u) => u.used)
+    const used = (sheet: NimbleSheet) => Object.keys(spent()).map((k) => sheet.uses[k]?.used)
     const turn = hero({ uses: spent() })
     startTurn(turn, 1)
     expect(used(turn)).toEqual([0, 1, 1, 3])
