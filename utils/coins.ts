@@ -124,25 +124,11 @@ export function priceText(cp: number, system: GameSystem): string {
   return coinsLabel(cpToCoins(n, system), system)
 }
 
-/** Carries 10 cp into 1 sp and 10 sp into 1 gp, so a share reads "8 gp 3 sp", not "5 gp 33 sp". */
-function tidy(coins: Coins): Coins {
-  const out: Coins = { ...coins }
-  const carry = (from: CoinKey, to: CoinKey) => {
-    const n = num(out[from])
-    if (n < 10) return
-    out[to] = num(out[to]) + Math.floor(n / 10)
-    out[from] = n % 10
-    if (!out[from]) delete out[from]
-  }
-  carry('cp', 'sp')
-  carry('sp', 'gp')
-  return out
-}
-
 /**
  * Splits a pot among `n` heroes as evenly as it goes. Each coin is split from the largest
  * down; what doesn't divide is broken into the next smaller coin (pp → gp, gp → sp, ep → sp,
- * sp → cp), so big coins stay big. What's left of the copper (fewer than `n`) is `leftover`.
+ * sp → cp), so big coins stay big. Coins are never traded up: 100 sp and 600 cp among 2 is
+ * 50 sp 300 cp each. What's left of the copper (fewer than `n`) is `leftover`.
  * 100 gp among 3 is 33 gp 3 sp 3 cp each and 1 cp left over.
  */
 export function splitCoins(
@@ -165,7 +151,7 @@ export function splitCoins(
     carryCp += (have - share * n) * d.cp
   }
   const leftover: Coins = carryCp ? { cp: carryCp } : {}
-  return { each: tidy(each), leftover }
+  return { each, leftover }
 }
 
 /** Splits a stack of `qty` among `n`: what each gets and how many are left over. */
