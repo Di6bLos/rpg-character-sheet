@@ -32,6 +32,7 @@ import {
   usedUpLabel,
   usableOffTurn,
   addDiceWhy,
+  furyPick,
 } from '~/utils/nimblePlay'
 import { ruleKey } from '~/utils/ruleTips'
 import { summonById } from '~/data/nimble/summons'
@@ -687,6 +688,16 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         armorWhy: a.armorWhy,
         unavailable: a.why,
         use: a.run,
+        ...(a.rush
+          ? {
+              amount: {
+                ...a.rush,
+                min: 0,
+                label: 'Shadow Rush: minions that deal their max, then die',
+                show: `${a.rush.at} rush`,
+              },
+            }
+          : {}),
         ...(a.summon ? up({ summon: a.summon }) : {}),
       })),
       ...nimble.attackAbilities.value.map((a) => ({
@@ -801,6 +812,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
    * powered tile (`manaDice`), since readying is no action of its own; counting the pool up or
    * down by hand stays in the hero column.
    */
+  /** How many Fury Dice the Spend tile expends at once. */
+  const furyCount = useState(`nimble-fury-spend-${draft.value.id}`, () => 1)
   const resourceTiles = computed<BattleTile[]>(() => {
     const r = nimble.resource.value
     const res = sheet.value.resource
@@ -844,23 +857,52 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           offTurn: true,
           use: nimble.endRage,
         })
-      if (res.rolls.length)
+      if (res.rolls.length) {
+        // "1 or more" / "any number of" Fury Dice in one use; the stepper sets how many, and the
+        // picks say which: the lowest (only the count matters) or the highest (Death Blow, Stone).
+        const n = Math.max(1, Math.min(res.rolls.length, furyCount.value))
+        const valuesOf = (highest: boolean) =>
+          furyPick(sheet.value, n, highest).map((i) => res.rolls[i])
+        const low = valuesOf(false)
+        const high = valuesOf(true)
+        const same = low.join() === high.join()
         tile({
           key: 'res:fury',
-          name: `Spend a ${r.diceName} Die`,
+          name: `Spend ${r.diceName} Dice`,
           kind: 'reaction',
           group: 'react',
           offTurn: true,
           detail: 'That all you got?!',
-          desc: 'Spend it: That all you got?! (−STR+DEX damage when attacked)',
-          choices: res.rolls.map((v, i) => ({
-            key: String(i),
-            label: `The ${v}`,
-            unavailable: '',
-            use: () => nimble.spendFury(i),
-          })),
-          use: () => {},
+          desc: 'Spend 1 or more: That all you got?! (−STR+DEX damage each when attacked)',
+          amount: {
+            at: n,
+            min: 1,
+            max: res.rolls.length,
+            set: (x) => (furyCount.value = Math.max(1, Math.floor(x) || 1)),
+            label: `${r.diceName} Dice to spend`,
+            show: `×${n}`,
+          },
+          ...(same
+            ? {}
+            : {
+                choices: [
+                  {
+                    key: 'low',
+                    label: `The lowest: ${low.join(', ')}`,
+                    unavailable: '',
+                    use: () => nimble.spendFuryDice(n, false),
+                  },
+                  {
+                    key: 'high',
+                    label: `The highest: ${high.join(', ')}`,
+                    unavailable: '',
+                    use: () => nimble.spendFuryDice(n, true),
+                  },
+                ],
+              }),
+          use: () => nimble.spendFuryDice(n, false),
         })
+      }
     }
     if (r?.kind === 'judgment') {
       tile({

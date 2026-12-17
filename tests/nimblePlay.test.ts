@@ -62,6 +62,8 @@ import {
   rage,
   safeRest,
   spendFury,
+  spendFuryDice,
+  furyPick,
   shadowExploitCost,
   spellActions,
   spendActions,
@@ -519,6 +521,13 @@ describe('nimble turn tracker', () => {
       },
     )
     expect(spendFury(sheet, 0)).toBe('Spent a Fury Die (4): reduce the damage by 7. 1 left.')
+    sheet.resource.rolls = [3, 1, 4]
+    expect(furyPick(sheet, 2, true)).toEqual([2, 0])
+    expect(furyPick(sheet, 2, false)).toEqual([1, 0])
+    expect(spendFuryDice(sheet, furyPick(sheet, 2, true))).toBe(
+      'Spent 2 Fury Dice (4, 3): reduce the damage by 13. 1 left.',
+    )
+    expect(sheet.resource.rolls).toEqual([1])
     expect(newEncounter(sheet, 1)).toBeTruthy()
     expect(sheet.resource).toMatchObject({ active: false, rolls: [] })
 

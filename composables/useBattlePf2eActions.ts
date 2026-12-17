@@ -348,8 +348,21 @@ export function useBattlePf2eActions(options: { onResult?: (message: string) => 
       name: s.name,
       kind: 'spell' as const,
       group: 'attack' as const,
-      tierLabel: s.group,
-      detail: s.line,
+      tierLabel: s.ranks ? `Rank ${s.ranks.at}` : s.group,
+      detail: s.summary || s.line,
+      ...(s.ranks
+        ? {
+            castWith: {
+              options: s.ranks.options.map((o) => ({
+                key: String(o.rank),
+                label: `Rank ${o.rank} slot (${o.left} left)${o.heightened ? '' : ', not heightened'}`,
+              })),
+              at: String(s.ranks.at),
+              short: `R${s.ranks.at}`,
+              set: (k: string) => s.ranks!.set(Number(k)),
+            },
+          }
+        : {}),
       desc: s.text.replace(/\*\*|_|#+ /g, '').slice(0, 280),
       offTurn: false,
       unavailable: canEdit.value ? s.why : 'Read only',

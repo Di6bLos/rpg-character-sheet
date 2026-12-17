@@ -14,6 +14,7 @@ import {
   addSummon,
   availableSummons,
   commandMinions,
+  shadowRushMax,
   companionAttack,
   dismissSummon,
   minionCount,
@@ -91,6 +92,37 @@ describe('shadow minions', () => {
     expect(commandMinions(sheet, 5, faces(10, 7, 1))).toBe(
       'Minions attack (Reach 6, d10): 7, miss = 7 damage.',
     )
+  })
+
+  it('Shadow Rush: the chosen minions deal their max, then die; the rest roll', () => {
+    const sheet = shadowmancer()
+    sheet.abilities.push({
+      name: 'Shadow Rush',
+      src: 'Class',
+      desc: 'When your shadow minions attack, instead of rolling damage, you may have any of them deal the max amount, then die.',
+    })
+    for (let i = 0; i < 3; i++) addSummon(sheet, 5, 'shadow-minion')
+    expect(shadowRushMax(sheet)).toBe(3)
+    expect(commandMinions(sheet, 5, faces(12, 7), { armor: 'none' }, 2)).toBe(
+      'Minions attack (Reach 2, d12): 12 (rush), 12 (rush), 7 = 31 damage. Shadow Rush: 2 minions deal 12 each, then die.',
+    )
+    expect(minionCount(sheet)).toBe(1)
+    expect(shadowRushMax(shadowmancer())).toBe(0)
+  })
+
+  it('Shadow Rush with own dice: says what the rushers deal and what to roll', () => {
+    const sheet = shadowmancer()
+    sheet.ownDice = true
+    sheet.abilities.push({
+      name: 'Shadow Rush',
+      src: 'Class',
+      desc: 'When your shadow minions attack, instead of rolling damage, you may have any of them deal the max amount, then die.',
+    })
+    for (let i = 0; i < 2; i++) addSummon(sheet, 5, 'shadow-minion')
+    expect(commandMinions(sheet, 5, Math.random, { armor: 'none' }, 1)).toMatch(
+      /Shadow Rush: 1 minion deals 12, then dies \(12 damage\)\. roll 1d12 for each of 1 minion yourself/,
+    )
+    expect(minionCount(sheet)).toBe(1)
   })
 
   it('summons another on a max roll with Swarming Shadows, even past the cap', () => {

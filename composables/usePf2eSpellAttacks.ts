@@ -18,6 +18,18 @@ export interface Pf2eSpellAttack {
   text: string
   why: string
   cast: () => void
+  /** What it rolls and does at the rank it's cast at (`spellSummary`), heightening included. */
+  summary?: string
+  /**
+   * A spontaneous caster's slot ranks to cast it from (its own rank or higher, with slots left):
+   * `at` is the one picked, the same pick as the Spells panel's select; `heightened` is false
+   * where a non-signature spell goes off at its own rank (p. 297).
+   */
+  ranks?: {
+    options: { rank: number; left: number; heightened: boolean }[]
+    at: number
+    set: (rank: number) => void
+  }
   /** Manual dice: what the cast still needs typed, or ''; `typed` gives it. */
   prompt: string
   typed: (values: number[]) => void

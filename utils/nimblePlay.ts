@@ -1086,10 +1086,31 @@ export function endRage(sheet: NimbleSheet): string {
 }
 
 export function spendFury(sheet: NimbleSheet, index: number): string {
-  const value = sheet.resource.rolls[index]
-  if (value === undefined) return ''
-  sheet.resource.rolls = sheet.resource.rolls.filter((_, i) => i !== index)
+  return spendFuryDice(sheet, [index])
+}
+
+/**
+ * Indices of `count` held Fury Dice, the lowest or the highest first: That all you got?! and
+ * Bloodlust count dice, Death Blow and Stone's Resilience count their values.
+ */
+export function furyPick(sheet: NimbleSheet, count: number, highest: boolean): number[] {
+  return sheet.resource.rolls
+    .map((v, i) => ({ v, i }))
+    .sort((a, b) => (highest ? b.v - a.v : a.v - b.v) || a.i - b.i)
+    .slice(0, Math.max(0, count))
+    .map((x) => x.i)
+}
+
+/** Expends the held Fury Dice at `indices` ("1 or more", "any number of"), all in one use. */
+export function spendFuryDice(sheet: NimbleSheet, indices: number[]): string {
+  const rolls = sheet.resource.rolls
+  const picked = [...new Set(indices)].filter((i) => rolls[i] !== undefined)
+  if (!picked.length) return ''
+  const values = picked.map((i) => rolls[i]!)
+  sheet.resource.rolls = rolls.filter((_, i) => !picked.includes(i))
   sheet.resource.dice = sheet.resource.rolls.length
+  const n = values.length
+  const sum = total(values)
   const uses: string[] = []
   const stone = hasText(
     sheet,
@@ -1097,15 +1118,17 @@ export function spendFury(sheet: NimbleSheet, index: number): string {
   )
   if (hasText(sheet, /\bexpend 1 or more Fury Dice to reduce the damage taken by STR\+DEX\b/))
     uses.push(
-      `reduce the damage by ${Math.max(0, sheet.stats.STR + sheet.stats.DEX) + (stone ? value : 0)}`,
+      `reduce the damage by ${n * Math.max(0, sheet.stats.STR + sheet.stats.DEX) + (stone ? sum : 0)}`,
     )
   if (hasText(sheet, /\bExpend 1 or more Fury Dice on your turn, move DEX spaces per die\b/))
-    uses.push(`move ${Math.max(0, sheet.stats.DEX)} spaces for free`)
+    uses.push(`move ${n * Math.max(0, sheet.stats.DEX)} spaces for free`)
   if (
     hasText(sheet, /\bAfter you deal damage from a crit, you may expend any number of Fury Dice\b/)
   )
-    uses.push(`after a crit, deal ${2 * value} more damage (Death Blow)`)
-  return `Spent a Fury Die (${value})${uses.length ? `: ${uses.join(', or ')}` : ''}. ${sheet.resource.rolls.length} left.`
+    uses.push(`after a crit, deal ${2 * sum} more damage (Death Blow)`)
+  const head =
+    n === 1 ? `Spent a Fury Die (${values[0]})` : `Spent ${n} Fury Dice (${values.join(', ')})`
+  return `${head}${uses.length ? `: ${uses.join(', or ')}` : ''}. ${sheet.resource.rolls.length} left.`
 }
 
 export function initiativeActions(total: number, natural: number, max: number): number {

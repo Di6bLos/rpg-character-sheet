@@ -33,6 +33,7 @@ type Need =
   | 'dice'
   | 'limit'
   | 'single'
+  | 'amount'
 
 interface Play {
   name: string
@@ -102,7 +103,7 @@ function sheetPlays(sheet: NimbleSheet): Play[] {
   for (const e of nimble.effects.value) add(e.source, 'effect')
   for (const m of nimble.malfunctions.value)
     if (m.on || sheet.ownDice) add(`${m.name}: ${m.label}`, 'malfunction')
-  for (const a of summons.summonAttacks.value) add(a.name, 'summon attack')
+  for (const a of summons.summonAttacks.value) add(a.name, 'summon attack', [!!a.rush && 'amount'])
   for (const r of ABILITY_ROLLS)
     if (
       sheet.abilities.some((a) => abilityBaseName(a.name) === r.ability) &&
@@ -114,6 +115,8 @@ function sheetPlays(sheet: NimbleSheet): Play[] {
   // Readying Mana Dice is no action of its own: each powered weapon and invention above carries
   // the stepper ('manaDice'), so the resource itself has no tile.
   if (r?.kind === 'rage') add(r.name, 'resource')
+  if (r?.kind === 'rage' && sheet.resource.rolls.length)
+    add(`Spend ${r.diceName} Dice`, 'resource', ['amount'])
   if (r?.kind === 'judgment') add(`Roll ${r.diceName} Dice`, 'resource')
   return out
 }
@@ -147,6 +150,8 @@ function hasNeed(t: BattleTile, need: Need): boolean {
       return t.group === 'attack' && t.detail.includes('1/turn')
     case 'single':
       return t.group === 'attack'
+    case 'amount':
+      return step(t, 'amount')
   }
 }
 
@@ -335,8 +340,26 @@ describe('the new board tiles do what the sheet did', () => {
       tile('Rage').use()
       expect(sheet.resource.active).toBe(true)
       expect(tile('End Rage').unavailable).toBe('')
-      tile('Spend a Fury Die').choices![0]!.use()
+      tile('Spend Fury Dice').use()
       expect(sheet.resource.rolls).toHaveLength(0)
+    })
+  })
+
+  it('spends several Fury Dice at once from the tile stepper, lowest or highest', () => {
+    const sheet = hero('berserker', 2)
+    sheet.resource.active = true
+    sheet.resource.rolls = [2, 4, 1]
+    sheet.resource.dice = 3
+    onBoard(sheet, 2, (tile) => {
+      const step = tileSteps(tile('Spend Fury Dice')).find((x) => x.key === 'amount')!
+      expect(step).toMatchObject({ text: '×1', min: 1, top: 3 })
+      step.set(5)
+      expect(tile('Spend Fury Dice').amount!.at).toBe(3)
+      tileSteps(tile('Spend Fury Dice'))[0]!.set(2)
+      const picks = tile('Spend Fury Dice').choices!
+      expect(picks.map((c) => c.label)).toEqual(['The lowest: 1, 2', 'The highest: 4, 2'])
+      picks[1]!.use()
+      expect(sheet.resource.rolls).toEqual([1])
     })
   })
 

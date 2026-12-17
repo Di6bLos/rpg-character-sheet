@@ -605,28 +605,57 @@ export function minionCritTriggers(sheet: NimbleSheet, level: number): string[] 
   ].filter(Boolean)
 }
 
+const SHADOW_RUSH =
+  /\bWhen your shadow minions attack, instead of rolling damage, you may have any of them deal the max amount, then die\b/
+
+/** Shadow Rush: how many shadow minions may deal their max and die this command (0 without it). */
+export function shadowRushMax(sheet: NimbleSheet): number {
+  if (!sheet.abilities.some((a) => SHADOW_RUSH.test(a.desc))) return 0
+  return sheet.summons.filter((s) => s.def === 'shadow-minion').length
+}
+
+/**
+ * Commands the minions: each rolls its die (a 1 misses), the Greater Shadow its dice. With
+ * Shadow Rush, `rush` of the shadow minions deal their max instead of rolling, then die.
+ */
 export function commandMinions(
   sheet: NimbleSheet,
   level: number,
   rng: Rng = Math.random,
   armor: ArmorContext = { armor: 'none' },
+  rush = 0,
 ): string {
   const def = summonById('shadow-minion')!
   const stats = summonStats(sheet, level, def)
-  const minions = sheet.summons.filter((s) => COMMANDED.includes(s.def))
+  const rushers = sheet.summons
+    .filter((s) => s.def === 'shadow-minion')
+    .slice(0, Math.max(0, Math.min(rush, shadowRushMax(sheet))))
+  const rushIds = rushers.map((s) => s.id)
+  const minions = sheet.summons.filter((s) => COMMANDED.includes(s.def) && !rushIds.includes(s.id))
   const greater = sheet.summons.find((s) => s.def === 'greater-shadow')
-  if (!minions.length && !greater) return ''
+  if (!minions.length && !greater && !rushers.length) return ''
   if (sheet.uses['Command minions@turn']?.used)
     return 'You already commanded your minions this turn.'
   sheet.uses['Command minions@turn'] = { ...sheet.uses['Command minions@turn'], used: 1 }
+  const rushed = rushers.length ? armorHit(stats.die, 0, armor).damage : 0
+  remove(sheet, rushIds)
+  const rushNote = rushers.length
+    ? rushers.length === 1
+      ? `Shadow Rush: 1 minion deals ${stats.die}, then dies`
+      : `Shadow Rush: ${rushers.length} minions deal ${stats.die} each, then die`
+    : ''
   if (sheet.ownDice) {
     const big = greater
       ? ` and ${5 + Math.max(0, (greater.tier ?? 4) - 4)}d${stats.die} for the ${greater.name}`
       : ''
-    return `Minions attack (Reach ${stats.reach}): roll 1d${stats.die} for each of ${minions.length} minion${minions.length === 1 ? '' : 's'}${big} yourself; a 1 misses.${minionCritTriggers(sheet, level).length ? ' Tap It crit for each max roll.' : ''}${armorRule(armor)}`
+    const rolled =
+      minions.length || greater
+        ? ` roll 1d${stats.die} for each of ${minions.length} minion${minions.length === 1 ? '' : 's'}${big} yourself; a 1 misses.${minionCritTriggers(sheet, level).length ? ' Tap It crit for each max roll.' : ''}`
+        : ''
+    return `Minions attack (Reach ${stats.reach}):${rushNote ? ` ${rushNote} (${rushed * rushers.length} damage${armorLabel(armor)}).` : ''}${rolled}${armorRule(armor)}`
   }
-  const parts: string[] = []
-  let total = 0
+  const parts: string[] = rushers.map(() => `${rushed} (rush)`)
+  let total = rushed * rushers.length
   let crits = 0
   for (let i = 0; i < minions.length; i++) {
     const r = rollMinion(stats.die, rng)
@@ -649,7 +678,7 @@ export function commandMinions(
   }
   const after = crits ? minionCrits(sheet, level, crits) : []
   const reach = `Reach ${stats.reach}, d${stats.die}`
-  return `Minions attack (${reach}): ${parts.join(', ')} = ${total} damage${armorLabel(armor)}.${after.length ? ` ${after.join(' ')}` : ''}`
+  return `Minions attack (${reach}): ${parts.join(', ')} = ${total} damage${armorLabel(armor)}.${rushNote ? ` ${rushNote}.` : ''}${after.length ? ` ${after.join(' ')}` : ''}`
 }
 
 export function spiritDie(sheet: NimbleSheet, level: number, tier: number | undefined): number {

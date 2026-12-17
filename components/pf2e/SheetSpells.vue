@@ -38,7 +38,13 @@ import {
   spellNumbers,
   spontaneousRank,
 } from '~/utils/pf2eSpells'
-import { attackCount, defaultActions, effectValue, spellRules } from '~/utils/pf2eSpellRules'
+import {
+  attackCount,
+  defaultActions,
+  effectValue,
+  spellRules,
+  spellSummary,
+} from '~/utils/pf2eSpellRules'
 import { type AllyEffect, pf2eAllyEffect } from '~/utils/allyEffects'
 import { readCost } from '~/utils/pf2eAbilityRules'
 import { loreHtml } from '~/utils/loreText'
@@ -324,6 +330,8 @@ const spellAttacks = computed<Pf2eSpellAttack[]>(() => {
     key: string,
     castIt: () => void,
     blockedExtra = '',
+    rank?: number,
+    ranks?: Pf2eSpellAttack['ranks'],
   ) => {
     const def = byId.value.get(ref.id)
     if (!def) return
@@ -346,12 +354,22 @@ const spellAttacks = computed<Pf2eSpellAttack[]>(() => {
       text: def.text,
       why: blockedExtra || castWhy(def),
       cast: castIt,
+      ...(rank
+        ? {
+            summary: spellSummary(def, {
+              rank,
+              actions: actionsOf(def),
+              targets: targetsFor.value[def.id],
+            }),
+          }
+        : {}),
+      ...(ranks && ranks.options.length > 1 ? { ranks } : {}),
       prompt: typedRoll.prompt(key),
       typed: typedRoll.submit,
     })
   }
   for (const c of sc.value?.cantrips ?? [])
-    add(c, 'Cantrip', `spell:${c.id}`, () => castOwnCantrip(c))
+    add(c, 'Cantrip', `spell:${c.id}`, () => castOwnCantrip(c), '', heightenedRank(level.value))
   if (sc.value?.kind === 'spontaneous')
     for (const x of sc.value.spells)
       add(
@@ -360,13 +378,27 @@ const spellAttacks = computed<Pf2eSpellAttack[]>(() => {
         `spell:${x.id}`,
         () => castFromSlot(x),
         castRanks(x).length ? '' : 'No slots left',
+        spontaneousRank(x, castRank(x)),
+        {
+          options: castRanks(x).map((o) => ({
+            ...o,
+            heightened: spontaneousRank(x, o.rank) === o.rank,
+          })),
+          at: castRank(x),
+          set: (r: number) => (castAt.value = { ...castAt.value, [x.id]: r }),
+        },
       )
   else
     for (const r of ranks.value)
       (r.prepared ?? []).forEach((p, i) => {
         if (p.id && !p.cast)
-          add({ id: p.id, name: nameOf(p.id) ?? '' }, `Rank ${r.rank}`, `slot:${r.rank}:${i}`, () =>
-            castFromPrepared(r.rank, i, p.id),
+          add(
+            { id: p.id, name: nameOf(p.id) ?? '' },
+            `Rank ${r.rank}`,
+            `slot:${r.rank}:${i}`,
+            () => castFromPrepared(r.rank, i, p.id),
+            '',
+            r.rank,
           )
       })
   if (!props.archetype)
@@ -377,6 +409,7 @@ const spellAttacks = computed<Pf2eSpellAttack[]>(() => {
         `spell:${f.id}`,
         () => castFocusSpell(f),
         !cantripIds.value.has(f.id) && sheet.value.focus.current < 1 ? 'No Focus Points' : '',
+        heightenedRank(level.value),
       )
   return out
 })

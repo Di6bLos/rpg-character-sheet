@@ -83,6 +83,8 @@ import {
   orderUpgradeNote,
   endRage,
   spendFury,
+  spendFuryDice,
+  furyPick,
   usedUpLabel,
   initiativeShift,
   initiativeShiftReady,
@@ -1498,6 +1500,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       act(rage(sheet.value, draft.value.level, true, Math.random, values)),
     endRage: () => canEdit.value && act(endRage(sheet.value)),
     spendFury: (index: number) => canEdit.value && act(spendFury(sheet.value, index)),
+    spendFuryDice: (count: number, highest: boolean) =>
+      canEdit.value && act(spendFuryDice(sheet.value, furyPick(sheet.value, count, highest))),
     rollJudgment: (values?: number[]) =>
       canEdit.value && act(rollJudgment(sheet.value, draft.value.level, Math.random, values)),
     expendJudgment: () => canEdit.value && act(expendJudgment(sheet.value)),

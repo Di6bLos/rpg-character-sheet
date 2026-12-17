@@ -9,6 +9,7 @@ import {
   addSummon,
   availableSummons,
   commandMinions,
+  shadowRushMax,
   companionAttack,
   companionBlocked,
   dismissSummon,
@@ -125,11 +126,20 @@ export function useNimbleSummons(options: NimbleResultOptions = {}) {
 
   const commandUsed = computed(() => !!sheet.value.uses['Command minions@turn']?.used)
 
+  /** Shadow Rush: how many shadow minions deal their max and die on the next command. */
+  const rushing = useState(`nimble-shadow-rush-${draft.value.id}`, () => 0)
+  const rushMax = computed(() => shadowRushMax(sheet.value))
+  const rush = computed(() => Math.min(rushing.value, rushMax.value))
+  function setRush(n: number) {
+    rushing.value = Math.max(0, Math.min(rushMax.value, Math.floor(n) || 0))
+  }
+
   const command = run(() => {
     if (commandUsed.value) return report('You already commanded your minions this turn.')
     if (left.value < 1) return report(NO_ACTIONS)
-    const commanded = minions.value
-    act(commandMinions(sheet.value, level.value, Math.random, armorOf('')), 1)
+    const commanded = minions.value - rush.value
+    act(commandMinions(sheet.value, level.value, Math.random, armorOf(''), rush.value), 1)
+    rushing.value = 0
     if (sheet.value.ownDice) critReady.value = { ...critReady.value, minions: commanded }
   })
 
@@ -156,6 +166,8 @@ export function useNimbleSummons(options: NimbleResultOptions = {}) {
       critBy?: string[]
       critReady?: boolean
       crit?: () => void
+      /** Shadow Rush: minions that deal their max and die instead of rolling (0 up to `max`). */
+      rush?: { at: number; max: number; set: (n: number) => void }
     }[] = []
     if (minions.value) {
       const stats = summonStats(sheet.value, level.value, summonById('shadow-minion')!)
@@ -165,7 +177,14 @@ export function useNimbleSummons(options: NimbleResultOptions = {}) {
         name: `Command ${minions.value > 1 ? plural(custom || 'shadow minion') : custom || 'shadow minion'}`,
         who: '',
         summon: 'shadow-minion',
-        dmg: `${minions.value}× 1d${stats.die}`,
+        dmg: rush.value
+          ? [
+              minions.value > rush.value ? `${minions.value - rush.value}× 1d${stats.die}` : '',
+              `${rush.value}× ${stats.die} (rush)`,
+            ]
+              .filter(Boolean)
+              .join(' + ')
+          : `${minions.value}× 1d${stats.die}`,
         props: `${stats.damageType} · each moves 6 then attacks · Reach ${stats.reach} · a 1 misses, no crits`,
         cost: '1 action · 1/turn',
         why: offTurn.value
@@ -176,6 +195,7 @@ export function useNimbleSummons(options: NimbleResultOptions = {}) {
               ? 'No actions left'
               : '',
         run: command,
+        ...(rushMax.value ? { rush: { at: rush.value, max: rushMax.value, set: setRush } } : {}),
         critBy: minionCritTriggers(sheet.value, level.value),
         critReady: (critReady.value.minions ?? 0) > 0,
         /** Once per minion commanded this turn that rolled its max. */
