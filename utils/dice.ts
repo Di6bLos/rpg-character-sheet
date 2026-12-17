@@ -359,6 +359,8 @@ export interface NimbleRollRules {
   noMiss?: boolean
   /** The Primary Die crits this much below its max too (Heads I Win: 1). */
   critRange?: number
+  /** Added to the Primary Die after a natural 1 misses (Juggernaut, Unerring Judgment); its max crits. */
+  primaryPlus?: number
 }
 
 function nimbleRoll(
@@ -407,11 +409,12 @@ function nimbleRoll(
     showDice({ ...shown, explosions: [], extra: null, total: 0, miss: true, crit: false })
     return { miss: true, crit: false, total: 0, bonus: 0, dice: kept }
   }
-  let total = kept.reduce((sum, v) => sum + v, 0) + bump
+  const plus = Math.min(Math.max(0, Math.floor(rules.primaryPlus ?? 0)), expr.sides - first)
+  let total = kept.reduce((sum, v) => sum + v, 0) + bump + plus
   const explosions: number[] = []
   // "When you crit, roll the Primary Die again" (Core p. 13), however the crit came.
   const anyMax = !!rules.critOnAnyMax && kept.some((v) => v === expr.sides)
-  const wide = first >= expr.sides - Math.max(0, rules.critRange ?? 0) && expr.sides > 1
+  const wide = first + plus >= expr.sides - Math.max(0, rules.critRange ?? 0) && expr.sides > 1
   let last = anyMax || wide ? expr.sides : first
   while (last === expr.sides && !rules.noCrit) {
     last = rollDie(expr.sides, rng)

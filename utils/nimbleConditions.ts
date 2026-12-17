@@ -157,6 +157,8 @@ export function heroArmor(
 
 export interface ConditionMods {
   disadvantage: number
+  /** The advantage counted against `disadvantage` (Invisible, Helped, True Strike, Condemned, the GM's). */
+  advantage: number
   /** Conditions behind `disadvantage`, by name ("Invisible (advantage)" counts against it). */
   reasons: string[]
   notes: string[]
@@ -265,7 +267,8 @@ export function conditionMods(
       .filter(Boolean)
       .join(' · ')
   const incapacitated = INCAPACITATED.find(has) ?? ''
-  return { disadvantage, reasons, notes, hints, incapacitated, speed, speedNote }
+  const advantage = (has('Invisible') ? 1 : 0) + helped + strike + targetAdvantage + granted
+  return { disadvantage, advantage, reasons, notes, hints, incapacitated, speed, speedNote }
 }
 
 /** An attack's net odds as the attack cards show them: "+2 disadvantage", "+1 advantage" or ''. */

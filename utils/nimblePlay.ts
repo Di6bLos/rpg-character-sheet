@@ -2187,19 +2187,31 @@ export function spendResourceMove(
   name: string,
   rng: Rng = Math.random,
 ): string {
+  return resourceMove(sheet, level, name, rng).message
+}
+
+/** A resource move, with the extra damage it rolled for the attack it rides on (Heavy Strike). */
+export function resourceMove(
+  sheet: NimbleSheet,
+  level: number,
+  name: string,
+  rng: Rng = Math.random,
+): { message: string; damage: number } {
+  const said = (message: string, damage = 0) => ({ message, damage })
   const r = sheetResource(sheet, level)
   const res = sheet.resource
-  if (!r) return ''
+  if (!r) return said('')
   const move = r.moves.find((m) => m.name === name)
   const desc = move?.desc ?? ''
   const maneuver = move?.src === 'Maneuver'
   const turnKey = `${abilityBaseName(r.ability)}@turn`
-  if (maneuver && turnUsed(sheet, turnKey)) return `${name}: you already used a maneuver this turn.`
+  if (maneuver && turnUsed(sheet, turnKey))
+    return said(`${name}: you already used a maneuver this turn.`)
   if (res.count < 1) {
-    return freeMove(desc) ? `${name}: no charges, so it costs none.` : ''
+    return said(freeMove(desc) ? `${name}: no charges, so it costs none.` : '')
   }
   const cost = counterCost(desc)
-  if (cost && costShort(sheet, cost)) return shortMessage(sheet, name, cost)
+  if (cost && costShort(sheet, cost)) return said(shortMessage(sheet, name, cost))
   res.count -= 1
   if (maneuver) {
     sheet.uses[turnKey] = { ...sheet.uses[turnKey], used: 1 }
@@ -2209,13 +2221,18 @@ export function spendResourceMove(
   const paid = payCost(sheet, cost) ?? ''
   const word = r.kind === 'dice' ? `${r.diceName} Die` : r.diceName.toLowerCase() || 'charge'
   if (r.kind !== 'dice' || (desc && !/a roll of your Combat Die/.test(desc)))
-    return `${name}: spent 1 ${word}. ${res.count} left.${paid}`
+    return said(`${name}: spent 1 ${word}. ${res.count} left.${paid}`)
   const times = /2× a roll of your Combat Die/.test(desc) ? 2 : 1
   if (sheet.ownDice)
-    return `${name}: spent 1 ${word}; roll your d${r.die}${times > 1 ? ' and double it' : ''}. ${res.count} left.${paid}`
+    return said(
+      `${name}: spent 1 ${word}; roll your d${r.die}${times > 1 ? ' and double it' : ''}. ${res.count} left.${paid}`,
+    )
   const value = rollDie(r.die, rng)
   const shown = times > 1 ? `${value} × 2 = ${value * 2}` : `${value}`
-  return `${name}: ${r.diceName} Die rolled ${shown} (d${r.die}). ${res.count} left.${paid}`
+  return said(
+    `${name}: ${r.diceName} Die rolled ${shown} (d${r.die}). ${res.count} left.${paid}`,
+    /\bextra damage\b/.test(desc) ? value * times : 0,
+  )
 }
 
 export function freeMove(desc: string): boolean {
@@ -2307,6 +2324,30 @@ export function viciousOpportunist(
 export function spendVicious(sheet: NimbleSheet, counter: AbilityCounter): string {
   sheet.uses[counter.id] = { ...sheet.uses[counter.id], used: counter.used + 1 }
   return ' Vicious Opportunist: Primary Die set to its max, a crit.'
+}
+
+const MASTERY = /^(Slashing|Bludgeoning|Piercing) Mastery$/
+const ALL_MASTERY = /\bYou have complete mastery of all weapon types\b/
+
+/**
+ * Commander's Weapon Mastery for a weapon's damage type ("Slashing/Piercing" takes either):
+ * Slashing can't miss an unarmored target, Piercing ignores Medium armor, Bludgeoning ignores
+ * Heavy armor on a Primary Die of 7 or more. Weapon Mastery (3) masters every type.
+ */
+export function weaponMastery(
+  sheet: NimbleSheet,
+  type: string,
+): { slashing: boolean; bludgeoning: boolean; piercing: boolean } {
+  const all = hasText(sheet, ALL_MASTERY)
+  const own = new Set(
+    sheet.abilities.map((a) => MASTERY.exec(a.name)?.[1]).filter((t): t is string => !!t),
+  )
+  const masters = (t: string) => type.split('/').includes(t) && (all || own.has(t))
+  return {
+    slashing: masters('Slashing'),
+    bludgeoning: masters('Bludgeoning'),
+    piercing: masters('Piercing'),
+  }
 }
 
 /** Heads I Win, Tails You Lose: this round your attacks don't miss and crit 1 lower. */
