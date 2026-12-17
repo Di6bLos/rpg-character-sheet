@@ -71,7 +71,7 @@ import {
 } from '~/utils/nimbleTargetArmor'
 import { sacrificeMinions, VENGEFUL_READY } from '~/utils/nimbleSummons'
 import { noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
-import { MOCKERY_ROLL, OWN_MOCKERY } from '~/utils/nimbleTracked'
+import { MOCKERY_ROLL, OWN_MOCKERY, STORM_MAX } from '~/utils/nimbleTracked'
 import type { NimbleResultOptions } from './useNimbleActions'
 
 /** A spell that is itself 1/turn ("… 1/turn. …"), not one with a 1/turn part (Summon Shadows' command). */
@@ -662,7 +662,18 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
         : ''
       return `Roll ${damage.text}${type}${rush} yourself${damage.single ? ' (a 1 on the first die misses)' : ''}${mult > 1 ? `, then double the damage` : ''}.${armorRule(armorOf(s))}${anyMax}${bump}${onHit.note}${chips}${strikesYou}`
     }
-    const result = rollSpellDamage(damage, Math.random, rushed, rules)
+    const stormed = s.school === 'wind' && !!sheet.value.uses[STORM_MAX]?.used
+    if (stormed) sheet.value.uses[STORM_MAX] = { used: 0 }
+    const maxExpr = stormed ? parseDice(damage.dice) : null
+    const result = maxExpr
+      ? {
+          total: maxExpr.count * maxExpr.sides + maxExpr.mod,
+          miss: false,
+          crit: false,
+          detail: 'Stormborn: the max, no roll',
+          dice: Array.from({ length: maxExpr.count }, () => maxExpr.sides),
+        }
+      : rollSpellDamage(damage, Math.random, rushed, rules)
     if (!result) return ''
     if (result.miss) {
       if (s.name === 'Vicious Mockery') sheet.value.uses[MOCKERY_ROLL] = { used: 0 }

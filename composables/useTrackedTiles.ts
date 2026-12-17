@@ -25,6 +25,11 @@ import {
   potions,
   nimbleSpeed,
   shieldWall,
+  direbeastForm,
+  knownBoons,
+  STORM_MAX,
+  takeBoon,
+  thunderfangKill,
   fightPickerWhy,
   MOCKERY_ROLL,
   OWN_MOCKERY,
@@ -482,6 +487,70 @@ export function useTrackedTiles(
         use: taunt('An ally'),
       })
     }
+
+    const form = direbeastForm(s)
+    const boons = knownBoons(s)
+    if (boons.length)
+      tile({
+        key: 'tracked:boon',
+        name: 'Chimeric Boon',
+        offTurn: true,
+        detail: form
+          ? form.boon
+            ? `${form.source}: ${form.boon}`
+            : `For your ${form.source}`
+          : 'In a Direbeast form',
+        desc: 'Whenever you shapeshift into a Direbeast form, you may modify it with 1 Chimeric Boon you know.',
+        unavailable: !form
+          ? 'Shift into a Direbeast form first'
+          : form.boon
+            ? `${form.boon} taken`
+            : '',
+        choices: boons.map((b) => ({
+          key: b,
+          label: b,
+          unavailable: '',
+          use: run('Chimeric Boon', () => takeBoon(s, b)),
+        })),
+        use: () => {},
+      })
+
+    if (s.effects.some((e) => e.source === 'Beast of the Pack'))
+      tile({
+        key: 'tracked:thunderfang-kill',
+        name: 'Thunderfang: a kill',
+        offTurn: true,
+        detail: `+1d4 lightning per kill · now +${s.uses['Thunderfang~stacks@encounter']?.used ?? 0}d4`,
+        desc: 'Whenever you crit or kill one or more enemies, Thunderfang gains a cumulative +1d4 lightning damage until combat ends. Crits count themselves; tap this after a kill.',
+        use: run('Thunderfang', () => thunderfangKill(s)),
+      })
+
+    const shift = s.abilities.some((a) =>
+      /\bdeal the max damage of a Wind spell by spending a charge of your Beastshift\b/.test(
+        a.desc,
+      ),
+    )
+      ? counter('Beastshift')
+      : undefined
+    if (shift)
+      tile({
+        key: 'tracked:stormborn',
+        name: 'Stormborn: max Wind damage',
+        offTurn: true,
+        detail: `1 Beastshift charge · ${shift.max - shift.used} left`,
+        desc: desc('Stormborn (2)'),
+        pool: { label: 'Beastshift', left: shift.max - shift.used, max: shift.max },
+        unavailable: s.uses[STORM_MAX]?.used
+          ? 'Your next Wind spell deals its max'
+          : shift.used >= shift.max
+            ? 'No Beastshift charges left'
+            : '',
+        use: run('Stormborn', () => {
+          s.uses[shift.id] = { ...s.uses[shift.id], used: shift.used + 1 }
+          s.uses[STORM_MAX] = { used: 1 }
+          return 'Stormborn: your next Wind spell deals its max damage instead of rolling.'
+        }),
+      })
 
     const shields = autoshieldsWhy(s)
     if (shields !== null)

@@ -436,6 +436,19 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       armorWhy: w.armorWhy,
       ...(w.poweredBy ? { manaDice: manaDice.value } : {}),
       ...(w.zealot ? { pool: manaLeft.value, amount: zealotAmount.value } : {}),
+      ...(w.supercharge
+        ? {
+            pool: manaLeft.value,
+            amount: {
+              at: Math.min(nimble.charge.value, nimble.chargeMax.value),
+              min: 0,
+              max: nimble.chargeMax.value,
+              set: nimble.setCharge,
+              label: 'Supercharge mana (+1d8 lightning each; yours on a miss)',
+              show: `${Math.min(nimble.charge.value, nimble.chargeMax.value)} mana`,
+            },
+          }
+        : {}),
       ...(w.mishap ? { mishap: w.mishap } : {}),
       use: w.roll,
       ...up({ target: w.name, weapon: w.props }),

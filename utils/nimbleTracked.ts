@@ -12,6 +12,7 @@ import { GEAR } from '~/data/nimble/core'
 import { armorPiece, tracksWorn } from '~/utils/nimbleWornArmor'
 import { spiritDie, summonStats } from '~/utils/nimbleSummons'
 import { summonById } from '~/data/nimble/summons'
+import { effectDef } from '~/utils/nimbleEffects'
 import { parseDice, rollDice } from '~/utils/dice'
 import {
   actionsLeft,
@@ -531,3 +532,49 @@ export function stompy(sheet: NimbleSheet, level: number, rng: () => number = Ma
       : 'he moves toward YOU (“YOU NOT FRIEND!”)'
   return ` Stompy's Stomp: Influence ${check} (d20 ${d20} ${bonus < 0 ? '−' : '+'} ${Math.abs(bonus)}) vs DC 10: ${way}, dealing ${level + check} damage to everything in his path. Any creature within 6 spaces of him may Stomp instead of attacking this round.`
 }
+
+// --- Stormshifter ----------------------------------------------------------------------
+
+const BOONS = [
+  'Beast of the Sea',
+  'Climber',
+  'Earthwalker',
+  'Fleet Footed',
+  'Keen Senses',
+  'Leader of the Pack',
+  'Phasebeast',
+  'Prehensile Tail',
+  'Winged',
+]
+
+/** The Direbeast form the hero is in (Beast of the Pack, Beast of Nightmares…), if any. */
+export function direbeastForm(sheet: NimbleSheet) {
+  return sheet.effects.find((e) => effectDef(e.source)?.form?.requires === 'Direbeast Form')
+}
+
+/** Chimeric Boons the hero knows. */
+export function knownBoons(sheet: NimbleSheet): string[] {
+  return BOONS.filter((b) => named(sheet, b))
+}
+
+/** Puts a known Chimeric Boon on the current Direbeast form (once per shift). */
+export function takeBoon(sheet: NimbleSheet, boon: string): string {
+  const form = direbeastForm(sheet)
+  if (!form) return 'Chimeric Boon: shift into a Direbeast form first.'
+  form.boon = boon
+  sheet.effects = [...sheet.effects]
+  const text = sheet.abilities.find((a) => abilityBaseName(a.name) === boon)?.desc ?? ''
+  return `Chimeric Boon: your ${form.source} takes ${boon}. ${text}`
+}
+
+export const THUNDERFANG_STACKS = 'Thunderfang~stacks@encounter'
+
+/** Beast of the Pack: a kill adds a cumulative +1d4 lightning to Thunderfang until combat ends. */
+export function thunderfangKill(sheet: NimbleSheet): string {
+  const stacks = used(sheet, THUNDERFANG_STACKS) + 1
+  mark(sheet, THUNDERFANG_STACKS, stacks)
+  return `Thunderfang: a kill: +${stacks}d4 lightning until combat ends.`
+}
+
+/** Stormborn (2): a Beastshift charge spent makes the next Wind spell deal its max. */
+export const STORM_MAX = 'Stormborn~max@encounter'

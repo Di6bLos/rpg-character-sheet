@@ -105,6 +105,15 @@ export interface StatusStats {
   armorNotes: string[]
   /** "2× (Electrocharge)". */
   speedNotes: string[]
+  /** Spaces added to speed (Fleet Footed). */
+  speedPlus: number
+}
+
+/** What each Chimeric Boon on a Direbeast form adds to the hero's numbers (Heroes p. 51). */
+const BOON_STATS: Record<string, { armor?: number; speed?: number; fly?: boolean }> = {
+  Earthwalker: { armor: 2 },
+  'Fleet Footed': { speed: 2 },
+  Winged: { fly: true },
 }
 
 /**
@@ -124,6 +133,20 @@ export function statusStats(
     saveAdvantage: [],
     armorNotes: [],
     speedNotes: [],
+    speedPlus: 0,
+  }
+  for (const e of sheet.effects) {
+    const boon = e.boon ? BOON_STATS[e.boon] : undefined
+    if (!boon) continue
+    if (boon.armor) {
+      out.armor += boon.armor
+      out.armorNotes.push(`${e.boon} +${boon.armor}`)
+    }
+    if (boon.speed) {
+      out.speedPlus += boon.speed
+      out.speedNotes.push(`+${boon.speed} (${e.boon})`)
+    }
+    if (boon.fly && out.fly === null) out.fly = 'speed'
   }
   for (const c of sheet.conditions) {
     const source = sheet.effects.find((e) => e.condition === c)?.source ?? STATUS_SPELL[c] ?? c
@@ -254,7 +277,7 @@ export function conditionMods(
   const form = sheet.effects.find((e) => FORM_SPEED[e.source])
   const formSpeed = form ? FORM_SPEED[form.source]!(sheet) : null
   const armored = wearsBodyArmor(sheet) ? swiftFeet(sheet, 0).speed : 0
-  const bonus = rageBonus + (formSpeed?.plus ?? 0) - armored
+  const bonus = rageBonus + (formSpeed?.plus ?? 0) + stats.speedPlus - armored
   const walk = formSpeed?.set ?? Number.parseInt(sheet.speed, 10) + bonus
   const base = Number.isFinite(walk) ? walk * stats.speedTimes : walk
   let speed: number | null =

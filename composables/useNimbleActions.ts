@@ -61,6 +61,7 @@ import {
   attackBonus,
   isBloodied,
   heal,
+  takeDamage,
   manaCost,
   manaPool,
   noteMiss,
@@ -271,6 +272,16 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const die = spiritDie(sheet.value, draft.value.level, spirit.tier)
     return `${stats.diceMult}d${die}+${Math.max(0, sheet.value.stats.WIL)}`
   })
+  /** Supercharge: mana spent on the next Thunderfang, +1d8 lightning each (taken yourself on a miss). */
+  const charge = useState(`nimble-supercharge-${draft.value.id}`, () => 0)
+  const chargeMax = computed(() =>
+    sheet.value.abilities.some((a) => /\bSupercharge: spend up to WIL mana\b/.test(a.desc))
+      ? Math.max(0, Math.min(sheet.value.stats.WIL, manaPool(sheet.value)))
+      : 0,
+  )
+  function setCharge(n: number) {
+    charge.value = Math.max(0, Math.min(chargeMax.value, Math.floor(n) || 0))
+  }
   /** Versatile Bowmaster: bows the player rolls with their other dice. */
   const altDice = useState<Record<string, boolean>>(`nimble-alt-dice-${draft.value.id}`, () => ({}))
   const bowmaster = computed(() =>
@@ -562,6 +573,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         extraOn,
         throwable,
         thrown,
+        supercharge: w.name === 'Thunderfang' && chargeMax.value > 0,
         assist: w.melee ? assistDice.value : '',
         assistOn: w.melee && assistOn.value,
         toggleAssist: () => {
@@ -762,6 +774,20 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             result.bonus = fury
           }
           const assisting = w.melee && assistOn.value ? assistDice.value : ''
+          const charged = w.name === 'Thunderfang' ? Math.min(charge.value, chargeMax.value) : 0
+          if (charged) {
+            spendMana(sheet.value, charged)
+            charge.value = 0
+          }
+          const overload =
+            charged && result.miss
+              ? (() => {
+                  const back = rollRiders([`${charged}d8 lightning`])
+                  return ` Supercharge: spent ${charged} mana; the miss strikes you for ${back.total} lightning. ${takeDamage(sheet.value, back.total, draft.value.level)}`.trimEnd()
+                })()
+              : charged
+                ? ` Supercharge: spent ${charged} mana.`
+                : ''
           if (w.melee && sheet.value.inEncounter) sheet.value.uses['Assist Me@round'] = { used: 1 }
           assistOn.value = false
           const riders = result.miss
@@ -769,6 +795,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             : rollRiders(
                 [
                   ...(assisting ? [`${assisting} spirit`] : []),
+                  ...(charged ? [`${charged}d8 lightning`] : []),
                   ...(w.onHit ?? []),
                   ...(next.onHit ?? []),
                   ...(result.crit ? (w.onCrit ?? []) : []),
@@ -827,12 +854,12 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               ? ` Trickshot: it ricochets to another creature within 2 spaces for ${Math.floor(hit.damage / 2)}; the dagger returns at the end of your turn.`
               : ''
           const message = result.miss
-            ? `${w.name}: miss (first die rolled a 1)${hints}.${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
+            ? `${w.name}: miss (first die rolled a 1)${hints}.${overload}${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
             : `${w.name}: ${hit.damage} damage${pureNote}${hit.note}${riders.note}${result.crit ? ' · critical' : ''}${
                 result.bonus
                   ? ` (incl. ${result.bonus} ${resource.value?.diceName.toLowerCase() || 'bonus'})`
                   : ''
-              }${hints}.${viciousNote}${zealNote}${extra.note}${ricochet}${second}${harrow}${after}${triggers}${dying}${recoil(result.dice)}`
+              }${hints}.${overload}${viciousNote}${zealNote}${extra.note}${ricochet}${second}${harrow}${after}${triggers}${dying}${recoil(result.dice)}`
           // The tray's total: every bonus, the crit, armor and vulnerability, not just the dice.
           showOutcome({ label: w.name, total: result.miss ? 0 : hit.damage, detail: message })
           report(message)
@@ -1978,6 +2005,9 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     zealMax,
     setZealot,
     cycleAim,
+    charge,
+    chargeMax,
+    setCharge,
     blessedAim,
     quarry,
     hasMark,
