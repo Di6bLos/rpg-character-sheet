@@ -1,5 +1,6 @@
 import { spellByName } from '~/data/nimble/spells'
 import type { ConditionEnd, NimbleSheet, NimbleStat } from '~/types/sheets'
+import { swiftFeet, wearsBodyArmor } from '~/utils/nimbleWornArmor'
 
 export const SPELL_STATUSES = [
   {
@@ -74,6 +75,13 @@ const STATUS_SPELL: Partial<Record<string, string>> = { Flying: 'Fly' }
 const ARMOR_PLUS = /\+(\d+) armor\b/
 const LVL_ARMOR = /\bLVL Armor\b/
 const MAX_ACTIONS = /\+(\d+) max actions?\b/
+const BLINDSIGHT_RAGING = /\bBlindsight \d+ while Raging: you ignore the Blinded condition\b/
+/** Direbeast forms' own speed: Beast of the Pack +DEX, Beast of Nightmares 2. */
+const FORM_SPEED: Partial<Record<string, (sheet: NimbleSheet) => { plus?: number; set?: number }>> =
+  {
+    'Beast of the Pack': (sheet) => ({ plus: Math.max(0, sheet.stats.DEX) }),
+    'Beast of Nightmares': () => ({ set: 2 }),
+  }
 const RAGE_SPEED = /\bWhile Raging, gain \+(\d+) speed\b/
 const SPEED_TIMES = /\b(\d+)× speed\b/
 const FLY_SPEED = /\bfly(?:ing)? speed of (\d+)\b/
@@ -156,6 +164,8 @@ export function heroArmor(
 
 export interface ConditionMods {
   disadvantage: number
+  /** The advantage counted against `disadvantage` (Invisible, Helped, True Strike, Condemned, the GM's). */
+  advantage: number
   /** Conditions behind `disadvantage`, by name ("Invisible (advantage)" counts against it). */
   reasons: string[]
   notes: string[]
@@ -196,13 +206,18 @@ export function conditionMods(
       : targetAdvantage
         ? ['Condemned (advantage)']
         : []
+  const blindsight =
+    !!sheet.resource?.active &&
+    sheet.abilities.some((a) => BLINDSIGHT_RAGING.test(a.desc)) &&
+    has('Blinded')
   const against = [
-    ...ATTACK_DISADVANTAGE.filter(has),
+    ...ATTACK_DISADVANTAGE.filter((c) => has(c) && !(blindsight && c === 'Blinded')),
     ...present.filter((s) => applies.includes(s.name)).map((s) => s.name),
   ]
   const notes = [
     against.length ? `+${against.length} disadvantage: ${against.join(', ')}` : '',
     has('Invisible') ? 'Advantage: Invisible' : '',
+    blindsight ? 'Blindsight 2 while Raging: Blinded ignored within 2 spaces' : '',
     helped ? 'Advantage: Helped' : '',
     strike ? 'Advantage: True Strike' : '',
   ].filter(Boolean)
@@ -230,12 +245,21 @@ export function conditionMods(
   const raging = sheet.resource?.active
     ? sheet.abilities.map((a) => RAGE_SPEED.exec(a.desc)).find(Boolean)
     : null
-  const bonus = Number(raging?.[1] ?? 0)
-  const walk = Number.parseInt(sheet.speed, 10) + bonus
+  const rageBonus = Number(raging?.[1] ?? 0)
+  const form = sheet.effects.find((e) => FORM_SPEED[e.source])
+  const formSpeed = form ? FORM_SPEED[form.source]!(sheet) : null
+  const armored = wearsBodyArmor(sheet) ? swiftFeet(sheet, 0).speed : 0
+  const bonus = rageBonus + (formSpeed?.plus ?? 0) - armored
+  const walk = formSpeed?.set ?? Number.parseInt(sheet.speed, 10) + bonus
   const base = Number.isFinite(walk) ? walk * stats.speedTimes : walk
   let speed: number | null =
-    (stats.speedTimes !== 1 || bonus) && Number.isFinite(base) ? base : null
-  let speedNote = [bonus ? `+${bonus} while Raging` : '', ...stats.speedNotes]
+    (stats.speedTimes !== 1 || bonus || formSpeed) && Number.isFinite(base) ? base : null
+  let speedNote = [
+    rageBonus ? `+${rageBonus} while Raging` : '',
+    formSpeed ? `${form!.source}: ${formSpeed.set ?? `+${formSpeed.plus}`}` : '',
+    armored ? `−${armored} Swift Feet (wearing armor)` : '',
+    ...stats.speedNotes,
+  ]
     .filter(Boolean)
     .join(' · ')
   if (has('Grappled') || has('Restrained')) {
@@ -259,7 +283,8 @@ export function conditionMods(
       .filter(Boolean)
       .join(' · ')
   const incapacitated = INCAPACITATED.find(has) ?? ''
-  return { disadvantage, reasons, notes, hints, incapacitated, speed, speedNote }
+  const advantage = (has('Invisible') ? 1 : 0) + helped + strike + targetAdvantage + granted
+  return { disadvantage, advantage, reasons, notes, hints, incapacitated, speed, speedNote }
 }
 
 /** An attack's net odds as the attack cards show them: "+2 disadvantage", "+1 advantage" or ''. */

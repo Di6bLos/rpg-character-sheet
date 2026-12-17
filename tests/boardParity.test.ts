@@ -284,6 +284,8 @@ describe('the new board tiles do what the sheet did', () => {
     )
     const sheet = hero('artificer', 5, [], [], inventor)
     sheet.resource.count = 3
+    sheet.inEncounter = true
+    sheet.turnActive = true
     onBoard(sheet, 5, (tile, tiles) => {
       expect(tile('Tethercoil').unavailable).toBe('Add a Mana Die')
       expect(tile('Tethercoil').stepFix).toBe(true)

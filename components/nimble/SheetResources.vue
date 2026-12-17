@@ -19,6 +19,7 @@ import {
   freeMove,
   furyMax,
   isHollowOne,
+  judgmentWhenHeld,
   rageWhy,
 } from '~/utils/nimblePlay'
 
@@ -247,10 +248,12 @@ function adjustCount(delta: number) {
               v-if="!sheet.ownDice"
               type="button"
               class="btn btn--ghost btn--sm"
-              :disabled="!canEdit || res.rolls.length > 0"
+              :disabled="!canEdit || (res.rolls.length > 0 && !judgmentWhenHeld(sheet))"
               @click="rollJudgment()"
             >
-              Roll {{ resource.roll }}d{{ resource.die }}
+              {{
+                res.rolls.length ? 'Attacked: max a die' : `Roll ${resource.roll}d${resource.die}`
+              }}
             </button>
             <button
               type="button"

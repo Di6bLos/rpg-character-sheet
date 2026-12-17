@@ -46,6 +46,18 @@ const canSunder = computed(() =>
   ),
 )
 
+const canExploit = computed(() =>
+  draft.value.sheet.abilities.some((a) =>
+    /\bWhen you hit a Distracted target with a melee attack\b/.test(a.desc),
+  ),
+)
+
+const canDoom = computed(() =>
+  draft.value.sheet.abilities.some((a) =>
+    /\battack each round against a Bloodied creature is an automatic critical hit\b/.test(a.desc),
+  ),
+)
+
 function set(patch: Partial<typeof target.value>) {
   // Set by hand, Hampered stays until it's turned off (not just until your next turn).
   const byHand = 'hampered' in patch ? { hamperedUntilTurn: false } : {}
@@ -109,6 +121,30 @@ function set(patch: Partial<typeof target.value>) {
         @click="set({ sundered: !target.sundered })"
       >
         Sundered (melee ignores armor)
+      </button>
+      <button
+        v-if="canExploit"
+        type="button"
+        class="chip"
+        :class="{ 'chip--on': !!target.distracted }"
+        :aria-pressed="!!target.distracted"
+        :disabled="!canEdit"
+        title="Adjacent to or Taunted by an ally, or it can't see you: Vicious Opportunist makes your next melee hit on it a crit (1/turn)"
+        @click="set({ distracted: !target.distracted })"
+      >
+        Distracted
+      </button>
+      <button
+        v-if="canDoom"
+        type="button"
+        class="chip"
+        :class="{ 'chip--on': !!target.bloodied }"
+        :aria-pressed="!!target.bloodied"
+        :disabled="!canEdit"
+        title="At half HP or less: Deathbringer's Touch makes your first melee attack on it each round a crit"
+        @click="set({ bloodied: !target.bloodied })"
+      >
+        Bloodied
       </button>
       <button
         v-for="st in spellStatuses"

@@ -32,6 +32,7 @@ import {
 } from '~/utils/nimbleConditions'
 import { armorHit, armorRule, type ArmorContext } from '~/utils/nimbleTargetArmor'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
+import { swiftFeet, wearsBodyArmor } from '~/utils/nimbleWornArmor'
 import {
   applyCastEffect,
   applyMishapEffect,
@@ -43,6 +44,7 @@ import {
   endCustomSummons,
   endSummons,
   initiativeSummons,
+  minionCount,
   summonFromSpell,
 } from '~/utils/nimbleSummons'
 
@@ -96,13 +98,21 @@ export function dyingAttackSave(sheet: NimbleSheet): boolean {
   return sheet.dying && !hasAbility(sheet, 'Enduring Rage')
 }
 
+/** Outside combat there are no turns: every action is there and nothing spends one. */
 export function actionsLeft(sheet: NimbleSheet): number {
+  if (!sheet.inEncounter) return turnActions(sheet)
   return Math.max(0, turnActions(sheet) - sheet.actionsSpent)
 }
 
 /** Spends actions; reactions may be paid for with next turn's, so it never refuses. */
 export function spendActions(sheet: NimbleSheet, n = 1): void {
+  if (!sheet.inEncounter) return
   sheet.actionsSpent = Math.min(turnActions(sheet), sheet.actionsSpent + n)
+}
+
+/** A per-turn or per-round use already taken; outside combat there are no turns to limit. */
+export function turnUsed(sheet: NimbleSheet, key: string): boolean {
+  return sheet.inEncounter && !!sheet.uses[key]?.used
 }
 
 /** The battle is over: Rage, combat-only charges and minions that abandon you end. */
@@ -115,6 +125,7 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
   sheet.actionsSpent = 0
   sheet.rushed = 0
   sheet.reactionsUsed = []
+  sheet.mana.temp = 0
   refill(sheet, ['turn', 'encounter', 'round', 'reaction'])
   for (const key of Object.keys(sheet.uses))
     if (/@(?:stolen|cooldown|offTurn)$|~ready$/.test(key)) sheet.uses[key] = { used: 0 }
@@ -198,13 +209,26 @@ function ignoreWounds(sheet: NimbleSheet, n: number, level: number): number {
   return k
 }
 
+const UNBREAKABLE = /\bWhile Raging, if you would suffer your last Wound\b/
+
+function unbreakable(sheet: NimbleSheet, level: number, after: number): boolean {
+  if (!level || !sheet.resource.active || after < Math.max(1, sheet.woundsMax)) return false
+  const counter = counterLeft(sheet, level, UNBREAKABLE)?.counter
+  if (!counter) return false
+  sheet.uses[counter.id] = { ...sheet.uses[counter.id], used: counter.used + 1 }
+  return true
+}
+
 function addWounds(sheet: NimbleSheet, n: number, level = 0): string {
   const ignored = ignoreWounds(sheet, n, level)
-  sheet.wounds = Math.min(Math.max(1, sheet.woundsMax), sheet.wounds + n - ignored)
+  const max = Math.max(1, sheet.woundsMax)
+  const spared = unbreakable(sheet, level, sheet.wounds + n - ignored)
+  sheet.wounds = Math.min(spared ? max - 1 : max, sheet.wounds + n - ignored)
   const kept = ignored
     ? ` Unyielding Resolve: ${ignored} Wound${ignored === 1 ? '' : 's'} ignored.`
     : ''
-  return `${kept}${woundCharges(sheet, n, level)}`
+  const unbroken = spared ? ' Unbreakable: you don’t suffer your last Wound.' : ''
+  return `${kept}${unbroken}${woundCharges(sheet, n, level)}`
 }
 
 export function gainWounds(sheet: NimbleSheet, n: number, level: number): string {
@@ -295,13 +319,23 @@ export function payBloodCast(sheet: NimbleSheet, level = 0): string {
   return addWounds(sheet, 1, level)
 }
 
+const OVER_HERE =
+  /\bIf an attack would cause you to drop to 0 HP, you instead move up to your speed away and take no damage\b/
+
 /**
  * Temp HP absorbs damage first. Dropping to 0 HP means Dying, 1 Wound and lost
  * concentration; damage taken while already at 0 HP causes 2 Wounds.
  */
 export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit = false): string {
-  let left = Math.max(0, Math.floor(amount))
-  const critNotes = crit ? critTaken(sheet, level) : ''
+  const shadows = hasAbility(sheet, 'Armor of Shadows') ? minionCount(sheet) : 0
+  let left = Math.max(0, Math.floor(amount) - shadows)
+  const pain = crit && hasText(sheet, /\bWhenever you are crit, reduce the damage by half\b/)
+  if (pain) left = Math.floor(left / 2)
+  const critNotes =
+    (crit ? critTaken(sheet, level) : '') +
+    (shadows && amount > 0
+      ? ` Armor of Shadows: ${Math.min(shadows, Math.floor(amount))} less.`
+      : '')
   const absorbed = Math.min(sheet.tempHp, left)
   const hpBefore = sheet.hp
   sheet.tempHp -= absorbed
@@ -322,6 +356,13 @@ export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit =
     return `Damage while Dying${crit ? ' (crit)' : ''}: +${n} Wounds${force ? ' (Unstoppable Force)' : ''}.${charges}${ended}${critNotes}`
   }
   const wasBloodied = isBloodied(sheet)
+  if (left >= sheet.hp && level) {
+    const dodge = counterLeft(sheet, level, OVER_HERE)?.counter
+    if (dodge) {
+      sheet.uses[dodge.id] = { ...sheet.uses[dodge.id], used: dodge.used + 1 }
+      return `${ended}${critNotes} Ha! I’m Over Here!: you take no damage and move up to your speed away.`.trim()
+    }
+  }
   sheet.hp = Math.max(0, sheet.hp - left)
   const bloodied = bloodiedCharge(sheet, wasBloodied)
   if (sheet.hp > 0) return `${ended}${bloodied}${critNotes}`.trim()
@@ -349,7 +390,7 @@ function critTaken(sheet: NimbleSheet, level: number): string {
   for (const a of sheet.abilities) {
     if (/\bWhenever you are crit, reduce the damage by half\b/.test(a.desc))
       notes.push(
-        `${abilityBaseName(a.name)}: halve the crit's damage; the attacker takes the same amount.`,
+        `${abilityBaseName(a.name)}: the crit's damage is halved; the attacker takes the same amount.`,
       )
     if (/^\(1\/encounter\) When crit, gain 1 action\b/.test(a.desc))
       notes.push(`${abilityBaseName(a.name)}: you may gain 1 action (Use it in Actions).`)
@@ -448,6 +489,8 @@ export interface AttackOutcome {
   miss: boolean
   crit: boolean
   quarry: boolean
+  /** Paid for with a class charge (Thrill of the Hunt): it can't generate new ones. */
+  charged?: boolean
 }
 
 function counterLeft(sheet: NimbleSheet, level: number, pattern: RegExp) {
@@ -494,7 +537,7 @@ export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcom
     const titan = named(/\bAfter you miss an attack or are crit by an enemy, Rage for free\b/)
     if (titan) notes.push(`${abilityBaseName(titan.name)}: ${rage(sheet, level, true)}`)
     const feint = named(/\bIf you miss for the 2nd time in a single round\b/)
-    if (feint && bump(sheet, 'Feinting Attack@turn') === 2)
+    if (feint && bump(sheet, 'Feinting Attack@round') === 2)
       notes.push(`${abilityBaseName(feint.name)}: change the primary die to any result instead.`)
     const unleash = counterLeft(
       sheet,
@@ -533,7 +576,14 @@ export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcom
     }
   }
   const thrill = named(THRILL)
-  if (thrill && out.quarry && !out.miss && (out.melee || out.crit) && sheet.inEncounter) {
+  if (
+    thrill &&
+    out.quarry &&
+    !out.charged &&
+    !out.miss &&
+    (out.melee || out.crit) &&
+    sheet.inEncounter
+  ) {
     sheet.resource.count += 1
     const ground = named(
       /\bgain one or more Thrill of the Hunt charges, move up to half your speed\b/,
@@ -730,6 +780,27 @@ export function selfGains(sheet: NimbleSheet, level: number, text: string): stri
     /(?:^|[,:)]\s*|\byou )gain (\d+) actions?\b/i.exec(first)?.[1] ??
     /\bGive all party members (\d+) actions?\b/.exec(text)?.[1]
   if (actions) notes.push(gainAction(sheet, Number(actions)))
+  if (
+    /\bReaction \(when you would drop to 0 HP\): drop to 1 HP instead\b/i.test(text) &&
+    sheet.hp <= 0
+  ) {
+    sheet.hp = 1
+    sheet.dying = false
+    sheet.wounds = Math.max(0, sheet.wounds - 1)
+    notes.push('You stay at 1 HP; the Wound from dropping is undone.')
+  }
+  if (NULLIFY.test(text)) {
+    sheet.uses[NULLIFIED] = { used: 1 }
+    notes.push('Your next action this turn ignores all disadvantage; then Demand Control.')
+  }
+  if (PREDATOR.test(text)) {
+    sheet.uses[PREDATOR_TURN] = { used: 1 }
+    notes.push('This turn your weapon attacks ignore cover and armor.')
+  }
+  if (HEADS.test(text)) {
+    sheet.uses[SURE_HITS] = { used: 1 }
+    notes.push('This round your attacks don’t miss and crit 1 lower.')
+  }
   const temp = /\byou gain (LVL|\d+) temp HP\b/.exec(text)?.[1]
   if (temp) {
     const amount = temp === 'LVL' ? level : Number(temp)
@@ -850,6 +921,11 @@ export function fieldRestDice(sheet: NimbleSheet, camp: boolean): number {
   return Math.min(left, Math.max(1, Math.ceil(missing / perDie)))
 }
 
+const SONG_OF_REST =
+  /\bWhenever you Field Rest, you may play a song and allow anyone who spends Hit Dice to heal additional HP equal to your WIL\b/
+const TENACITY =
+  /\bWhenever you expend your Hit Dice to recover HP, for every 10 HP you would recover, you may heal 1 Wound instead\b/
+
 /**
  * Field Rest: catch your breath (10 minutes, roll each Hit Die) or make camp
  * (8 hours with food and sleep, take each die's maximum). Each die adds STR,
@@ -877,7 +953,15 @@ export function fieldRest(
   const label = camp ? 'Make Camp' : 'Catch Breath'
   const detail = `${camp ? 'took' : 'rolled'} ${values.join(', ')}, ${sign(sheet.stats.STR)} STR each`
   const capped = gained < total ? ` (${total - gained} lost over max)` : ''
-  return `${label}: ${count} Hit ${count === 1 ? 'Die' : 'Dice'} (${detail}), +${gained} HP${capped}.`
+  const wounds = Math.min(sheet.wounds, Math.floor(total / 10))
+  const song = hasText(sheet, SONG_OF_REST)
+    ? ` Song of Rest (1/day): anyone who spends Hit Dice heals ${Math.max(0, sheet.stats.WIL)} more.`
+    : ''
+  const tenacity =
+    wounds && hasText(sheet, TENACITY)
+      ? ` Mountainous Tenacity: you may heal up to ${wounds} Wound${wounds === 1 ? '' : 's'} instead of ${wounds * 10} of that HP.`
+      : ''
+  return `${label}: ${count} Hit ${count === 1 ? 'Die' : 'Dice'} (${detail}), +${gained} HP${capped}.${tenacity}${song}`
 }
 
 /** A Safe Rest restores HP, Hit Dice, mana and limited uses, and heals 1 Wound. */
@@ -960,6 +1044,7 @@ export function castSpell(
 ): string {
   // Never overwrite a cast in progress, which was already paid for.
   if (castingBlocks(sheet, actions)) return ` Still casting ${sheet.casting.spell}.`
+  if (!sheet.inEncounter) return finishCasting(sheet, spell, level, at)
   const paid = Math.min(actions, actionsLeft(sheet))
   sheet.actionsSpent += paid
   const owed = actions - paid
@@ -1047,6 +1132,8 @@ export function furyMax(sheet: NimbleSheet): number {
   return Math.max(1, keyStatValue(sheet)?.value ?? MAX_RAGE_DICE)
 }
 
+const SWIFT_FURY = /\bWhenever you gain one or more Fury Dice, move up to DEX spaces for free\b/
+
 function addFury(
   sheet: NimbleSheet,
   level: number,
@@ -1067,7 +1154,10 @@ function addFury(
   sheet.resource.rolls = kept
   sheet.resource.dice = kept.length
   const dropped = all.length - kept.length
-  return `rolled ${rolled.join(', ')} (d${die})${dropped ? `, kept the best ${max}` : ''}; Fury ${total(kept)} on every STR attack.`
+  const swift = hasText(sheet, SWIFT_FURY)
+    ? ` Swift Fury: move up to ${Math.max(0, sheet.stats.DEX)} spaces for free, ignoring difficult terrain.`
+    : ''
+  return `rolled ${rolled.join(', ')} (d${die})${dropped ? `, kept the best ${max}` : ''}; Fury ${total(kept)} on every STR attack.${swift}`
 }
 
 const RAGE_FED = 'Rage@fed'
@@ -1183,7 +1273,7 @@ export interface CounterCost {
   attack?: boolean
 }
 
-const OPTION_NAME = /([A-Z][\w'’ ]*[\w!]):\s*\(?\s*$/
+const OPTION_NAME = /(?!Level \d+:)([A-Z][\w'’ ]*[\w!]):\s*\(?\s*$/
 const OPTION_HEADING = /(?<=^|[.…)]\s)[A-Z][A-Za-z'’ ]*[A-Za-z!]:\s/g
 const REACTION_TRIGGER = /\b(?:when|whenever) you (?:use )?(defend|interpose)\b/i
 const LEAD = String.raw`(?:^|[,(;:).]\s*)`
@@ -1232,6 +1322,11 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
   if (/^(?:(?:\d+ )?actions?: )?While Raging\b/i.test(body) && !sheet.resource.active)
     return 'Only while Raging'
   if (/\bReaction \(when you would drop to 0 HP\)/.test(body) && sheet.hp > 0) return 'Only at 0 HP'
+  const reacts = /\bDemand Control\b/.test(body) && hasText(sheet, DEMAND_REACTION)
+  if (/^On your turn\b/.test(body) && sheet.inEncounter && !sheet.turnActive && !reacts)
+    return 'Only on your turn'
+  const none = /^Action: If you have no ([\w ]+?) charges\b/.exec(body)
+  if (none && sheet.resource.count > 0) return `Only with no ${none[1]} charges`
   return ''
 }
 
@@ -1479,7 +1574,8 @@ export function abilityCounters(
     for (const c of counters) {
       const saved = sheet.uses[c.id]
       c.max = Math.max(1, saved?.max ?? c.rule)
-      c.used = Math.max(0, Math.min(c.max, saved?.used ?? 0))
+      const stale = c.period === 'turn' && !sheet.inEncounter
+      c.used = stale ? 0 : Math.max(0, Math.min(c.max, saved?.used ?? 0))
     }
   }
   return list
@@ -1691,7 +1787,7 @@ export function spendInitiativeShift(sheet: NimbleSheet): void {
 }
 
 const REMINDER =
-  /\bWhen you roll Initiative(?: or [^,]+)?,? (?:you may )?(?!regain\b|gain (?:STR|DEX|INT|WIL)\b|give yourself and an ally advantage)([^.]+)\./
+  /\bWhen you roll Initiative(?: or [^,]+)?,? (?:you may )?(?!(?:you may )?(?:regain\b|gain (?:STR|DEX|INT|WIL)\b|give yourself and an ally advantage))([^.]+)\./
 
 function initiativeReminders(sheet: NimbleSheet): string {
   const lines = sheet.abilities.flatMap((a) => {
@@ -1814,16 +1910,18 @@ export function initiativeRoll(
   // Poisoned: "Disadvantage on rolls" (Core p. 6), Initiative included; it cancels advantage.
   const poisoned = sheet.conditions.includes('Poisoned')
   const odds = (advantage ? -1 : 0) + (poisoned ? 1 : 0)
+  const armored = wearsBodyArmor(sheet) ? swiftFeet(sheet, level).initiative : 0
+  const mod = sheet.initMod - armored
   const entered = initiative !== undefined && Number.isFinite(initiative)
   const d20s = entered
     ? []
     : quietly(() => Array.from({ length: odds ? 2 : 1 }, () => rollDie(20, rng)))
   const natural = entered
-    ? Math.floor(initiative) - sheet.initMod
+    ? Math.floor(initiative) - mod
     : odds > 0
       ? Math.min(...d20s)
       : Math.max(...d20s)
-  const rolled = natural + sheet.initMod
+  const rolled = natural + mod
   const cheat =
     rolled < 10 &&
     hasText(sheet, /\bIf you roll less than 10 on Initiative, you may change it to 10\b/)
@@ -1837,7 +1935,7 @@ export function initiativeRoll(
       primary: -1,
       explosions: [],
       extra: null,
-      mod: sheet.initMod,
+      mod,
       total: roll,
       miss: false,
       crit: false,
@@ -1867,7 +1965,7 @@ export function initiativeRoll(
   ].join('')
   const how = entered
     ? 'as you rolled it'
-    : `d20 ${natural}${odds < 0 ? ' with advantage' : odds > 0 ? ' with disadvantage' : ''} ${sign(sheet.initMod)}`
+    : `d20 ${natural}${odds < 0 ? ' with advantage' : odds > 0 ? ' with disadvantage' : ''} ${sign(mod)}${armored ? ` (−${armored} Swift Feet: wearing armor)` : ''}`
   const surgeDice =
     sheet.ownDice &&
     /WIL\+\d+d4/.test(
@@ -1987,6 +2085,30 @@ function primaryDie(first: number, sides: number, odds: number, rng: Rng): numbe
   return odds > 0 ? Math.min(...all) : Math.max(...all)
 }
 
+const PERCUSSIVE = /\bWhen you would experience a mishap, you may first increase 1 Mana Die by 1\b/
+
+/**
+ * Percussive Maintenance: when the only die at or under the dice count is a Mana Die showing
+ * exactly that count, raising it by 1 heads off the mishap, so the app does it (once per
+ * encounter, 3 with Precision Tuned Smack). Returns the line that says so.
+ */
+function percussive(
+  sheet: NimbleSheet,
+  level: number,
+  rolls: number[],
+  others: number[],
+  n: number,
+): string {
+  if (!isMishap([...others, ...rolls], n) || others.some((d) => d <= n)) return ''
+  const low = rolls.map((d, i) => [d, i] as const).filter(([d]) => d <= n)
+  if (low.length !== 1 || low[0]![0] !== n) return ''
+  const counter = counterLeft(sheet, level, PERCUSSIVE)?.counter
+  if (!counter) return ''
+  sheet.uses[counter.id] = { ...sheet.uses[counter.id], used: counter.used + 1 }
+  rolls[low[0]![1]] = n + 1
+  return `Percussive Maintenance: a ${n} raised to ${n + 1}, no mishap; `
+}
+
 export function operateInvention(
   sheet: NimbleSheet,
   level: number,
@@ -2025,18 +2147,19 @@ export function operateInvention(
   if (invention.use === 'blade' && odds && rolls.length)
     rolls[0] = primaryDie(rolls[0]!, r.die, odds, rng)
   res.count -= n
+  const primary = invention.use === 'cannon' ? primaryDie(rollDie(12, rng), 12, odds, rng) : 0
+  const smack = percussive(sheet, level, rolls, primary ? [primary] : [], n)
   const sum = total(rolls)
   const dice = `${n}d${r.die} (${rolls.join(', ')})`
-  let line = ''
+  let line = smack
   let mishapDice = rolls
   if (invention.use === 'cannon') {
-    const primary = primaryDie(rollDie(12, rng), 12, odds, rng)
     mishapDice = [primary, ...rolls]
     const crit = primary === 12 ? explodeDie(12, rng) : []
     const perDie = sheet.stats.INT + (has('Amplified Conduit') ? 2 : 0)
     const extra = sum + n * perDie
     const hit = armorHit(primary + total(crit) + extra, n * perDie, armor, !!crit.length)
-    line =
+    line +=
       primary === 1
         ? `miss (the d12 rolled a 1); ${dice}`
         : `${hit.damage} damage to the target${hit.note} and ${extra} to ALL creatures between${crit.length ? ' · critical' : ''} [d12 ${[primary, ...crit].join('+')}, ${dice} + ${perDie} each]`
@@ -2048,18 +2171,18 @@ export function operateInvention(
       { ...armor, lighter: true },
       !!crit.length,
     )
-    line =
+    line +=
       rolls[0] === 1
         ? `miss (the first Mana Die rolled a 1); ${dice}`
         : `${hit.damage} damage${hit.note}${crit.length ? ' · critical' : ''} [2 × (${dice}${crit.length ? ` + ${crit.join('+')}` : ''} + STR)]`
   } else if (invention.use === 'plate') {
-    line = `Defend with +${2 * Math.max(0, sheet.stats.STR) * n} Armor [${dice}]`
+    line += `Defend with +${2 * Math.max(0, sheet.stats.STR) * n} Armor [${dice}]`
   } else if (invention.use === 'jerkin') {
-    line = `Defend: first move ${n} space${n === 1 ? '' : 's'} [${dice}]`
+    line += `Defend: first move ${n} space${n === 1 ? '' : 's'} [${dice}]`
   } else if (mode === 'coil') {
-    line = `Coil: Restrain all creatures fully in a ${n}×${n} area, Range +${4 * Math.max(1, n)} [${dice}]`
+    line += `Coil: Restrain all creatures fully in a ${n}×${n} area, Range +${4 * Math.max(1, n)} [${dice}]`
   } else {
-    line = `Tether: pull a creature your size or smaller next to you (you may Restrain it), or move to a larger one and gain Riding; Range +${4 * Math.max(1, n)} [${dice}]`
+    line += `Tether: pull a creature your size or smaller next to you (you may Restrain it), or move to a larger one and gain Riding; Range +${4 * Math.max(1, n)} [${dice}]`
   }
   if (!isMishap(mishapDice, n))
     return `${name}${oddsNote}: ${line}. ${res.count} ${r.diceName} Dice left.`
@@ -2079,8 +2202,6 @@ export function operateInvention(
         ? 'Tangled! You are Restrained as well.'
         : 'Mistether! The GM may choose a different creature in Range.',
     )
-  if (sheet.abilities.some((a) => abilityBaseName(a.name) === 'Percussive Maintenance'))
-    notes.push('Percussive Maintenance: you may first raise 1 Mana Die by 1.')
   notes.push(armValve(sheet).trim())
   return `${name}${oddsNote}: ${line}. Mishap! (a die rolled ${n} or less) ${notes.filter(Boolean).join(' ')} ${res.count} ${r.diceName} Dice left.`
 }
@@ -2105,6 +2226,13 @@ export function spendPower(
   return `${n} ${r.diceName} ${diceWord(n)}: ${rolls.join(', ')} = ${total(rolls)}.${mishap} ${res.count} left.`
 }
 
+const MAXIMUM_JUDGMENT = /\bWhenever you are attacked, set a Judgment Die to its max\b/
+
+/** Maximum Judgment: being attacked while holding Judgment Dice still does something. */
+export function judgmentWhenHeld(sheet: NimbleSheet): boolean {
+  return hasText(sheet, MAXIMUM_JUDGMENT)
+}
+
 export function rollJudgment(
   sheet: NimbleSheet,
   level: number,
@@ -2114,9 +2242,7 @@ export function rollJudgment(
   const r = sheetResource(sheet, level)
   const res = sheet.resource
   if (r?.kind !== 'judgment') return ''
-  const maximum = sheet.abilities.find((a) =>
-    /\bWhenever you are attacked, set a Judgment Die to its max\b/.test(a.desc),
-  )
+  const maximum = sheet.abilities.find((a) => MAXIMUM_JUDGMENT.test(a.desc))
   const maxOne = () => {
     const low = res.rolls.indexOf(Math.min(...res.rolls))
     if (low < 0 || res.rolls[low] === r.die) return ''
@@ -2147,20 +2273,31 @@ export function spendResourceMove(
   name: string,
   rng: Rng = Math.random,
 ): string {
+  return resourceMove(sheet, level, name, rng).message
+}
+
+/** A resource move, with the extra damage it rolled for the attack it rides on (Heavy Strike). */
+export function resourceMove(
+  sheet: NimbleSheet,
+  level: number,
+  name: string,
+  rng: Rng = Math.random,
+): { message: string; damage: number } {
+  const said = (message: string, damage = 0) => ({ message, damage })
   const r = sheetResource(sheet, level)
   const res = sheet.resource
-  if (!r) return ''
+  if (!r) return said('')
   const move = r.moves.find((m) => m.name === name)
   const desc = move?.desc ?? ''
   const maneuver = move?.src === 'Maneuver'
   const turnKey = `${abilityBaseName(r.ability)}@turn`
-  if (maneuver && sheet.uses[turnKey]?.used)
-    return `${name}: you already used a maneuver this turn.`
+  if (maneuver && turnUsed(sheet, turnKey))
+    return said(`${name}: you already used a maneuver this turn.`)
   if (res.count < 1) {
-    return freeMove(desc) ? `${name}: no charges, so it costs none.` : ''
+    return said(freeMove(desc) ? `${name}: no charges, so it costs none.` : '')
   }
   const cost = counterCost(desc)
-  if (cost && costShort(sheet, cost)) return shortMessage(sheet, name, cost)
+  if (cost && costShort(sheet, cost)) return said(shortMessage(sheet, name, cost))
   res.count -= 1
   if (maneuver) {
     sheet.uses[turnKey] = { ...sheet.uses[turnKey], used: 1 }
@@ -2170,13 +2307,18 @@ export function spendResourceMove(
   const paid = payCost(sheet, cost) ?? ''
   const word = r.kind === 'dice' ? `${r.diceName} Die` : r.diceName.toLowerCase() || 'charge'
   if (r.kind !== 'dice' || (desc && !/a roll of your Combat Die/.test(desc)))
-    return `${name}: spent 1 ${word}. ${res.count} left.${paid}`
+    return said(`${name}: spent 1 ${word}. ${res.count} left.${paid}`)
   const times = /2× a roll of your Combat Die/.test(desc) ? 2 : 1
   if (sheet.ownDice)
-    return `${name}: spent 1 ${word}; roll your d${r.die}${times > 1 ? ' and double it' : ''}. ${res.count} left.${paid}`
+    return said(
+      `${name}: spent 1 ${word}; roll your d${r.die}${times > 1 ? ' and double it' : ''}. ${res.count} left.${paid}`,
+    )
   const value = rollDie(r.die, rng)
   const shown = times > 1 ? `${value} × 2 = ${value * 2}` : `${value}`
-  return `${name}: ${r.diceName} Die rolled ${shown} (d${r.die}). ${res.count} left.${paid}`
+  return said(
+    `${name}: ${r.diceName} Die rolled ${shown} (d${r.die}). ${res.count} left.${paid}`,
+    /\bextra damage\b/.test(desc) ? value * times : 0,
+  )
 }
 
 export function freeMove(desc: string): boolean {
@@ -2218,9 +2360,191 @@ export function resourceOnAttack(
   if (r.kind === 'crit' && roll.crit && res.count === 0) {
     const rolls = rollResourceDice(r.roll, r.die, false, rng)
     res.count = 1
-    return { extra: total(rolls), note: ` ${r.name} +${total(rolls)} (${rolls.join(', ')}).` }
+    const twist = twistTheBlade(sheet, level, rolls, r.die)
+    return {
+      extra: total(rolls),
+      note: ` ${r.name} +${total(rolls)} (${rolls.join(', ')}).${twist}`,
+    }
   }
   return { extra: 0, note: '' }
+}
+
+const TWIST = /\bAction: Change one of your Sneak Attack dice to whatever you like\b/
+const FREE_TWIST = /\(1\/turn\) You can Twist the Blade for free\b/
+
+/**
+ * Twist the Blade: one Sneak Attack die can be set to its max. Free once a turn from level 13
+ * (the lowest die is raised in `rolls`); before that it takes an action, so the player is told.
+ */
+function twistTheBlade(sheet: NimbleSheet, level: number, rolls: number[], die: number): string {
+  if (!hasText(sheet, TWIST) || !rolls.length) return ''
+  const low = rolls.indexOf(Math.min(...rolls))
+  const gain = die - rolls[low]!
+  if (gain <= 0) return ''
+  const free = hasText(sheet, FREE_TWIST) ? counterLeft(sheet, level, FREE_TWIST)?.counter : null
+  if (!free)
+    return ` Twist the Blade (1 action): you may set the ${rolls[low]} to ${die} for +${gain}.`
+  sheet.uses[free.id] = { ...sheet.uses[free.id], used: free.used + 1 }
+  rolls[low] = die
+  return ` Twist the Blade: a ${die - gain} set to ${die} (+${gain}).`
+}
+
+/** Vicious Opportunist's limit, when this melee hit can use it (Distracted target, or a blade from Supreme Execution). */
+const VICIOUS =
+  /\bWhen you hit a Distracted target with a melee attack, you may change the Primary Die roll\b/
+const SUPREME = /\bWhen you attack with a blade, you do not require targets to be Distracted\b/
+const BLADES = ['Dagger', 'Sickle', 'Short Sword', 'Rapier', 'Longsword', 'Greatsword']
+
+export function viciousOpportunist(
+  sheet: NimbleSheet,
+  level: number,
+  attack: { name: string; melee: boolean },
+  distracted: boolean,
+): AbilityCounter | null {
+  if (!attack.melee) return null
+  const blade = BLADES.includes(attack.name) && hasText(sheet, SUPREME)
+  if (!distracted && !blade) return null
+  return counterLeft(sheet, level, VICIOUS)?.counter ?? null
+}
+
+export function spendVicious(sheet: NimbleSheet, counter: AbilityCounter): string {
+  sheet.uses[counter.id] = { ...sheet.uses[counter.id], used: counter.used + 1 }
+  return ' Vicious Opportunist: Primary Die set to its max, a crit.'
+}
+
+const MASTERY = /^(Slashing|Bludgeoning|Piercing) Mastery$/
+const ALL_MASTERY = /\bYou have complete mastery of all weapon types\b/
+
+/**
+ * Commander's Weapon Mastery for a weapon's damage type ("Slashing/Piercing" takes either):
+ * Slashing can't miss an unarmored target, Piercing ignores Medium armor, Bludgeoning ignores
+ * Heavy armor on a Primary Die of 7 or more. Weapon Mastery (3) masters every type.
+ */
+export function weaponMastery(
+  sheet: NimbleSheet,
+  type: string,
+): { slashing: boolean; bludgeoning: boolean; piercing: boolean } {
+  const all = hasText(sheet, ALL_MASTERY)
+  const own = new Set(
+    sheet.abilities.map((a) => MASTERY.exec(a.name)?.[1]).filter((t): t is string => !!t),
+  )
+  const masters = (t: string) => type.split('/').includes(t) && (all || own.has(t))
+  return {
+    slashing: masters('Slashing'),
+    bludgeoning: masters('Bludgeoning'),
+    piercing: masters('Piercing'),
+  }
+}
+
+export interface ChargedAttack {
+  /** The pool's note: its abilities can't miss and can't generate new charges (Thrill of the Hunt). */
+  sure: boolean
+  crit: boolean
+  /** Multiplier on Hunter's Mark's +LVL damage. */
+  markTimes: number
+  /** Multiplier on the attack's damage (Sharpshooter). */
+  times: number
+  /** Extra dice on a hit, as "3d8 fire". */
+  onHit: string[]
+}
+
+/**
+ * What a resource move does to the attack it pays for, read from its text: Final Takedown's crit
+ * and doubled Mark, Vital Shot's doubled Mark against an unarmored quarry, Sharpshooter's double
+ * damage, Incendiary Shot's WIL d8 fire; a Thrill of the Hunt ability can't miss.
+ */
+export function chargedAttack(sheet: NimbleSheet, desc: string, unarmored: boolean): ChargedAttack {
+  const cls = classBySlug(sheet.classSlug)
+  const pool = cls?.pools.find((p) => p.id === cls.resource?.movesPool)
+  const charges = cls?.resource?.kind === 'counter'
+  const dice = /\badd (STR|DEX|INT|WIL) d(\d+) (\w+) damage\b/.exec(desc)
+  const count = dice ? Math.max(0, sheet.stats[dice[1] as NimbleStat]) : 0
+  return {
+    sure: charges && /\bcannot miss\b/.test(pool?.note ?? ''),
+    crit: /\bTurn it into a crit\b/.test(desc),
+    markTimes:
+      /\bdouble the damage of your Hunter’s Mark\b/.test(desc) ||
+      (unarmored && /\bdoubling your Hunter’s Mark damage bonus if they have none\b/.test(desc))
+        ? 2
+        : 1,
+    times: /\battack them for double damage\b/.test(desc) ? 2 : 1,
+    onHit: dice && count ? [`${count}d${dice[2]} ${dice[3]}`] : [],
+  }
+}
+
+/** Primal Predator: this turn, weapon attacks ignore cover and armor. */
+const PREDATOR = /\bYour weapon attacks ignore cover and armor this turn\b/
+const PREDATOR_TURN = 'Primal Predator~active@turn'
+
+export function predatorTurn(sheet: NimbleSheet): boolean {
+  return !!sheet.uses[PREDATOR_TURN]?.used
+}
+
+const DEMAND_REACTION = /\bYou may Demand Control as a Reaction\b/
+const NULLIFY =
+  /\bIgnore all disadvantage and other negative effects on your next action this turn\b/
+const NULLIFIED = 'Nullify~next@turn'
+
+/** Nullify: the next attack or spell this turn ignores all disadvantage. */
+export function nullified(sheet: NimbleSheet): boolean {
+  return !!sheet.uses[NULLIFIED]?.used
+}
+
+export function spendNullify(sheet: NimbleSheet): void {
+  if (sheet.uses[NULLIFIED]?.used) sheet.uses[NULLIFIED] = { used: 0 }
+}
+
+/** What a spell's miss or crit makes the caster do: Deny Fate's Demand Control, Force of Chaos. */
+export function spellRollNotes(sheet: NimbleSheet, out: { miss: boolean; crit: boolean }): string {
+  const notes: string[] = []
+  if (
+    out.miss &&
+    hasText(sheet, /\bWhenever you miss with a spell\b[^.]*\byou MUST Demand Control\b/)
+  )
+    notes.push('Deny Fate: you must Demand Control.')
+  if (out.crit && hasText(sheet, /\bwhenever you crit, Invoke Chaos\b/))
+    notes.push('Force of Chaos: Invoke Chaos (roll on the Chaos Table).')
+  return notes.length ? ` ${notes.join(' ')}` : ''
+}
+
+const DEATHBRINGER =
+  /\bYour first melee attack each round against a Bloodied creature is an automatic critical hit\b/
+const DEATHBRINGER_ROUND = 'Deathbringer’s Touch~used@round'
+
+/** Deathbringer's Touch: the first melee attack each round on a Bloodied target crits. */
+export function deathbringer(sheet: NimbleSheet, melee: boolean, bloodied: boolean): boolean {
+  return melee && bloodied && !sheet.uses[DEATHBRINGER_ROUND]?.used && hasText(sheet, DEATHBRINGER)
+}
+
+export function spendDeathbringer(sheet: NimbleSheet): string {
+  sheet.uses[DEATHBRINGER_ROUND] = { used: 1 }
+  return ' Deathbringer’s Touch: an automatic critical hit.'
+}
+
+/**
+ * What other abilities add when this one is used, as their sentences say: "Whenever you use
+ * Songweaver’s Inspiration, …", "Your Songweaver’s Inspiration also grants …".
+ */
+export function riderNotes(sheet: NimbleSheet, name: string): string {
+  const own = abilityBaseName(name)
+  const said = new RegExp(
+    `[^.]*\\b(?:Whenever you use ${own}|[Yy]our ${own} (?:also )?(?:allows|grants|cannot))\\b[^.]*\\.`,
+  )
+  const lines = sheet.abilities
+    .filter((a) => abilityBaseName(a.name) !== own)
+    .flatMap((a) => {
+      const line = said.exec(a.desc)?.[0]?.trim()
+      return line ? [`${abilityBaseName(a.name)}: ${line}`] : []
+    })
+  return lines.length ? ` ${lines.join(' ')}` : ''
+}
+
+/** Heads I Win, Tails You Lose: this round your attacks don't miss and crit 1 lower. */
+const SURE_HITS = 'Heads I Win@round'
+const HEADS = /\bAttacks you make this round don’t miss, you crit on 1 less than normally needed\b/
+
+export function sureHits(sheet: NimbleSheet): boolean {
+  return !!sheet.uses[SURE_HITS]?.used
 }
 
 /** Actions a spell takes, from its "2 Actions, AoE" line; rituals and reactions take none. */

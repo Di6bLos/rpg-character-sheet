@@ -30,6 +30,9 @@ export function armorValue(formula: string, stats: NimbleSheet['stats']): number
   return total
 }
 
+/** Aura of Refuge: "Your shields gain +WIL armor". */
+const SHIELD_STAT = /\bYour shields gain \+(STR|DEX|INT|WIL) armor\b/
+
 /** An invention worn as armor says so in its ability text (Armor Prototype: "Armor: INT+DEX."). */
 const INVENTION_ARMOR = /^Armor: ([\dA-Z+]+)\./
 
@@ -136,6 +139,14 @@ export function wornArmor(
     const bonus = read(shield.item.name, shield.piece.formula)
     value += bonus
     parts.push(`${shield.item.name} ${sign(bonus)}`)
+    const refuge = sheet.abilities
+      .map((a) => [a, SHIELD_STAT.exec(a.desc)?.[1]] as const)
+      .find(([, stat]) => stat)
+    if (refuge) {
+      const more = sheet.stats[refuge[1] as keyof NimbleSheet['stats']]
+      value += more
+      parts.push(`${abilityBaseName(refuge[0].name)} ${sign(more)}`)
+    }
   }
   const extra =
     (ancestryBySlug(sheet.ancestrySlug)?.armor ?? 0) +
@@ -155,6 +166,27 @@ export function wornArmor(
       notes.push(`Not trained in ${item.name}: Defend costs 1 more action.`)
   }
   return { value, parts, notes }
+}
+
+/** A worn body armor (not a shield) on a sheet that tracks what it wears. */
+export function wearsBodyArmor(sheet: NimbleSheet): boolean {
+  return (
+    tracksWorn(sheet) &&
+    sheet.inventory.some((i) => i.worn && armorPiece(sheet, i)?.shield === false)
+  )
+}
+
+/**
+ * Swift Feet's speed and Initiative ("While unarmored, gain +2 speed and +LVL Initiative"; +2
+ * more speed from Swift Feet (2)), which wearing body armor takes away.
+ */
+export function swiftFeet(
+  sheet: NimbleSheet,
+  level: number,
+): { speed: number; initiative: number } {
+  const feet = sheet.abilities.find((a) => abilityBaseName(a.name) === 'Swift Feet')
+  if (!feet) return { speed: 0, initiative: 0 }
+  return { speed: /\(2\)$/.test(feet.name) ? 4 : 2, initiative: level }
 }
 
 /**

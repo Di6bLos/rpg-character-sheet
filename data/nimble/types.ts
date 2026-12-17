@@ -307,6 +307,8 @@ export interface AbilityRollDef {
   note?: string
   upgrades?: {
     name: string
+    /** Only when an 'either' roll is used this way (Merciful Healing doubles the healing). */
+    as?: 'healing' | 'damage'
     count?: number
     dieSteps?: number
     mult?: number

@@ -92,6 +92,11 @@ function hero(patch: Partial<NimbleSheet> = {}): NimbleSheet {
   return { ...defaultSheet('nimble'), hp: 20, hpMax: 20, hitDice: 3, hitDie: 8, ...patch }
 }
 
+/** A hero in combat, on their turn: actions are spent only in an encounter. */
+function fighting(patch: Partial<NimbleSheet> = {}): NimbleSheet {
+  return hero({ inEncounter: true, turnActive: true, ...patch })
+}
+
 describe('crit triggers for players who roll their own dice', () => {
   it('names what a weapon crit sets off', () => {
     const sheet = hero({
@@ -393,7 +398,7 @@ describe('nimble turn tracker', () => {
   })
 
   it('holds extra actions an ally grants until the turn ends', () => {
-    const sheet = hero({ actionsSpent: 2 })
+    const sheet = fighting({ actionsSpent: 2 })
     expect(gainAction(sheet, 2)).toBe('Gained 2 actions: 3 left.')
     expect(gainAction(sheet, 2)).toBe('Gained 2 actions: 5 left.')
     expect(actionPips(sheet)).toBe(5)
@@ -429,7 +434,7 @@ describe('nimble turn tracker', () => {
   })
 
   it('gives actions, Rushed Attacks and reactions back at the end of the turn, not the start', () => {
-    const sheet = hero({ rushed: 2, reactionsUsed: ['Defend', 'Help'] })
+    const sheet = fighting({ rushed: 2, reactionsUsed: ['Defend', 'Help'] })
     spendActions(sheet, 5)
     expect(actionsLeft(sheet)).toBe(0)
     expect(endTurn(sheet, 1)).toBe('End of turn: all 3 actions back, reactions ready.')
@@ -680,7 +685,7 @@ describe('nimble inventory', () => {
 
 describe('casting over several turns', () => {
   it('carries unpaid actions to the next turn and concentrates once cast', () => {
-    const sheet = hero()
+    const sheet = fighting()
     spendActions(sheet, 2)
     expect(castSpell(sheet, 'Fiery Embrace', 2, 1)).toMatch(/1 more action/)
     expect(actionsLeft(sheet)).toBe(0)
@@ -694,7 +699,7 @@ describe('casting over several turns', () => {
   })
 
   it('spreads a long cast over as many turns as it needs', () => {
-    const sheet = hero()
+    const sheet = fighting()
     castSpell(sheet, 'Ritual', 5, 1)
     expect(sheet.casting.actions).toBe(2)
     endTurn(sheet, 1)
@@ -704,7 +709,7 @@ describe('casting over several turns', () => {
   })
 
   it('will not start another spell over one still being cast', () => {
-    const sheet = hero()
+    const sheet = fighting()
     castSpell(sheet, 'Fiery Embrace', 5, 1)
     expect(castingBlocks(sheet, 2)).toBe(true)
     expect(castingBlocks(sheet, 0)).toBe(false)
@@ -715,7 +720,7 @@ describe('casting over several turns', () => {
   })
 
   it('casts at once when the turn has the actions', () => {
-    const sheet = hero()
+    const sheet = fighting()
     expect(castSpell(sheet, 'Fiery Embrace', 2, 1)).toBe(' Concentrating.')
     expect(actionsLeft(sheet)).toBe(1)
   })
@@ -1015,7 +1020,7 @@ describe('limited-use abilities', () => {
   })
 
   it('spends the actions a use costs, sharing one Defend', () => {
-    const sheet = hero({ actionsSpent: 0 })
+    const sheet = fighting({ actionsSpent: 0 })
     expect(payCost(sheet, { actions: 1, reaction: 'Defend' })).toBe(' Defend: spent 1 action.')
     expect(sheet.reactionsUsed).toEqual(['Defend'])
     expect(payCost(sheet, { actions: 1, reaction: 'Defend' })).toBe('')
@@ -1508,7 +1513,7 @@ describe('class wiring', () => {
     const burst = Object.values(zephyr.levels)
       .flatMap((l) => l?.abilities ?? [])
       .find((a) => a.name === 'Burst of Speed')!
-    const sheet = hero({ classSlug: 'zephyr', abilities: [ability(burst.name, burst.desc)] })
+    const sheet = fighting({ classSlug: 'zephyr', abilities: [ability(burst.name, burst.desc)] })
     sheet.resource.count = 3
     const moves = sheetResource(sheet, 2)!.moves
     expect(moves.map((m) => m.name)).toEqual([
@@ -1558,7 +1563,7 @@ describe('class wiring', () => {
   it('reads mana costs and what an ability does to the hero', () => {
     expect(manaCost('(1/encounter) Action: Spend 3 mana to shift.')).toBe(3)
     expect(manaCost('Spend 1 or more mana')).toBe(0)
-    const sheet = hero({ woundsMax: 6 })
+    const sheet = fighting({ woundsMax: 6 })
     expect(
       selfGains(sheet, 5, '(1/turn) While Dying, you may suffer 1 Wound to gain 1 action.'),
     ).toMatch(/Took 1 Wound\. Gained 1 action/)
@@ -1578,7 +1583,7 @@ describe('class wiring', () => {
       refund: 2,
       actions: 1,
     })
-    const sheet = hero({
+    const sheet = fighting({
       mana: { current: 6, max: 10, temp: 0 },
       abilities: [
         ability('Spellshaper', 'Enhance your spells by spending additional mana (1/turn).'),
@@ -1648,7 +1653,7 @@ describe('class wiring', () => {
   })
 
   it('steals actions from the next turn, then waits a turn', () => {
-    const sheet = hero({
+    const sheet = fighting({
       stats: { STR: 0, DEX: 2, INT: 2, WIL: 0 },
       abilities: [
         ability(

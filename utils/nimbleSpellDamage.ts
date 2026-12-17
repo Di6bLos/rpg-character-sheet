@@ -38,6 +38,10 @@ function statValue(sheet: NimbleSheet, token: string | undefined): number {
   return sheet.stats[token as NimbleStat] ?? 0
 }
 
+/** Words Like Swords: "Your Vicious Mockery damage becomes 1d6+INT+WIL". */
+const DAMAGE_BECOMES =
+  /\bYour ([A-Z][\w ]+?) damage becomes (\d+)d(\d+)\+((?:STR|DEX|INT|WIL)(?:\+(?:STR|DEX|INT|WIL))*)/
+
 export function spellDamage(
   sheet: NimbleSheet,
   level: number,
@@ -74,6 +78,13 @@ export function spellDamage(
   let count = Number(m[1])
   let sides = Number(m[2])
   let flat = statValue(sheet, m[3])
+  for (const a of sheet.abilities) {
+    const swap = DAMAGE_BECOMES.exec(a.desc)
+    if (swap?.[1] !== spell.name) continue
+    count = Number(swap[2])
+    sides = Number(swap[3])
+    flat = swap[4]!.split('+').reduce((n, t) => n + statValue(sheet, t), 0)
+  }
   const high = /High Levels: \+(\d+)(d\d+)? damage every 5 levels/.exec(spell.desc)
   if (high && high[2]) count += Number(high[1]) * steps
   else if (high) flat += Number(high[1]) * steps

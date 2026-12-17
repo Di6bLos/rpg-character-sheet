@@ -1,7 +1,7 @@
 import { beastsFor } from '~/data/nimble/beasts'
 import { summonById } from '~/data/nimble/summons'
 import type { NimbleCustomSummon, NimbleSheet, NimbleSummon } from '~/types/sheets'
-import { actionsLeft, spendActions } from '~/utils/nimblePlay'
+import { actionsLeft, spendActions, turnUsed } from '~/utils/nimblePlay'
 import {
   CUSTOM_ABILITIES,
   addCustomSummon,
@@ -123,7 +123,7 @@ export function useNimbleSummons(options: NimbleResultOptions = {}) {
     if (canEdit.value) fn()
   }
 
-  const commandUsed = computed(() => !!sheet.value.uses['Command minions@turn']?.used)
+  const commandUsed = computed(() => turnUsed(sheet.value, 'Command minions@turn'))
 
   const command = run(() => {
     if (commandUsed.value) return report('You already commanded your minions this turn.')
