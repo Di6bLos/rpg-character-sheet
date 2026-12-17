@@ -211,6 +211,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
   const spells = useNimbleSpells({ onResult })
   const summons = useNimbleSummons({ onResult })
   const { allies, help } = useHelpAlly({ onResult })
+  const tracked = useTrackedTiles(onResult)
 
   const onTurn = computed(() => !sheet.value.inEncounter || sheet.value.turnActive)
   const waiting = computed(() => sheet.value.inEncounter && !sheet.value.turnActive)
@@ -1168,6 +1169,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       ...inventionTiles.value,
       ...reactionTiles.value,
       ...rerollTiles.value,
+      ...tracked.value,
     ]
     // An ability tile that already applies its status (useEffect's own path) stands for it.
     const named = new Set(rest.map((t) => abilityBaseName(t.name)))

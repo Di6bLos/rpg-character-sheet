@@ -38,6 +38,7 @@ import {
   applyMishapEffect,
   endEffects,
   setMalfunction,
+  applyEffect,
 } from '~/utils/nimbleEffects'
 import {
   addSummon,
@@ -326,7 +327,22 @@ const OVER_HERE =
  * Temp HP absorbs damage first. Dropping to 0 HP means Dying, 1 Wound and lost
  * concentration; damage taken while already at 0 HP causes 2 Wounds.
  */
+const MOUNTAIN =
+  /\bWhile Dying, if an attack against you would be a crit, the attack is rerolled instead\b/
+const ESCAPE_PLAN = /\bWhen you would drop to 0 HP or gain a Wound, you don’t\b/
+const COURAGE = /\bWhen you or an ally in your aura would drop to 0 HP, set their HP to 1 instead\b/
+
+/** A 1/encounter or 1/Safe Rest use that answers a fall on its own: spent, or null if none is left. */
+function spendSaving(sheet: NimbleSheet, level: number, pattern: RegExp): string | null {
+  const left = level ? counterLeft(sheet, level, pattern) : null
+  if (!left) return null
+  sheet.uses[left.counter.id] = { ...sheet.uses[left.counter.id], used: left.counter.used + 1 }
+  return abilityBaseName(left.entry!.ability.name)
+}
+
 export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit = false): string {
+  if (crit && sheet.dying && hasText(sheet, MOUNTAIN))
+    return `Mountain’s Endurance: the crit is rerolled instead; enter the new roll's damage.${critTaken(sheet, level)}`
   const shadows = hasAbility(sheet, 'Armor of Shadows') ? minionCount(sheet) : 0
   let left = Math.max(0, Math.floor(amount) - shadows)
   const pain = crit && hasText(sheet, /\bWhenever you are crit, reduce the damage by half\b/)
@@ -347,6 +363,9 @@ export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit =
   if (hpBefore > 0 && sheet.hp <= 0) return `${ended.trim()}${downed(sheet)}${critNotes}`.trim()
   if (left <= 0) return `${ended}${critNotes}`.trim()
   if (sheet.hp <= 0) {
+    const plan = spendSaving(sheet, level, ESCAPE_PLAN)
+    if (plan)
+      return `${plan}: you gain no Wounds. ${applyEffect(sheet, level, plan)}${ended}${critNotes}`
     sheet.dying = true
     const force =
       sheet.resource.active &&
@@ -361,6 +380,15 @@ export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit =
     if (dodge) {
       sheet.uses[dodge.id] = { ...sheet.uses[dodge.id], used: dodge.used + 1 }
       return `${ended}${critNotes} Ha! I’m Over Here!: you take no damage and move up to your speed away.`.trim()
+    }
+  }
+  if (left >= sheet.hp && level) {
+    const saved = spendSaving(sheet, level, ESCAPE_PLAN) ?? spendSaving(sheet, level, COURAGE)
+    if (saved) {
+      sheet.hp = 1
+      const bloodied = bloodiedCharge(sheet, wasBloodied)
+      const hidden = /Escape Plan/.test(saved) ? ` ${applyEffect(sheet, level, saved)}` : ''
+      return `${saved}: you don’t drop to 0 HP; you are at 1 HP.${hidden}${ended}${bloodied}${critNotes}`.trim()
     }
   }
   sheet.hp = Math.max(0, sheet.hp - left)
@@ -1316,8 +1344,17 @@ export function counterCost(text: string): CounterCost | undefined {
  * A use that only works in a state its text names ("While Dying, …", "While Raging, …",
  * "Reaction (when you would drop to 0 HP)"): why it can't be used now, or ''.
  */
+/** Rampage's kept hit: the dice total its next attack this turn reuses (0: none yet). */
+export const RAMPAGE_ROLL = 'Rampage~roll@turn'
+
 export function stateNeeded(sheet: NimbleSheet, text: string): string {
   const body = text.replace(/^\s*\([^)]*\)\s*/, '')
+  if (
+    /^After you land a hit, you may treat your next attack\b/.test(body) &&
+    !sheet.ownDice &&
+    !sheet.uses[RAMPAGE_ROLL]?.used
+  )
+    return 'Land a hit first'
   if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'
   if (/^(?:(?:\d+ )?actions?: )?While Raging\b/i.test(body) && !sheet.resource.active)
     return 'Only while Raging'
@@ -2629,7 +2666,28 @@ export function saveCheck(
     odds += 1
     reasons.push('disadvantaged save')
   }
+  const edge = saveEdge(sheet, stat)
+  if (edge) {
+    odds -= 1
+    reasons.push(edge)
+  }
   return d20Check(sheet, `${stat} save`, sheet.stats[stat], odds, reasons, opts, rng, 'saves')
+}
+
+/** Advantage on a save from the hero's own abilities (Pain Sharpens the Mind, Unyielding Resolve). */
+export function saveEdge(sheet: NimbleSheet, stat: NimbleStat): string {
+  if (
+    isBloodied(sheet) &&
+    hasText(sheet, /\bWhile you are Bloodied, gain advantage\b[^.]*\bon all saves\b/)
+  )
+    return 'Pain Sharpens the Mind'
+  if (
+    stat === 'STR' &&
+    sheet.dying &&
+    hasText(sheet, /\bYou have advantage on STR saves while Dying\b/)
+  )
+    return 'Unyielding Resolve'
+  return ''
 }
 
 /** The d20 roll skill checks and saves share: conditions, Helped, own dice, the tray. */

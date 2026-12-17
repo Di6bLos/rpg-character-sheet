@@ -103,6 +103,7 @@ import {
   spendDeathbringer,
   riderNotes,
 } from '~/utils/nimblePlay'
+import { intoTheFray, keepRampageRoll, rampageRoll, startInterposing } from '~/utils/nimbleTracked'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
 export const MAX_PIPS = 10
@@ -191,6 +192,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     markTimes: 1,
     times: 1,
     onHit: [] as string[],
+    /** Rampage: the dice total this attack takes instead of rolling. */
+    reuse: 0,
   }
   const nextAttack = useState(`nimble-next-attack-${draft.value.id}`, () => ({ ...NO_NEXT }))
   const zealMax = computed(() => zealotMax(sheet.value))
@@ -640,6 +643,12 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             critRange: sure ? 1 : 0,
             primaryPlus: (next.primaryPlus ?? 0) + (unerring ? 1 : 0),
           })
+          if (next.reuse) {
+            result.dice = [next.reuse]
+            result.total = next.reuse + expr.mod
+            result.miss = false
+            result.crit = false
+          } else if (!result.miss) keepRampageRoll(sheet.value, result.total - expr.mod)
           const viciousNote =
             (vicious && !result.miss ? spendVicious(sheet.value, vicious) : '') +
             (doom ? spendDeathbringer(sheet.value) : '')
@@ -917,6 +926,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       return null
     }
     used.push(name)
+    if (name === 'Interpose') startInterposing(sheet.value)
     if (!free) spendActions(sheet.value)
     const paid = free ? 'free' : 'spent 1 action'
     const text = sheet.value.abilities.find((a) => abilityBaseName(a.name) === name)?.desc ?? ''
@@ -1073,6 +1083,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       paid += ` Spent ${mana} mana.`
     }
     paid += selfGains(sheet.value, draft.value.level, counter.text || text)
+    paid += trackedUse(base)
     paid += riderNotes(sheet.value, name)
     paid += orderEffects(base, counter.text || text)
     if (!counter.cost?.attack && FREE_ATTACK.test(counter.text || text)) paid += freeAttack(base)
@@ -1086,6 +1097,17 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     report(
       `${label}: ${counter.max - used} of ${counter.max} left.${paid}${summoned ? ` ${summoned}` : ''}${gadgetRoll(base, as)}${effect ? ` ${effect}` : ''}`,
     )
+  }
+
+  /** What a use sets going that the sheet tracks (Rampage's reused roll, Into the Fray's leap). */
+  function trackedUse(base: string): string {
+    if (base === 'Rampage') {
+      const roll = rampageRoll(sheet.value)
+      nextAttack.value = { ...nextAttack.value, reuse: roll, note: `Rampage: rolls ${roll}` }
+      return ` Your next attack this turn counts as a roll of ${roll}.`
+    }
+    if (base === 'Into the Fray') return intoTheFray(sheet.value)
+    return ''
   }
 
   /** An ability's dice; a damaging gadget used on your turn is an attack, so Rushed applies. */
@@ -1438,7 +1460,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             const wound = woundUse ? ` ${sufferWound(sheet.value, draft.value.level)}` : ''
             const effect = applyEffect(sheet.value, draft.value.level, key)
             report(
-              `${a.name}:${paid ?? ''}${spent}${free}${upgrade}${wound}${woundUse ? '' : selfGains(sheet.value, draft.value.level, a.desc)}${gadgetRoll(key)}${effect ? ` ${effect}` : ''}`,
+              `${a.name}:${paid ?? ''}${spent}${free}${upgrade}${trackedUse(key)}${wound}${woundUse ? '' : selfGains(sheet.value, draft.value.level, a.desc)}${gadgetRoll(key)}${effect ? ` ${effect}` : ''}`,
             )
           },
         },
