@@ -11,7 +11,7 @@ import {
 } from '~/utils/dnd5ePlay'
 import { applyHpChangeFor } from '~/utils/heroHpChange'
 import { jsonKey } from '~/utils/jsonKey'
-import { beginEncounter, endEncounter, initiativeRoll } from '~/utils/nimblePlay'
+import { beginEncounter, endEncounter, initiativePending, initiativeRoll } from '~/utils/nimblePlay'
 import { endPf2eEncounter, inEncounter as pf2eInEncounter, newTurn } from '~/utils/pf2eActions'
 import { acParts } from '~/utils/pf2ePlay'
 import { seatChange, type Seat } from '~/utils/turnSteps'
@@ -340,7 +340,7 @@ export function provideSheetEditor(
       if (draft.value.system === 'pf2e') return pf2eSeat(now, before)
       if (draft.value.system === 'dnd5e') return dnd5eSeat(now, before)
       const sheet = draft.value.sheet as NimbleSheet
-      const rolled = sheet.initiative != null && !sheet.turnActive && !sheet.turnDone
+      const rolled = initiativePending(sheet) && encounter.hero.value?.rolled === false
       const change = seatChange(before, now, { ...sheet, rolled })
       if (change === 'begin') lastRoll.value = beginEncounter(sheet)
       else if (change === 'end') lastRoll.value = endEncounter(sheet, draft.value.level)

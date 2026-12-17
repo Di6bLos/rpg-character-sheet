@@ -254,7 +254,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   function spendAttackAction() {
     opportunity.value = false
     if (prepaid.value > 0) prepaid.value -= 1
-    else spendActions(sheet.value)
+    else if (sheet.value.inEncounter) spendActions(sheet.value)
   }
 
   const frenzyOpportunity = computed(
@@ -277,6 +277,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   }
   const held = computed(() => sheet.value.resource.rolls.reduce((a, b) => a + b, 0))
   const left = computed(() => actionsLeft(sheet.value))
+  const noActions = computed(() => sheet.value.inEncounter && left.value === 0)
   const NO_ACTIONS = 'No actions left: they come back when your turn ends.'
   const NOT_TURN = 'Not your turn'
   /** Waiting for your turn in combat; outside combat anything can be rolled. */
@@ -471,7 +472,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           !!cond.value.incapacitated ||
           meleeOnly ||
           roundUsed ||
-          ((left.value === 0 || offTurn.value) && prepaid.value === 0),
+          ((noActions.value || offTurn.value) && prepaid.value === 0),
         why: cond.value.incapacitated
           ? cond.value.incapacitated
           : roundUsed
@@ -482,7 +483,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                 ? ''
                 : offTurn.value
                   ? NOT_TURN
-                  : left.value === 0
+                  : noActions.value
                     ? 'No actions left'
                     : '',
         roll: () => {
@@ -496,7 +497,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             return report(
               `${w.name}: not your turn. Start your turn to attack (reactions still work).`,
             )
-          if (left.value === 0 && prepaid.value === 0) return report(NO_ACTIONS)
+          if (noActions.value && prepaid.value === 0) return report(NO_ACTIONS)
           if (perRound) sheet.value.uses[perRound] = { used: 1 }
           if (sheet.value.ownDice) {
             const notes: string[] = []

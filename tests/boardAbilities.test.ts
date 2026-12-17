@@ -258,6 +258,29 @@ describe('played at the table', () => {
     expect(sheet.actionsSpent).toBe(3)
   })
 
+  it('out of combat, weapon attacks spend no actions and never run out', () => {
+    const sheet = hero('berserker', 7)
+    board(sheet, 7, (tile) => {
+      for (let i = 0; i < 4; i++) {
+        expect(tile('Battleaxe')!.unavailable).toBe('')
+        tile('Battleaxe')!.use()
+      }
+    })
+    expect(sheet.actionsSpent).toBe(0)
+    sheet.actionsSpent = 3
+    board(sheet, 7, (tile) => expect(tile('Battleaxe')!.unavailable).toBe(''))
+  })
+
+  it('Berserker: You’re Next! waits for Rage', () => {
+    const sheet = hero('berserker', 7, ['You’re Next!'])
+    onTurn(sheet, 7)
+    board(sheet, 7, (tile) => {
+      expect(tile('You’re Next!')!.unavailable).toBe('Only while Raging')
+      tile('Rage')!.use()
+      expect(tile('You’re Next!')!.unavailable).toBe('')
+    })
+  })
+
   it('Berserker: "Rage (2)" changes Rage, it is not a button that adds Fury Dice', () => {
     const sheet = hero('berserker', 7)
     onTurn(sheet, 7)

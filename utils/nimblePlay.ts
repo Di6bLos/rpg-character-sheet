@@ -983,10 +983,22 @@ function continueCasting(sheet: NimbleSheet, level: number): string {
   return ` ${spell} takes effect (${paid} action${paid === 1 ? '' : 's'} spent).${done}`
 }
 
+const TURN_TAKEN = 'Turn@encounter'
+
+export function initiativePending(sheet: NimbleSheet): boolean {
+  return (
+    sheet.initiative != null &&
+    !sheet.turnActive &&
+    !sheet.turnDone &&
+    !sheet.uses[TURN_TAKEN]?.used
+  )
+}
+
 export function startTurn(sheet: NimbleSheet, level: number): string {
   sheet.turnActive = true
   sheet.inEncounter = true
   sheet.turnDone = false
+  sheet.uses[TURN_TAKEN] = { used: 1 }
   refillTurn(sheet, level, false)
   const stolen = settleStolenAtStart(sheet)
   const intensify = sheet.resource.active && hasAbility(sheet, 'Intensifying Fury')
@@ -998,6 +1010,7 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
       : ` Intensifying Fury: ${addFury(sheet, level, 1)}`
   else if (enduring && sheet.ownDice) {
     sheet.resource.active = true
+    sheet.uses[RAGE_FED] = { used: 1 }
     fury = ' Enduring Rage: you Rage for free; roll your Fury Dice and add them.'
   } else if (enduring) fury = ` Enduring Rage: ${rage(sheet, level, true)}`
   const dazed = dazedAtTurnStart(sheet)
@@ -1216,7 +1229,8 @@ export function counterCost(text: string): CounterCost | undefined {
 export function stateNeeded(sheet: NimbleSheet, text: string): string {
   const body = text.replace(/^\s*\([^)]*\)\s*/, '')
   if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'
-  if (/^While Raging\b/.test(body) && !sheet.resource.active) return 'Only while Raging'
+  if (/^(?:(?:\d+ )?actions?: )?While Raging\b/i.test(body) && !sheet.resource.active)
+    return 'Only while Raging'
   if (/\bReaction \(when you would drop to 0 HP\)/.test(body) && sheet.hp > 0) return 'Only at 0 HP'
   return ''
 }
