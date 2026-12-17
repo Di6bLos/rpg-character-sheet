@@ -8,9 +8,11 @@
 // when the player can't edit. On touch every one-tap control here and in its parts is a
 // 44px target with 8px between neighbours (the phone's Hero tab, tablets). Compact
 // (phone): an Actions row with "+1 extra action", which the phone's one-row turn bar
-// has no room for.
+// has no room for. Under the tiles, the body armor worn (armor inventions included), as the
+// Inventory panel's Equip sets it.
 import type { NimbleSheet, NimbleStat } from '~/types/sheets'
 import { sign } from '~/utils/dice'
+import { armorPiece, armorValue, wearItem } from '~/utils/nimbleItems'
 import { endConcentration, isDead } from '~/utils/nimblePlay'
 
 defineProps<{ compact?: boolean }>()
@@ -52,6 +54,26 @@ const tiles = computed(() => [
     title: `d${sheet.value.hitDie} each; they come back on a Safe Rest`,
   },
 ])
+
+// --- Worn body armor: one at a time, chosen from the inventory -----------------------
+const uid = useId()
+const bodyArmor = computed(() =>
+  sheet.value.inventory.flatMap((item, index) => {
+    const piece = armorPiece(sheet.value, item)
+    if (!piece || piece.shield) return []
+    const value = armorValue(piece.formula, sheet.value.stats)
+    return [{ index, item, label: `${item.name} (${value ?? piece.formula})` }]
+  }),
+)
+const wornIndex = computed(() => String(bodyArmor.value.find((b) => b.item.worn)?.index ?? ''))
+function wear(event: Event) {
+  if (!canEdit.value) return
+  const pick = (event.target as HTMLSelectElement).value
+  const target = pick
+    ? bodyArmor.value.find((b) => String(b.index) === pick)?.item
+    : bodyArmor.value.find((b) => b.item.worn)?.item
+  if (target) say(wearItem(sheet.value, target, draft.value.level))
+}
 
 // --- Mana or the class resource ---------------------------------------------------
 const { hasMana, resource, resourceValue } = useNimbleResource()
@@ -125,6 +147,22 @@ const stats = computed(() =>
         <span>{{ t.label }}</span>
       </div>
     </div>
+
+    <label v-if="bodyArmor.length" class="hero__armor" :for="`${uid}-armor`">
+      <span class="sect">Wearing</span>
+      <select
+        :id="`${uid}-armor`"
+        class="input"
+        :value="wornIndex"
+        :disabled="!canEdit"
+        @change="wear"
+      >
+        <option value="">No armor</option>
+        <option v-for="b in bodyArmor" :key="b.index" :value="String(b.index)">
+          {{ b.label }}
+        </option>
+      </select>
+    </label>
 
     <div class="hero__block">
       <span class="sect">Stats &amp; saves</span>
@@ -213,6 +251,23 @@ const stats = computed(() =>
 
 <style scoped lang="scss">
 @use '../../assets/styles/battle-hero';
+
+.hero__armor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+}
+
+.hero--touch .hero__armor .input {
+  min-height: 44px;
+}
 
 .hero__conc {
   display: flex;

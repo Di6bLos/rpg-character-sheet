@@ -2,6 +2,7 @@
 // Inventory with Nimble's slot limit (10 + STR), coins and notes.
 import type { CustomItem, InventoryItem, NimbleSheet, NimbleStat } from '~/types/sheets'
 import {
+  adjustItem,
   armorPiece,
   bookItem,
   bookPrice,
@@ -10,8 +11,8 @@ import {
   isWeapon,
   itemAttack,
   itemStat,
+  inventionLock,
   itemSummary,
-  removeItem,
   wearItem,
 } from '~/utils/nimbleItems'
 import { inventorySlots, itemSlots } from '~/utils/nimblePlay'
@@ -47,18 +48,13 @@ const items = computed(() =>
       armor: armorPiece(sheet.value, item),
       size,
       sizeLabel: SLOT_LABELS[size] ?? `${size} slots`,
+      lock: inventionLock(sheet.value, item),
     }
   }),
 )
 
 function adjust(item: InventoryItem, delta: number) {
-  if (!canEdit.value) return
-  const next = (Number.parseInt(item.qty, 10) || 0) + delta
-  if (next > 0) {
-    item.qty = String(next)
-    return
-  }
-  removeItem(sheet.value, item, draft.value.level)
+  if (canEdit.value) adjustItem(sheet.value, item, delta, draft.value.level)
 }
 
 /** Wears or takes off armor or a shield; the hero's Armor follows what they wear. */
@@ -188,7 +184,9 @@ function setCoins(kind: 'gp' | 'sp' | 'cp', event: Event) {
           >
             {{ row.item.worn ? 'Equipped' : 'Equip' }}
           </button>
+          <span v-if="row.lock" class="size size--class" :title="row.lock">class</span>
           <button
+            v-else
             type="button"
             class="size"
             :aria-label="`${row.item.name}: ${row.sizeLabel}. Change size`"
@@ -201,7 +199,8 @@ function setCoins(kind: 'gp' | 'sp' | 'cp', event: Event) {
             type="button"
             class="step step--xs"
             :aria-label="`One fewer ${row.item.name}`"
-            :disabled="!canEdit"
+            :title="row.lock && row.qty <= 1 ? row.lock : undefined"
+            :disabled="!canEdit || (!!row.lock && row.qty <= 1)"
             @click="adjust(row.item, -1)"
           >
             −
@@ -452,7 +451,8 @@ function setCoins(kind: 'gp' | 'sp' | 'cp', event: Event) {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 
-  &:disabled {
+  &:disabled,
+  &--class {
     text-decoration: none;
   }
 }

@@ -5,9 +5,9 @@
 import { ancestryBySlug } from '~/data/nimble/ancestries'
 import { backgroundBySlug } from '~/data/nimble/backgrounds'
 import { classBySlug } from '~/data/nimble/classes'
-import { armorByName } from '~/data/nimble/core'
+import { BASE_SPEED, armorByName } from '~/data/nimble/core'
 import { magicItemByName } from '~/data/nimble/items'
-import type { InventoryItem, NimbleSheet } from '~/types/sheets'
+import type { InventoryItem, NimbleSheet, NimbleStat } from '~/types/sheets'
 import { sign } from '~/utils/dice'
 import { abilityArmor } from '~/utils/nimbleArmor'
 import { abilityBaseName, classFlagAt } from '~/utils/nimbleClassRules'
@@ -31,7 +31,13 @@ export function armorValue(formula: string, stats: NimbleSheet['stats']): number
 }
 
 /** An invention worn as armor says so in its ability text (Armor Prototype: "Armor: INT+DEX."). */
-const INVENTION_ARMOR = /^Armor: ([\dA-Z+]+)\./
+export const INVENTION_ARMOR = /^Armor: ([\dA-Z+]+)\./
+/** Speed a worn armor invention adds (Aethertuned Jerkin: "+1 Speed and +1 Initiative while wearing this armor"). */
+export const WORN_SPEED = /\+(\d+|STR|DEX|INT|WIL) Speed\b/
+/** Initiative a worn armor invention or its upgrade adds ("+1 Initiative", Passive Sensors: "+INT to your Initiative."). */
+export const WORN_INITIATIVE = /\+(\d+|STR|DEX|INT|WIL) (?:to your )?Initiative\b/
+/** Armor an armor invention's upgrade adds while worn (Angled Deflectors: "(Passive) +2 Armor."). */
+export const WORN_ARMOR_PLUS = /\(Passive\) \+(\d+) Armor\b/
 
 export interface ArmorPiece {
   shield: boolean
@@ -127,6 +133,11 @@ export function wornArmor(
   if (body) {
     value = read(body.item.name, body.piece.formula)
     parts.push(`${body.item.name} ${value}`)
+    const upgrades = wornPerks(sheet).armor
+    if (upgrades) {
+      value += upgrades
+      parts.push(`+${upgrades} ${body.item.name} upgrades`)
+    }
   } else {
     const str = cls?.armorCalc.addStr ? sheet.stats.STR : 0
     value = sheet.stats.DEX + str
@@ -163,7 +174,119 @@ export function wornArmor(
  * drifts from what they wear. Sheets from before Equip keep the old incremental Armor.
  */
 export function syncWornArmor(sheet: NimbleSheet, level: number) {
+  stockArmorInventions(sheet)
   if (tracksWorn(sheet)) sheet.ac = wornArmor(sheet, level).value
+  syncWornPerks(sheet)
+}
+
+function wornBody(sheet: NimbleSheet): { item: InventoryItem; piece: ArmorPiece } | undefined {
+  for (const item of sheet.inventory) {
+    if (!item.worn) continue
+    const piece = armorPiece(sheet, item)
+    if (piece && !piece.shield) return { item, piece }
+  }
+  return undefined
+}
+
+/** The worn armor invention's own text and its upgrades' ("Aethertuned Jerkin: Passive Sensors"). */
+function inventionTexts(sheet: NimbleSheet, name: string): string[] {
+  return sheet.abilities
+    .filter((a) => abilityBaseName(a.name) === name || a.name.startsWith(`${name}: `))
+    .map((a) => a.desc)
+}
+
+function perkValue(m: RegExpExecArray | null, stats: NimbleSheet['stats']): number {
+  const v = m?.[1]
+  if (!v) return 0
+  return /^\d+$/.test(v) ? Number(v) : (stats[v as NimbleStat] ?? 0)
+}
+
+/**
+ * What the worn armor invention adds while worn, read from its text and its upgrades':
+ * the Aethertuned Jerkin's +1 Speed and +1 Initiative, Passive Sensors' +INT Initiative,
+ * Angled Deflectors' +2 Armor. Book, custom and magic armor add none.
+ */
+export function wornPerks(sheet: NimbleSheet): {
+  armor: number
+  speed: number
+  initiative: number
+} {
+  const body = wornBody(sheet)
+  const out = { armor: 0, speed: 0, initiative: 0 }
+  if (body?.piece.kind !== 'Invention') return out
+  for (const text of inventionTexts(sheet, body.item.name)) {
+    out.armor += perkValue(WORN_ARMOR_PLUS.exec(text), sheet.stats)
+    out.speed += perkValue(WORN_SPEED.exec(text), sheet.stats)
+    out.initiative += perkValue(WORN_INITIATIVE.exec(text), sheet.stats)
+  }
+  return out
+}
+
+/**
+ * Keeps the saved Speed and Initiative (which the roster, cards and the Initiative roll
+ * read) in step with the worn armor invention: `sheet.wornPerks` remembers what was added,
+ * so a change adds only the difference and taking it off gives it back.
+ */
+export function syncWornPerks(sheet: NimbleSheet) {
+  const was = sheet.wornPerks ?? { speed: 0, initiative: 0 }
+  const now = wornPerks(sheet)
+  if (now.speed !== was.speed)
+    sheet.speed = String((Number.parseInt(sheet.speed, 10) || BASE_SPEED) + now.speed - was.speed)
+  sheet.initMod += now.initiative - was.initiative
+  if (now.speed || now.initiative)
+    sheet.wornPerks = { speed: now.speed, initiative: now.initiative }
+  else delete sheet.wornPerks
+}
+
+/** Every armor invention the class can make (Armor Prototype, Manaforged Plate, Aethertuned Jerkin). */
+function classArmorInventions(sheet: NimbleSheet): Set<string> {
+  const cls = classBySlug(sheet.classSlug)
+  if (!cls || !/\bInventions?\b/.test(cls.armor)) return new Set()
+  const all = [
+    ...cls.pools.flatMap((p) => p.options),
+    ...Object.values(cls.levels).flatMap((l) => l?.abilities ?? []),
+  ]
+  return new Set(all.filter((o) => INVENTION_ARMOR.test(o.desc)).map((o) => o.name))
+}
+
+/**
+ * Armor inventions are carried as inventory rows, so Equip can wear them: a class that
+ * makes armor (the Artificer, armor "Inventions") gets a row for each one the hero has
+ * and loses the rows of ones they no longer have (a level-down, Reconfigure!). Only 1
+ * kind of armor can be worn at a time (Artificer p. 7), so a new one is put on when
+ * nothing is worn or it gives more Armor than what is. Returns whether anything changed.
+ */
+export function stockArmorInventions(sheet: NimbleSheet): boolean {
+  const kinds = classArmorInventions(sheet)
+  if (!kinds.size) return false
+  const held = new Set(
+    sheet.abilities.map((a) => abilityBaseName(a.name)).filter((n) => kinds.has(n)),
+  )
+  const lost = sheet.inventory.filter((i) => kinds.has(i.name) && !held.has(i.name))
+  const missing = [...held].filter((n) => !sheet.inventory.some((i) => i.name === n))
+  if (!lost.length && !missing.length) return false
+  adoptStartingWorn(sheet)
+  const tracked = tracksWorn(sheet)
+  sheet.inventory = [
+    ...sheet.inventory.filter((i) => !lost.some((l) => l.name === i.name)),
+    ...missing.map((name) => ({ name, qty: '1', worn: false })),
+  ]
+  if (tracked && !tracksWorn(sheet)) sheet.wornTracked = true
+  const armorOf = (item: InventoryItem) => {
+    const piece = armorPiece(sheet, item)
+    return piece && !piece.shield ? (armorValue(piece.formula, sheet.stats) ?? 0) : null
+  }
+  const body = wornBody(sheet)
+  const pool = sheet.inventory.filter((i) => (body ? missing : [...held]).includes(i.name))
+  const best = pool.reduce<InventoryItem | null>((top, i) => {
+    const v = armorOf(i)
+    return v !== null && (top === null || v > (armorOf(top) ?? 0)) ? i : top
+  }, null)
+  if (best && (!body || (armorOf(best) ?? 0) > (armorOf(body.item) ?? 0)))
+    sheet.inventory = sheet.inventory.map((i) =>
+      i === best ? { ...i, worn: true } : i.worn && armorOf(i) !== null ? { ...i, worn: false } : i,
+    )
+  return true
 }
 
 /**
@@ -183,4 +306,16 @@ export function adoptStartingWorn(sheet: NimbleSheet) {
     else body = true
     return { ...i, worn: true }
   })
+}
+
+/**
+ * The class that makes this inventory row, when it is one of the hero's class inventions
+ * (Armor Prototype, Thunder Gauntlets Prototype, Aethertuned Jerkin): the row stands for
+ * a class feature they have, so it can't be dropped and takes no inventory slots. ''
+ * for anything else.
+ */
+export function classInvention(sheet: NimbleSheet, item: InventoryItem): string {
+  const cls = classBySlug(sheet.classSlug)
+  if (!cls || item.custom || !/\bInventions?\b/.test(`${cls.armor} ${cls.weapons}`)) return ''
+  return sheet.abilities.some((a) => abilityBaseName(a.name) === item.name) ? cls.name : ''
 }

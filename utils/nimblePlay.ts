@@ -31,6 +31,7 @@ import {
   statusStats,
 } from '~/utils/nimbleConditions'
 import { armorHit, armorRule, type ArmorContext } from '~/utils/nimbleTargetArmor'
+import { classInvention } from '~/utils/nimbleWornArmor'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
 import {
   applyCastEffect,
@@ -2203,12 +2204,14 @@ function quantity(item: InventoryItem): number {
 /**
  * Inventory slots in use and the limit (10 + STR). Small items all share one slot,
  * potions stack two to a slot, each weapon takes its own slots, other stacks take
- * their slots once, and every 500 gp fills a slot.
+ * their slots once, and every 500 gp fills a slot. Class inventions (the Artificer's)
+ * are class features, not carried gear, and take none.
  */
 export function inventorySlots(sheet: NimbleSheet): { used: number; max: number } {
   let used = 0
   let small = false
   for (const item of sheet.inventory) {
+    if (classInvention(sheet, item)) continue
     const slots = itemSlots(item)
     const qty = quantity(item)
     if (qty === 0) continue
