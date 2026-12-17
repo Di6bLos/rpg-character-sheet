@@ -622,6 +622,24 @@ export function useTrackedTiles(
         ),
       })
 
+    if (
+      s.abilities.some((a) =>
+        /\bInstead, it triggers whenever you could Interpose but don’t\b/.test(a.desc),
+      )
+    )
+      tile({
+        key: 'tracked:suffering',
+        name: 'Aura of Suffering',
+        kind: 'reaction',
+        group: 'react',
+        offTurn: true,
+        detail: 'You could Interpose but didn’t: Radiant Judgment',
+        unavailable: s.resource.rolls.length ? 'Judgment Dice held' : '',
+        use: () => {
+          if (canEdit.value) nimble.rollJudgment()
+        },
+      })
+
     const shields = autoshieldsWhy(s)
     if (shields !== null)
       tile({

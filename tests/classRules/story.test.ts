@@ -4,10 +4,12 @@
 import { describe, expect, it } from 'vitest'
 import { knownSpells, sheetResource } from '../../utils/nimbleBuild'
 import { endEncounter, rollInitiative, stateNeeded } from '../../utils/nimblePlay'
+import { incomingHit } from '../../utils/nimbleTracked'
 import { faces, hero, onTurn, play } from './kit'
 import {
   beginEncounter as beginFight,
   endTurn as endFightTurn,
+  newRound as newFightRound,
   rollInitiative as rollInit,
   startTurn as startFightTurn,
 } from '../../utils/nimblePlay'
@@ -123,5 +125,28 @@ describe('Spellblade: Firebrand (Heroes p. 77: “When you roll Initiative you m
     play(sheet, level, ({ tile }) => expect(tile('Enchant Weapon')!.unavailable).toBe(''))
     endFightTurn(sheet, level)
     expect(sheet.uses['Enchant Weapon~ready']?.used).toBe(0)
+  })
+})
+
+describe('Story subclasses: pass 2, tracked and usable', () => {
+  it('Alpha Protector (Beastmaster, Large Companion): the first attack against you each round is halved', () => {
+    const sheet = onTurn(hero('hunter', 5, 'beastmaster', ['Large Companion']), 5)
+    expect(incomingHit(sheet, 20).taken).toBe(10)
+    expect(incomingHit(sheet, 20).taken).toBe(20)
+    newFightRound(sheet, 5)
+    expect(incomingHit(sheet, 21).taken).toBe(10)
+  })
+
+  it('Aura of Suffering (Oathbreaker L3): passing up an Interpose rolls Radiant Judgment', () => {
+    const sheet = onTurn(hero('oathsworn', 3, 'oathbreaker'), 3)
+    sheet.turnActive = false
+    play(sheet, 3, ({ tile }) => {
+      expect(tile('Aura of Suffering')!.group).toBe('react')
+      tile('Aura of Suffering')!.use()
+    })
+    expect(sheet.resource.rolls.length).toBeGreaterThan(0)
+    play(sheet, 3, ({ tile }) =>
+      expect(tile('Aura of Suffering')!.unavailable).toBe('Judgment Dice held'),
+    )
   })
 })
