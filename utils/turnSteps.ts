@@ -63,14 +63,19 @@ export type Seat = string | false | null
 export function seatChange(
   before: Seat | undefined,
   seat: Seat,
-  s: Pick<TurnState, 'inEncounter' | 'awaitingInitiative'> & { gmCombatant?: string },
-): 'begin' | 'end' | null {
+  s: Pick<TurnState, 'inEncounter' | 'awaitingInitiative'> & {
+    gmCombatant?: string
+    rolled?: boolean
+  },
+): 'begin' | 'end' | 'join' | null {
   if (seat === null) return null
   if (seat) {
     // A different seat than the one joined: the GM ended that fight and started another.
     if (s.gmCombatant && s.gmCombatant !== seat) return 'begin'
-    if (before === false) return s.awaitingInitiative ? null : 'begin'
+    const join = !s.gmCombatant && s.inEncounter && !s.awaitingInitiative && !!s.rolled
+    if (before === false) return s.awaitingInitiative ? null : join ? 'join' : 'begin'
     if (before) return null
+    if (join) return 'join'
     return s.gmCombatant === seat || s.inEncounter ? null : 'begin'
   }
   if (!s.inEncounter) return null
