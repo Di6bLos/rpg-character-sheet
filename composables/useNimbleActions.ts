@@ -95,6 +95,8 @@ import {
   viciousOpportunist,
   weaponMastery,
   resourceMove,
+  chargedAttack,
+  predatorTurn,
 } from '~/utils/nimblePlay'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
@@ -178,6 +180,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     advantage: 0,
     primaryPlus: 0,
     noMiss: false,
+    crit: false,
+    charged: false,
+    markTimes: 1,
+    times: 1,
+    onHit: [] as string[],
   }
   const nextAttack = useState(`nimble-next-attack-${draft.value.id}`, () => ({ ...NO_NEXT }))
   const zealMax = computed(() => zealotMax(sheet.value))
@@ -343,9 +350,27 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const oa = opportunity.value && prepaid.value > 0
       const rushed = oa || /no rushed/i.test(w.props) || next.clean ? 0 : sheet.value.rushed
       const oaDisadvantage = oa && !frenzyOpportunity.value ? 1 : 0
+      const own = (pattern: RegExp) => sheet.value.abilities.some((a) => pattern.test(a.desc))
+      const ambush =
+        sheet.value.inEncounter &&
+        !sheet.value.uses['Ambusher@encounter']?.used &&
+        own(/\bGain advantage on the first attack you make each encounter\b/)
+      const pain =
+        isBloodied(sheet.value) &&
+        sheet.value.rushed === 0 &&
+        own(/\bWhile you are Bloodied, gain advantage on the first attack you make each turn\b/)
+      const edge = [hasMark.value && quarry.value === 'advantage', ambush, pain].filter(
+        Boolean,
+      ).length
+      const uncovered = predatorTurn(sheet.value) && !!weapon && !!target.value.covered ? 1 : 0
       const odds = next.clean
-        ? -cond.value.advantage - (next.advantage ?? 0)
-        : rushed + cond.value.disadvantage + oaDisadvantage - (next.advantage ?? 0)
+        ? -cond.value.advantage - (next.advantage ?? 0) - edge
+        : rushed +
+          cond.value.disadvantage +
+          oaDisadvantage -
+          (next.advantage ?? 0) -
+          edge -
+          uncovered
       const meleeOnly = oa && !w.melee
       const perRound = /\(1\/round\)/.test(w.props) ? `${w.name}@round` : ''
       const roundUsed = !!perRound && !!sheet.value.uses[perRound]?.used
@@ -371,15 +396,17 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const enchant = weaponEnchantment(sheet.value)
       const zealous = w.melee && zealMax.value > 0
       const zealDamage = zealous ? zealot.value * 5 : 0
-      const quarryFlat = hasMark.value && quarry.value === 'damage' ? draft.value.level : 0
+      const quarryFlat =
+        hasMark.value && quarry.value === 'damage' ? draft.value.level * (next.markTimes ?? 1) : 0
       const flat = bonus.flat + quarryFlat + next.flat
       const mastery = weaponMastery(sheet.value, weapon?.type ?? '')
       const pierce = mastery.piercing && target.value.armor === 'medium' ? 'Piercing Mastery' : ''
       const slash = mastery.slashing && target.value.armor === 'none'
+      const predator = predatorTurn(sheet.value) && !!weapon ? 'Primal Predator' : ''
       const armor = armorFor({
         text: w.props,
         melee: w.melee,
-        ignore: next.ignoreArmor || pierce,
+        ignore: next.ignoreArmor || pierce || predator,
       })
       const diceDmg = `${w.flat !== undefined ? '' : w.dmg}${powered ? `+${readied.value}d${die}` : ''}`
       const rolledDice = fury + (judged ? held.value : 0)
@@ -405,6 +432,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         next.note,
       ].filter(Boolean)
       const burning = has(/\bDouble any fire damage you deal\b/) ? 'fire' : ''
+      const charged = !!next.charged
       const finish = (miss: boolean, crit: boolean) => {
         nextAttack.value = { ...NO_NEXT }
         if (has(/\bGain advantage on the first attack you make each encounter\b/))
@@ -419,6 +447,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                 miss,
                 crit,
                 quarry: hasMark.value && !!quarry.value,
+                charged,
               }) +
               (crit && !miss ? enchantCrit() : '')
       }
@@ -591,8 +620,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           )
           const sure = sureHits(sheet.value)
           const result = rollNimble(expr, null, Math.random, odds, {
-            primaryMax: !!vicious,
-            noMiss: sure || slash || !!next.noMiss,
+            primaryMax: !!vicious || !!next.crit,
+            noMiss: sure || slash || !!next.noMiss || !!next.crit,
             critRange: sure ? 1 : 0,
             primaryPlus: (next.primaryPlus ?? 0) + (unerring ? 1 : 0),
           })
@@ -605,7 +634,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           const riders = result.miss
             ? { total: 0, note: '' }
             : rollRiders(
-                [...(w.onHit ?? []), ...(result.crit ? (w.onCrit ?? []) : [])],
+                [
+                  ...(w.onHit ?? []),
+                  ...(next.onHit ?? []),
+                  ...(result.crit ? (w.onCrit ?? []) : []),
+                ],
                 Math.random,
                 burning,
               )
@@ -620,6 +653,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           }
           if (result.miss) noteMiss(sheet.value)
           else result.total += flat
+          if (!result.miss && (next.times ?? 1) > 1) result.total *= next.times
           const extra = resourceOnAttack(sheet.value, draft.value.level, w, result, ready.value)
           if (poweredBy(resource.value, w.props)) ready.value = 0
           const form = afterEffectAttack(sheet.value, draft.value.level, w.name, result)
@@ -1610,8 +1644,18 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const desc = move?.desc ?? ''
       const spent = /\bspent 1\b|\brolled\b/.test(message)
       const reroll = spent && /\bReroll a missed attack\b/.test(desc)
-      const sure = spent && /\bThis attack does not miss on a 1\b/.test(desc)
+      const charge = spent ? chargedAttack(sheet.value, desc, target.value.armor === 'none') : null
+      const sure = spent && (/\bThis attack does not miss on a 1\b/.test(desc) || !!charge?.sure)
       if (reroll) prepaid.value += 1
+      if (charge && sheet.value.resource.kind === 'counter')
+        nextAttack.value = {
+          ...nextAttack.value,
+          charged: true,
+          crit: charge.crit,
+          markTimes: charge.markTimes,
+          times: charge.times,
+          onHit: charge.onHit,
+        }
       if (damage || reroll || sure)
         nextAttack.value = {
           ...nextAttack.value,

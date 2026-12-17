@@ -316,6 +316,9 @@ export function payBloodCast(sheet: NimbleSheet, level = 0): string {
   return addWounds(sheet, 1, level)
 }
 
+const OVER_HERE =
+  /\bIf an attack would cause you to drop to 0 HP, you instead move up to your speed away and take no damage\b/
+
 /**
  * Temp HP absorbs damage first. Dropping to 0 HP means Dying, 1 Wound and lost
  * concentration; damage taken while already at 0 HP causes 2 Wounds.
@@ -343,6 +346,13 @@ export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit =
     return `Damage while Dying${crit ? ' (crit)' : ''}: +${n} Wounds${force ? ' (Unstoppable Force)' : ''}.${charges}${ended}${critNotes}`
   }
   const wasBloodied = isBloodied(sheet)
+  if (left >= sheet.hp && level) {
+    const dodge = counterLeft(sheet, level, OVER_HERE)?.counter
+    if (dodge) {
+      sheet.uses[dodge.id] = { ...sheet.uses[dodge.id], used: dodge.used + 1 }
+      return `${ended}${critNotes} Ha! I’m Over Here!: you take no damage and move up to your speed away.`.trim()
+    }
+  }
   sheet.hp = Math.max(0, sheet.hp - left)
   const bloodied = bloodiedCharge(sheet, wasBloodied)
   if (sheet.hp > 0) return `${ended}${bloodied}${critNotes}`.trim()
@@ -469,6 +479,8 @@ export interface AttackOutcome {
   miss: boolean
   crit: boolean
   quarry: boolean
+  /** Paid for with a class charge (Thrill of the Hunt): it can't generate new ones. */
+  charged?: boolean
 }
 
 function counterLeft(sheet: NimbleSheet, level: number, pattern: RegExp) {
@@ -554,7 +566,14 @@ export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcom
     }
   }
   const thrill = named(THRILL)
-  if (thrill && out.quarry && !out.miss && (out.melee || out.crit) && sheet.inEncounter) {
+  if (
+    thrill &&
+    out.quarry &&
+    !out.charged &&
+    !out.miss &&
+    (out.melee || out.crit) &&
+    sheet.inEncounter
+  ) {
     sheet.resource.count += 1
     const ground = named(
       /\bgain one or more Thrill of the Hunt charges, move up to half your speed\b/,
@@ -751,6 +770,10 @@ export function selfGains(sheet: NimbleSheet, level: number, text: string): stri
     /(?:^|[,:)]\s*|\byou )gain (\d+) actions?\b/i.exec(first)?.[1] ??
     /\bGive all party members (\d+) actions?\b/.exec(text)?.[1]
   if (actions) notes.push(gainAction(sheet, Number(actions)))
+  if (PREDATOR.test(text)) {
+    sheet.uses[PREDATOR_TURN] = { used: 1 }
+    notes.push('This turn your weapon attacks ignore cover and armor.')
+  }
   if (HEADS.test(text)) {
     sheet.uses[SURE_HITS] = { used: 1 }
     notes.push('This round your attacks don’t miss and crit 1 lower.')
@@ -1271,6 +1294,8 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
   if (/^(?:(?:\d+ )?actions?: )?While Raging\b/i.test(body) && !sheet.resource.active)
     return 'Only while Raging'
   if (/\bReaction \(when you would drop to 0 HP\)/.test(body) && sheet.hp > 0) return 'Only at 0 HP'
+  const none = /^Action: If you have no ([\w ]+?) charges\b/.exec(body)
+  if (none && sheet.resource.count > 0) return `Only with no ${none[1]} charges`
   return ''
 }
 
@@ -2348,6 +2373,50 @@ export function weaponMastery(
     bludgeoning: masters('Bludgeoning'),
     piercing: masters('Piercing'),
   }
+}
+
+export interface ChargedAttack {
+  /** The pool's note: its abilities can't miss and can't generate new charges (Thrill of the Hunt). */
+  sure: boolean
+  crit: boolean
+  /** Multiplier on Hunter's Mark's +LVL damage. */
+  markTimes: number
+  /** Multiplier on the attack's damage (Sharpshooter). */
+  times: number
+  /** Extra dice on a hit, as "3d8 fire". */
+  onHit: string[]
+}
+
+/**
+ * What a resource move does to the attack it pays for, read from its text: Final Takedown's crit
+ * and doubled Mark, Vital Shot's doubled Mark against an unarmored quarry, Sharpshooter's double
+ * damage, Incendiary Shot's WIL d8 fire; a Thrill of the Hunt ability can't miss.
+ */
+export function chargedAttack(sheet: NimbleSheet, desc: string, unarmored: boolean): ChargedAttack {
+  const cls = classBySlug(sheet.classSlug)
+  const pool = cls?.pools.find((p) => p.id === cls.resource?.movesPool)
+  const charges = cls?.resource?.kind === 'counter'
+  const dice = /\badd (STR|DEX|INT|WIL) d(\d+) (\w+) damage\b/.exec(desc)
+  const count = dice ? Math.max(0, sheet.stats[dice[1] as NimbleStat]) : 0
+  return {
+    sure: charges && /\bcannot miss\b/.test(pool?.note ?? ''),
+    crit: /\bTurn it into a crit\b/.test(desc),
+    markTimes:
+      /\bdouble the damage of your Hunter’s Mark\b/.test(desc) ||
+      (unarmored && /\bdoubling your Hunter’s Mark damage bonus if they have none\b/.test(desc))
+        ? 2
+        : 1,
+    times: /\battack them for double damage\b/.test(desc) ? 2 : 1,
+    onHit: dice && count ? [`${count}d${dice[2]} ${dice[3]}`] : [],
+  }
+}
+
+/** Primal Predator: this turn, weapon attacks ignore cover and armor. */
+const PREDATOR = /\bYour weapon attacks ignore cover and armor this turn\b/
+const PREDATOR_TURN = 'Primal Predator~active@turn'
+
+export function predatorTurn(sheet: NimbleSheet): boolean {
+  return !!sheet.uses[PREDATOR_TURN]?.used
 }
 
 /** Heads I Win, Tails You Lose: this round your attacks don't miss and crit 1 lower. */

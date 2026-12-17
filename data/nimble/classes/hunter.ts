@@ -269,14 +269,14 @@ export const hunter: ClassDef = {
               name: 'Skilled Tracker',
               desc: 'You have advantage on skill checks to track creatures.',
             },
-          ],
-        },
-        7: {
-          abilities: [
             {
               name: 'Skilled Navigator',
               desc: 'You cannot become lost by nonmagical means.',
             },
+          ],
+        },
+        7: {
+          abilities: [
             {
               name: 'Primal Predator',
               desc: '(1/encounter; L15: 2/encounter) Your weapon attacks ignore cover and armor this turn.',
