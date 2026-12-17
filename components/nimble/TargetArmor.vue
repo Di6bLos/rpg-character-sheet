@@ -58,6 +58,25 @@ const canDoom = computed(() =>
   ),
 )
 
+const canKill = computed(() =>
+  draft.value.sheet.abilities.some((a) =>
+    /\bWhen you crit an enemy with fewer max HP than you, it dies\b/.test(a.desc),
+  ),
+)
+
+const canExploitWeakness = computed(() =>
+  draft.value.sheet.abilities.some((a) =>
+    /\byou can use Vicious Opportunist against them, even if they are not Distracted\b/.test(
+      a.desc,
+    ),
+  ),
+)
+
+function setMaxHp(e: Event) {
+  const n = Math.max(0, Math.floor(Number((e.target as HTMLInputElement).value) || 0))
+  target.value = { ...target.value, maxHp: n || undefined }
+}
+
 function set(patch: Partial<typeof target.value>) {
   // Set by hand, Hampered stays until it's turned off (not just until your next turn).
   const byHand = 'hampered' in patch ? { hamperedUntilTurn: false } : {}
@@ -135,6 +154,54 @@ function set(patch: Partial<typeof target.value>) {
         Distracted
       </button>
       <button
+        type="button"
+        class="chip"
+        :class="{ 'chip--on': !!target.restrained }"
+        :aria-pressed="!!target.restrained"
+        :disabled="!canEdit"
+        title="Restrained or Grappled: attacks against it have advantage, and it counts as Hampered"
+        @click="set({ restrained: !target.restrained })"
+      >
+        Restrained
+      </button>
+      <button
+        v-if="target.glowing"
+        type="button"
+        class="chip chip--on"
+        aria-pressed="true"
+        :disabled="!canEdit"
+        title="Guiding Spirit: it glows; the next attack against it has advantage"
+        @click="set({ glowing: false })"
+      >
+        Glowing
+      </button>
+      <button
+        v-if="canExploitWeakness"
+        type="button"
+        class="chip"
+        :class="{ 'chip--on': !!target.exploited }"
+        :aria-pressed="!!target.exploited"
+        :disabled="!canEdit"
+        title="Exploit Weakness won against it: Vicious Opportunist works as if it were Distracted"
+        @click="set({ exploited: !target.exploited })"
+      >
+        Exploited
+      </button>
+      <label v-if="canKill" class="target__hp">
+        <span>Max HP</span>
+        <input
+          class="input"
+          type="number"
+          min="0"
+          inputmode="numeric"
+          :value="target.maxHp ?? ''"
+          :disabled="!canEdit"
+          aria-label="Target's max HP (KILL)"
+          title="KILL: a crit kills it when its max HP is under yours"
+          @change="setMaxHp"
+        />
+      </label>
+      <button
         v-if="canDoom"
         type="button"
         class="chip"
@@ -187,6 +254,19 @@ function set(patch: Partial<typeof target.value>) {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.target__hp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+
+  input {
+    width: 64px;
+    min-height: 28px;
+    padding: 2px 6px;
+  }
 }
 
 .chip--on {

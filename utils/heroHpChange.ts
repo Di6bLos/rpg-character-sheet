@@ -1,7 +1,7 @@
 import type { GameSystem, HeroHpChange } from '~/types'
 import type { AnySheet, Dnd5eSheet, NimbleSheet, Pf2eSheet } from '~/types/sheets'
 import { heal, takeDamage } from '~/utils/nimblePlay'
-import { wardedDamage } from '~/utils/nimbleConditions'
+import { incomingHit } from '~/utils/nimbleTracked'
 import {
   heal as dnd5eHeal,
   isDead as dnd5eIsDead,
@@ -39,7 +39,7 @@ export function applyHpChange(sheet: NimbleSheet, level: number, change: Change)
   const n = Math.abs(Math.floor(change.amount))
   if (!n) return ''
   if (change.amount < 0) {
-    const ward = wardedDamage(sheet, n)
+    const ward = incomingHit(sheet, n)
     const notes = takeDamage(sheet, ward.taken, level, change.crit)
     const crit = change.crit ? ' (crit)' : ''
     return `GM: took ${ward.taken} damage${crit}: ${sheet.hp}/${sheet.hpMax} HP.${ward.note}${notes ? ` ${notes}` : ''}`

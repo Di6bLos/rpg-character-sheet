@@ -38,6 +38,7 @@ import {
   applyMishapEffect,
   endEffects,
   setMalfunction,
+  applyEffect,
 } from '~/utils/nimbleEffects'
 import {
   addSummon,
@@ -326,7 +327,24 @@ const OVER_HERE =
  * Temp HP absorbs damage first. Dropping to 0 HP means Dying, 1 Wound and lost
  * concentration; damage taken while already at 0 HP causes 2 Wounds.
  */
+const MOUNTAIN =
+  /\bWhile Dying, if an attack against you would be a crit, the attack is rerolled instead\b/
+const ESCAPE_PLAN = /\bWhen you would drop to 0 HP or gain a Wound, you don’t\b/
+const GLORIOUS_REPRIEVE =
+  /\bcannot drop below 1 HP\. Whenever this triggers, they gain 1 Wound instead\b/
+const COURAGE = /\bWhen you or an ally in your aura would drop to 0 HP, set their HP to 1 instead\b/
+
+/** A limited use that answers a fall on its own (Escape Plan, Courage!): spent, or null if none is left. */
+function spendSaving(sheet: NimbleSheet, level: number, pattern: RegExp): string | null {
+  const left = level ? counterLeft(sheet, level, pattern) : null
+  if (!left) return null
+  sheet.uses[left.counter.id] = { ...sheet.uses[left.counter.id], used: left.counter.used + 1 }
+  return abilityBaseName(left.entry!.ability.name)
+}
+
 export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit = false): string {
+  if (crit && sheet.dying && hasText(sheet, MOUNTAIN))
+    return `Mountain’s Endurance: the crit is rerolled instead; enter the new roll's damage.${critTaken(sheet, level)}`
   const shadows = hasAbility(sheet, 'Armor of Shadows') ? minionCount(sheet) : 0
   let left = Math.max(0, Math.floor(amount) - shadows)
   const pain = crit && hasText(sheet, /\bWhenever you are crit, reduce the damage by half\b/)
@@ -347,6 +365,9 @@ export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit =
   if (hpBefore > 0 && sheet.hp <= 0) return `${ended.trim()}${downed(sheet)}${critNotes}`.trim()
   if (left <= 0) return `${ended}${critNotes}`.trim()
   if (sheet.hp <= 0) {
+    const plan = spendSaving(sheet, level, ESCAPE_PLAN)
+    if (plan)
+      return `${plan}: you gain no Wounds. ${applyEffect(sheet, level, plan)}${ended}${critNotes}`
     sheet.dying = true
     const force =
       sheet.resource.active &&
@@ -363,12 +384,22 @@ export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit =
       return `${ended}${critNotes} Ha! I’m Over Here!: you take no damage and move up to your speed away.`.trim()
     }
   }
+  if (left >= sheet.hp && level) {
+    const reprieve = hasText(sheet, GLORIOUS_REPRIEVE)
+    const saved = reprieve
+      ? null
+      : (spendSaving(sheet, level, ESCAPE_PLAN) ?? spendSaving(sheet, level, COURAGE))
+    if (saved) {
+      sheet.hp = 1
+      const bloodied = bloodiedCharge(sheet, wasBloodied)
+      const hidden = /Escape Plan/.test(saved) ? ` ${applyEffect(sheet, level, saved)}` : ''
+      return `${saved}: you don’t drop to 0 HP; you are at 1 HP.${hidden}${ended}${bloodied}${critNotes}`.trim()
+    }
+  }
   sheet.hp = Math.max(0, sheet.hp - left)
   const bloodied = bloodiedCharge(sheet, wasBloodied)
   if (sheet.hp > 0) return `${ended}${bloodied}${critNotes}`.trim()
-  if (
-    hasText(sheet, /\bcannot drop below 1 HP\. Whenever this triggers, they gain 1 Wound instead\b/)
-  ) {
+  if (hasText(sheet, GLORIOUS_REPRIEVE)) {
     sheet.hp = 1
     const charges = addWounds(sheet, 1, level)
     return `Glorious Reprieve: you stay at 1 HP and gain 1 Wound instead.${charges}${ended}${bloodied}${critNotes}`
@@ -491,6 +522,21 @@ export interface AttackOutcome {
   quarry: boolean
   /** Paid for with a class charge (Thrill of the Hunt): it can't generate new ones. */
   charged?: boolean
+  /** The target's max HP from the Target row (KILL), when the player set it. */
+  targetMaxHp?: number
+}
+
+const KILL = /\bWhen you crit an enemy with fewer max HP than you, it dies\b/
+
+/** KILL: a crit on an enemy with fewer max HP than the hero kills it. */
+export function killNote(sheet: NimbleSheet, targetMaxHp?: number): string {
+  const a = sheet.abilities.find((x) => KILL.test(x.desc))
+  if (!a) return ''
+  const name = abilityBaseName(a.name)
+  if (!targetMaxHp) return ` ${name}: it dies if its max HP is under ${sheet.hpMax}.`
+  return targetMaxHp < sheet.hpMax
+    ? ` ${name}: its max HP ${targetMaxHp} is under your ${sheet.hpMax}: it dies.`
+    : ` ${name}: its max HP ${targetMaxHp} isn't under your ${sheet.hpMax}.`
 }
 
 function counterLeft(sheet: NimbleSheet, level: number, pattern: RegExp) {
@@ -548,6 +594,10 @@ export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcom
       notes.push(
         `${abilityBaseName(unleash.entry!.ability.name)}: you can crit instead (use it in Actions).`,
       )
+  }
+  if (out.crit && !out.miss) {
+    const kill = killNote(sheet, out.targetMaxHp).trim()
+    if (kill) notes.push(kill)
   }
   if (out.crit) {
     const frenzy = sheet.resource.active ? counterLeft(sheet, level, FURY_ON_CRIT) : null
@@ -755,8 +805,15 @@ export function critTriggerSources(sheet: NimbleSheet, source: string): string[]
   return sheet.abilities.filter((a) => about.test(a.desc)).map((a) => abilityBaseName(a.name))
 }
 
-export function critTriggers(sheet: NimbleSheet, level: number, source: string): string {
+export function critTriggers(
+  sheet: NimbleSheet,
+  level: number,
+  source: string,
+  targetMaxHp?: number,
+): string {
   const notes: string[] = []
+  const kill = killNote(sheet, targetMaxHp).trim()
+  if (kill) notes.push(kill)
   for (const a of sheet.abilities) {
     const about = new RegExp(`\\bYour ${source}\\b[^.]*\\bwhenever they would crit\\b`)
     if (!about.test(a.desc)) continue
@@ -866,8 +923,12 @@ export function spellshape(sheet: NimbleSheet, level: number, name: string, amou
     notes.push(`the spell costs ${cost.refund} less mana (min 1)`)
   }
   if (cost.faster) {
-    refundActions(sheet, 1)
-    notes.push('the spell takes 1 action less')
+    sheet.uses[STRETCHED] = { used: 1 }
+    notes.push('your next spell takes 1 action less (min 1)')
+  }
+  if (/\bcast a copy of that spell on a 2nd target for free\b/.test(desc)) {
+    sheet.uses[ECHO] = { used: 1 }
+    notes.push('your next tiered single-target spell also hits a 2nd target')
   }
   if (counter) sheet.uses[counter.id] = { ...sheet.uses[counter.id], used: counter.used + 1 }
   return `${name}: ${notes.join(', ')}.`
@@ -926,6 +987,16 @@ const SONG_OF_REST =
 const TENACITY =
   /\bWhenever you expend your Hit Dice to recover HP, for every 10 HP you would recover, you may heal 1 Wound instead\b/
 
+const FIELD_MEDIC =
+  /\bif you spent at least ten minutes examining their wounds, they can add your Examination bonus\b/
+
+/** Field Medic: a Field Rest is ten minutes or more, time enough to examine the wounds. */
+export function fieldMedicBonus(sheet: NimbleSheet): number {
+  if (!hasText(sheet, FIELD_MEDIC)) return 0
+  const exam = sheet.skills.find((k) => k.name === 'Examination')
+  return exam ? Math.max(0, Math.min(MAX_SKILL_BONUS, sheet.stats[exam.stat] + exam.points)) : 0
+}
+
 /**
  * Field Rest: catch your breath (10 minutes, roll each Hit Die) or make camp
  * (8 hours with food and sleep, take each die's maximum). Each die adds STR,
@@ -945,7 +1016,8 @@ export function fieldRest(
   const values = own
     ? own.slice(0, count)
     : Array.from({ length: count }, () => (camp ? sheet.hitDie : rollDie(sheet.hitDie, rng)))
-  const total = values.reduce((sum, v) => sum + Math.max(0, v + sheet.stats.STR), 0)
+  const medic = fieldMedicBonus(sheet)
+  const total = values.reduce((sum, v) => sum + Math.max(0, v + sheet.stats.STR), 0) + medic
   const before = sheet.hp
   sheet.hitDiceUsed += count
   heal(sheet, total)
@@ -961,7 +1033,8 @@ export function fieldRest(
     wounds && hasText(sheet, TENACITY)
       ? ` Mountainous Tenacity: you may heal up to ${wounds} Wound${wounds === 1 ? '' : 's'} instead of ${wounds * 10} of that HP.`
       : ''
-  return `${label}: ${count} Hit ${count === 1 ? 'Die' : 'Dice'} (${detail}), +${gained} HP${capped}.${tenacity}${song}`
+  const examined = medic ? ` Field Medic: +${medic} (Examination, after examining the wounds).` : ''
+  return `${label}: ${count} Hit ${count === 1 ? 'Die' : 'Dice'} (${detail}), +${gained} HP${capped}.${examined}${tenacity}${song}`
 }
 
 /** A Safe Rest restores HP, Hit Dice, mana and limited uses, and heals 1 Wound. */
@@ -1316,8 +1389,33 @@ export function counterCost(text: string): CounterCost | undefined {
  * A use that only works in a state its text names ("While Dying, …", "While Raging, …",
  * "Reaction (when you would drop to 0 HP)"): why it can't be used now, or ''.
  */
+/** Demand Control's I INSIST: the next cantrip is free, ignores disadvantage and can't miss. */
+export const INSIST = 'I INSIST~next@turn'
+/** Stretch Time: the next spell takes 1 action less (min 1). */
+export const STRETCHED = 'Stretch Time~next@turn'
+/** Echo Casting: the next tiered single-target spell also hits a 2nd target. */
+export const ECHO = 'Echo Casting~next@turn'
+
+/** Spaces moved this turn (utils/nimbleTracked.ts counts them). */
+export const MOVED = 'Moved@turn'
+
+/** Rampage's kept hit: the dice total its next attack this turn reuses (0: none yet). */
+export const RAMPAGE_ROLL = 'Rampage~roll@turn'
+
 export function stateNeeded(sheet: NimbleSheet, text: string): string {
   const body = text.replace(/^\s*\([^)]*\)\s*/, '')
+  if (
+    /\bAfter you land a hit, you may treat your next attack\b/.test(body) &&
+    !sheet.ownDice &&
+    !sheet.uses[RAMPAGE_ROLL]?.used
+  )
+    return 'Land a hit first'
+  if (
+    /\bAfter you move toward an enemy\b/.test(body) &&
+    sheet.inEncounter &&
+    !sheet.uses[MOVED]?.used
+  )
+    return 'Move toward an enemy first'
   if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'
   if (/^(?:(?:\d+ )?actions?: )?While Raging\b/i.test(body) && !sheet.resource.active)
     return 'Only while Raging'
@@ -2033,6 +2131,33 @@ export function rollResourceDice(
   return rolls
 }
 
+/** Grand Mechanist: the next Mana Dice rolled are d20s (1/encounter). */
+export const GRAND_MECHANIST = 'Grand Mechanist~next@encounter'
+
+function manaSides(sheet: NimbleSheet, die: number): number {
+  if (!sheet.uses[GRAND_MECHANIST]?.used) return die
+  sheet.uses[GRAND_MECHANIST] = { used: 0 }
+  return 20
+}
+
+const POWERFUL_WEAPONRY =
+  /\bWhenever you use 2 or more Mana Dice, your Thunder Gauntlets push \+1 space\b/
+
+/** Powerful Weaponry's rider for an attack with 2+ Mana Dice. */
+export function powerfulWeaponry(
+  sheet: NimbleSheet,
+  n: number,
+  what: 'gauntlets' | 'blade' | 'cannon',
+): string {
+  if (n < 2 || !hasText(sheet, POWERFUL_WEAPONRY)) return ''
+  return {
+    gauntlets: ' Powerful Weaponry: the push goes +1 space.',
+    blade: ' Powerful Weaponry: the Manablade can hit +1 adjacent target.',
+    cannon:
+      ' Powerful Weaponry: the Manabolt Cannon may deal its damage half as far in a Cone instead.',
+  }[what]
+}
+
 const VALVE = 'Mana Recovery Valve~ready'
 
 function valveReady(sheet: NimbleSheet): boolean {
@@ -2143,12 +2268,16 @@ export function operateInvention(
     ? disadvantage - (invention.use === 'blade' && has('Stabilized Mana Core') ? 1 : 0)
     : 0
   const oddsNote = odds > 0 ? ` (${odds}× disadvantage)` : odds < 0 ? ` (${-odds}× advantage)` : ''
-  const rolls = rollResourceDice(n, r.die, valveReady(sheet), rng)
+  const rolls = rollResourceDice(n, manaSides(sheet, r.die), valveReady(sheet), rng)
   if (invention.use === 'blade' && odds && rolls.length)
     rolls[0] = primaryDie(rolls[0]!, r.die, odds, rng)
   res.count -= n
   const primary = invention.use === 'cannon' ? primaryDie(rollDie(12, rng), 12, odds, rng) : 0
   const smack = percussive(sheet, level, rolls, primary ? [primary] : [], n)
+  const weaponry =
+    invention.use === 'blade' || invention.use === 'cannon'
+      ? powerfulWeaponry(sheet, n, invention.use)
+      : ''
   const sum = total(rolls)
   const dice = `${n}d${r.die} (${rolls.join(', ')})`
   let line = smack
@@ -2185,7 +2314,7 @@ export function operateInvention(
     line += `Tether: pull a creature your size or smaller next to you (you may Restrain it), or move to a larger one and gain Riding; Range +${4 * Math.max(1, n)} [${dice}]`
   }
   if (!isMishap(mishapDice, n))
-    return `${name}${oddsNote}: ${line}. ${res.count} ${r.diceName} Dice left.`
+    return `${name}${oddsNote}: ${line}.${weaponry} ${res.count} ${r.diceName} Dice left.`
   const notes: string[] = []
   if (invention.use === 'cannon' || invention.use === 'blade') {
     const hurt = invention.use === 'cannon' ? 2 * n : sum
@@ -2203,7 +2332,7 @@ export function operateInvention(
         : 'Mistether! The GM may choose a different creature in Range.',
     )
   notes.push(armValve(sheet).trim())
-  return `${name}${oddsNote}: ${line}. Mishap! (a die rolled ${n} or less) ${notes.filter(Boolean).join(' ')} ${res.count} ${r.diceName} Dice left.`
+  return `${name}${oddsNote}: ${line}.${weaponry} Mishap! (a die rolled ${n} or less) ${notes.filter(Boolean).join(' ')} ${res.count} ${r.diceName} Dice left.`
 }
 
 export function spendPower(
@@ -2220,7 +2349,7 @@ export function spendPower(
     res.count -= n
     return `Spent ${n} ${r.diceName} ${diceWord(n)}; roll ${n}d${r.die} yourself (mishap if any die rolls ${n} or less). ${res.count} left.`
   }
-  const rolls = rollResourceDice(n, r.die, valveReady(sheet), rng)
+  const rolls = rollResourceDice(n, manaSides(sheet, r.die), valveReady(sheet), rng)
   res.count -= n
   const mishap = isMishap(rolls, n) ? ` Mishap! (a die rolled ${n} or less)${armValve(sheet)}` : ''
   return `${n} ${r.diceName} ${diceWord(n)}: ${rolls.join(', ')} = ${total(rolls)}.${mishap} ${res.count} left.`
@@ -2339,15 +2468,16 @@ export function resourceOnAttack(
   if (poweredBy(r, attack.props)) {
     const n = Math.min(Math.max(0, Math.floor(ready)), res.count)
     if (n < 1) return { extra: 0, note: '' }
-    const rolls = rollResourceDice(n, r.die, valveReady(sheet), rng)
+    const rolls = rollResourceDice(n, manaSides(sheet, r.die), valveReady(sheet), rng)
     res.count -= n
     const mishap = isMishap([...roll.dice, ...rolls], n)
       ? ` Mishap! (a die rolled ${n} or less)${applyMishapEffect(sheet, attack.name)}${armValve(sheet)}`
       : ''
     const added = roll.miss ? '' : ` +${total(rolls)}`
+    const riders = /Gauntlets/.test(attack.name) ? powerfulWeaponry(sheet, n, 'gauntlets') : ''
     return {
       extra: roll.miss ? 0 : total(rolls),
-      note: ` ${n} ${r.diceName} ${diceWord(n)} (${rolls.join(', ')})${added}.${mishap}`,
+      note: ` ${n} ${r.diceName} ${diceWord(n)} (${rolls.join(', ')})${added}.${mishap}${riders}`,
     }
   }
   if (r.kind === 'judgment' && attack.melee && res.rolls.length) {
@@ -2361,6 +2491,7 @@ export function resourceOnAttack(
     const rolls = rollResourceDice(r.roll, r.die, false, rng)
     res.count = 1
     const twist = twistTheBlade(sheet, level, rolls, r.die)
+    sheet.uses[SNEAK_LANDED] = { used: total(rolls), max: r.roll * r.die }
     return {
       extra: total(rolls),
       note: ` ${r.name} +${total(rolls)} (${rolls.join(', ')}).${twist}`,
@@ -2368,6 +2499,9 @@ export function resourceOnAttack(
   }
   return { extra: 0, note: '' }
 }
+
+/** The Sneak Attack that just landed this turn: its dice total (`used`) and their max (Cunning Strike). */
+export const SNEAK_LANDED = 'Sneak Attack~landed@turn'
 
 const TWIST = /\bAction: Change one of your Sneak Attack dice to whatever you like\b/
 const FREE_TWIST = /\(1\/turn\) You can Twist the Blade for free\b/
@@ -2629,7 +2763,28 @@ export function saveCheck(
     odds += 1
     reasons.push('disadvantaged save')
   }
+  const edge = saveEdge(sheet, stat)
+  if (edge) {
+    odds -= 1
+    reasons.push(edge)
+  }
   return d20Check(sheet, `${stat} save`, sheet.stats[stat], odds, reasons, opts, rng, 'saves')
+}
+
+/** Advantage on a save from the hero's own abilities (Pain Sharpens the Mind, Unyielding Resolve). */
+export function saveEdge(sheet: NimbleSheet, stat: NimbleStat): string {
+  if (
+    isBloodied(sheet) &&
+    hasText(sheet, /\bWhile you are Bloodied, gain advantage\b[^.]*\bon all saves\b/)
+  )
+    return 'Pain Sharpens the Mind'
+  if (
+    stat === 'STR' &&
+    sheet.dying &&
+    hasText(sheet, /\bYou have advantage on STR saves while Dying\b/)
+  )
+    return 'Unyielding Resolve'
+  return ''
 }
 
 /** The d20 roll skill checks and saves share: conditions, Helped, own dice, the tray. */

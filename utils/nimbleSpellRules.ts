@@ -17,6 +17,7 @@ export interface SpellTarget {
   hampered: boolean
   /** Hampered only by a spell's Slowed: it ends at the start of your next turn. */
   hamperedUntilTurn?: boolean
+  restrained?: boolean
   /** Condemn: advantage on the next attack against it. */
   condemned?: number
 }
@@ -160,7 +161,7 @@ export function spellSelfEffects(sheet: NimbleSheet, spell: SpellDef): string {
 export function spellRollRules(spell: SpellDef, at: number, target: SpellTarget): NimbleRollRules {
   const perTier = Number(DIE_BUMP.exec(spell.desc)?.[1] ?? 0)
   return {
-    critOnAnyMax: MAX_CRITS_HAMPERED.test(spell.desc) && target.hampered,
+    critOnAnyMax: MAX_CRITS_HAMPERED.test(spell.desc) && (target.hampered || !!target.restrained),
     bump: perTier * Math.max(0, at - spell.tier),
   }
 }

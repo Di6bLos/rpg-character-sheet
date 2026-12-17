@@ -12,6 +12,10 @@ import {
   takeDamage,
 } from '../../utils/nimblePlay'
 import { faces, hero, onTurn, play } from './kit'
+import { incomingHit } from '../../utils/nimbleTracked'
+
+const g = globalThis as unknown as Record<string, () => { value: Record<string, unknown> }>
+const useAttackTarget = () => g.useAttackTarget!()
 
 describe('Oathsworn: Radiant Judgment', () => {
   it.each([
@@ -177,6 +181,97 @@ describe('Oathsworn: Refuge', () => {
     play(sheet, 15, ({ actions, said }) => {
       actions.toggleReaction('Interpose')
       expect(said.join(' ')).toContain('Divine Grace')
+    })
+  })
+})
+
+describe('Oathsworn: pass 2, tracked and usable', () => {
+  it('Blessed Aim: Zealot mana put into it lowers the target’s armor a step instead of +5 radiant', () => {
+    const sheet = onTurn(hero('oathsworn', 5), 5)
+    sheet.mana.current = 5
+    play(sheet, 5, ({ tile, actions }) => {
+      useAttackTarget().value = { ...useAttackTarget().value, armor: 'heavy' }
+      const melee = actions.attacks.value.find((a) => a.melee)!
+      tile(melee.name)!
+        .grips!.find((g) => g.key === 'aim')!
+        .toggle()
+      expect(actions.blessedAim.value).toBe(1)
+      const card = actions.attacks.value.find((a) => a.melee)!
+      expect(card.aimed).toBe(1)
+      expect(card.armorDmg).not.toMatch(/^½/)
+      expect(card.dmg).not.toContain('+5')
+    })
+  })
+
+  it('Shining Mandate: needs held Judgment Dice; rolls one for the ally you pick, 1/round', () => {
+    const sheet = onTurn(hero('oathsworn', 4, 0, ['Shining Mandate']), 4)
+    play(sheet, 4, ({ tile }) =>
+      expect(tile('Shining Mandate')!.unavailable).toBe('Hold Judgment Dice first'),
+    )
+    sheet.resource.rolls = [3, 4]
+    play(sheet, 4, ({ tile, said }) => {
+      expect(tile('Shining Mandate')!.group).toBe('react')
+      tile('Shining Mandate')!.use()
+      expect(said.at(-1)).toMatch(/Shining Mandate: rolled \d+ \(d\d+\)/)
+      expect(tile('Shining Mandate')!.unavailable).toBe('Used this round')
+    })
+  })
+
+  it('Courage!: dropping to 0 HP sets you to 1 HP instead, 1/encounter', () => {
+    const sheet = onTurn(hero('oathsworn', 4, 'vengeance', ['Courage!']), 4)
+    takeDamage(sheet, sheet.hp + 3, 4)
+    expect(sheet.hp).toBe(1)
+    takeDamage(sheet, 5, 4)
+    expect(sheet.hp).toBe(0)
+  })
+
+  it('Divine Grace (Refuge L15): a hit taken while Interposing is halved', () => {
+    const sheet = onTurn(hero('oathsworn', 15, 'refuge'), 15)
+    sheet.turnActive = false
+    play(sheet, 15, ({ actions }) => actions.toggleReaction('Interpose'))
+    const hp = sheet.hp
+    const hit = incomingHit(sheet, 20)
+    expect(hit.taken).toBe(10)
+    expect(hit.note).toContain('Divine Grace')
+    expect(incomingHit(sheet, 20).taken).toBe(20)
+    expect(sheet.hp).toBe(hp)
+  })
+
+  it('Lay on Hands: heals you or an ally for the points spent', () => {
+    const sheet = onTurn(hero('oathsworn', 4), 4)
+    sheet.hp = 1
+    play(sheet, 4, ({ tile }) => {
+      const loh = tile('Lay on Hands')!
+      loh.amount!.set(5)
+      tile('Lay on Hands')!
+        .choices!.find((c) => c.key === 'self')!
+        .use()
+    })
+    expect(sheet.hp).toBe(6)
+  })
+
+  it('Torment (Oathbreaker L7): Lay on Hands heals you ×2, allies ½, or adds to your next hit past armor', () => {
+    const sheet = onTurn(hero('oathsworn', 7, 'oathbreaker'), 7)
+    sheet.hp = 1
+    const real = Math.random
+    play(sheet, 7, ({ tile, actions, said }) => {
+      tile('Lay on Hands')!.amount!.set(4)
+      const picks = tile('Lay on Hands')!.choices!
+      expect(picks.map((c) => c.key)).toEqual(['self', 'ally', 'harm'])
+      picks[0]!.use()
+      expect(sheet.hp).toBe(9)
+      tile('Lay on Hands')!.amount!.set(3)
+      tile('Lay on Hands')!
+        .choices!.find((c) => c.key === 'harm')!
+        .use()
+      useAttackTarget().value = { ...useAttackTarget().value, armor: 'heavy' }
+      Math.random = faces(8, 6, 2)
+      try {
+        actions.attacks.value.find((a) => a.melee)!.roll()
+      } finally {
+        Math.random = real
+      }
+      expect(said.at(-1)).toContain('(+3 Torment, ignoring armor)')
     })
   })
 })

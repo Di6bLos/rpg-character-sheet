@@ -2,9 +2,10 @@
 // current sheet editor. Shared by the sheet's Actions panel and the board's action panel.
 import { REACTIONS, weaponByName } from '~/data/nimble/core'
 import { WEAPON_MISHAPS } from '~/data/nimble/effects'
-import { summonBySource } from '~/data/nimble/summons'
+import { summonById, summonBySource } from '~/data/nimble/summons'
+import { MAX_HEAL_KEY } from '~/utils/nimbleClassRules'
 import type { NimbleSheet } from '~/types/sheets'
-import { parseDice, rollNimble, showOutcome } from '~/utils/dice'
+import { parseDice, rollNimble, showOutcome, type NimbleRoll } from '~/utils/dice'
 import { abilityBaseName, malfunctionRisks, sheetResource } from '~/utils/nimbleBuild'
 import {
   abilityRoll,
@@ -26,6 +27,7 @@ import { weaponEnchantment } from '~/utils/nimbleSpellRules'
 import { addCondition, conditionMods, oddsReasons, spendHelp } from '~/utils/nimbleConditions'
 import { armorPiece, tracksWorn } from '~/utils/nimbleWornArmor'
 import {
+  armorStepsDown,
   armorDice,
   armorDiceWhy,
   armorHit,
@@ -33,6 +35,8 @@ import {
   ignoresArmor,
 } from '~/utils/nimbleTargetArmor'
 import {
+  spiritDie,
+  summonStats,
   afterSummonedAttack,
   companionAttack,
   summonFromAbility,
@@ -56,6 +60,9 @@ import {
   armorNow,
   attackBonus,
   isBloodied,
+  heal,
+  takeDamage,
+  GRAND_MECHANIST,
   manaCost,
   manaPool,
   noteMiss,
@@ -103,6 +110,18 @@ import {
   spendDeathbringer,
   riderNotes,
 } from '~/utils/nimblePlay'
+import {
+  blur,
+  exploitWeakness,
+  intoTheFray,
+  keepRampageRoll,
+  maneuver,
+  rampageRoll,
+  startInterposing,
+  stompy,
+  swiftstrikeAlso,
+  vengefulSpirit,
+} from '~/utils/nimbleTracked'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
 export const MAX_PIPS = 10
@@ -153,6 +172,12 @@ const HIT_DICE_HP = /\bexpend any number of Hit Dice and set your HP to the sum 
 const COMBAT_DIE_MAX = /\bequal to the max value of your Combat Die\b/
 const FREE_ATTACK = /\bmake (?:an?|\d+) (?:melee |ranged |weapon )?attacks?\b[^.]*\bfor free\b/i
 
+/** Versatile Bowmaster's other dice for each bow (Heroes p. 30). */
+const BOW_ALTERNATES: Record<string, { from: string; to: string }> = {
+  Longbow: { from: '1d8', to: '2d4' },
+  Crossbow: { from: '4d4', to: '2d8' },
+}
+
 const OPTIONAL_DICE = /\bmay roll \+(\d+)d(\d+)\b/
 
 /** "1d4+2" with an optional "+1d4" of the same die becomes "2d4+2"; another die size is appended. */
@@ -191,10 +216,19 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     markTimes: 1,
     times: 1,
     onHit: [] as string[],
+    /** Rampage: the dice total this attack takes instead of rolling. */
+    reuse: 0,
+    /** A 2nd creature the hit also lands on (Multishot), said with the damage. */
+    alsoHits: '',
+    /** Damage added after armor (Torment's Lay on Hands points). */
+    pure: 0,
   }
   const nextAttack = useState(`nimble-next-attack-${draft.value.id}`, () => ({ ...NO_NEXT }))
   const zealMax = computed(() => zealotMax(sheet.value))
   const zealot = computed(() => Math.min(zeal.value, zealMax.value))
+  /** Blessed Aim: Zealot mana spent on lowering the target's armor a step each (not +5 radiant). */
+  const aim = useState(`nimble-blessed-aim-${draft.value.id}`, () => 0)
+  const blessedAim = computed(() => Math.min(aim.value, zealot.value))
   const prepaid = useState(`nimble-prepaid-${draft.value.id}`, () => 0)
   const paidUses = useState<string[]>(`nimble-paid-uses-${draft.value.id}`, () => [])
   const opportunity = useState(`nimble-opportunity-${draft.value.id}`, () => false)
@@ -207,7 +241,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
    * and Advantage steppers were for that one roll, so they go back to 0.
    */
   function spendTargetAdvantage() {
-    if (target.value.condemned) target.value = { ...target.value, condemned: 0 }
+    if (target.value.condemned || target.value.glowing)
+      target.value = { ...target.value, condemned: 0, glowing: false }
     if (!sheet.value.inEncounter) attackOdds.value = { disadvantage: 0, advantage: 0 }
   }
 
@@ -219,6 +254,47 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     return ` ${e.spell}: the target is Smoldering.`
   }
   const critReady = useCritReady()
+  /** Trickshot: daggers the player throws on their next attack (they return at turn end). */
+  const thrownDice = useState<Record<string, boolean>>(
+    `nimble-thrown-${draft.value.id}`,
+    () => ({}),
+  )
+  const trickshot = computed(() =>
+    sheet.value.abilities.some((a) =>
+      /\bWhen you throw a dagger, it returns to your hand\b/.test(a.desc),
+    ),
+  )
+  /** Assist Me, My Friend!: the spirit's damage the player adds to their first melee attack this round. */
+  const assistOn = useState(`nimble-assist-${draft.value.id}`, () => false)
+  const assistDice = computed(() => {
+    const spirit = sheet.value.summons.find((x) => x.def === 'lifebinding-spirit')
+    const can = sheet.value.abilities.some((a) =>
+      /\bWhenever you make your first melee attack each round, you may add your Lifebinding Spirit’s damage\b/.test(
+        a.desc,
+      ),
+    )
+    if (!spirit || !can || turnUsed(sheet.value, 'Assist Me@round')) return ''
+    const stats = summonStats(sheet.value, draft.value.level, summonById('lifebinding-spirit')!)
+    const die = spiritDie(sheet.value, draft.value.level, spirit.tier)
+    return `${stats.diceMult}d${die}+${Math.max(0, sheet.value.stats.WIL)}`
+  })
+  /** Supercharge: mana spent on the next Thunderfang, +1d8 lightning each (taken yourself on a miss). */
+  const charge = useState(`nimble-supercharge-${draft.value.id}`, () => 0)
+  const chargeMax = computed(() =>
+    sheet.value.abilities.some((a) => /\bSupercharge: spend up to WIL mana\b/.test(a.desc))
+      ? Math.max(0, Math.min(sheet.value.stats.WIL, manaPool(sheet.value)))
+      : 0,
+  )
+  function setCharge(n: number) {
+    charge.value = Math.max(0, Math.min(chargeMax.value, Math.floor(n) || 0))
+  }
+  /** Versatile Bowmaster: bows the player rolls with their other dice. */
+  const altDice = useState<Record<string, boolean>>(`nimble-alt-dice-${draft.value.id}`, () => ({}))
+  const bowmaster = computed(() =>
+    sheet.value.abilities.some((a) =>
+      /\bwith a Longbow, you may roll 2d4 instead of 1d8\b/.test(a.desc),
+    ),
+  )
   /** Weapons whose optional extra dice the player turned on for their next attack. */
   const extraDice = useState<Record<string, boolean>>(
     `nimble-extra-dice-${draft.value.id}`,
@@ -264,6 +340,9 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         covered: false,
         distracted: false,
         bloodied: false,
+        exploited: false,
+        restrained: false,
+        glowing: false,
       }
       attackOdds.value = { disadvantage: 0, advantage: 0 }
     },
@@ -313,8 +392,9 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   const cond = computed(() =>
     conditionMods(sheet.value, situation.value, {
       ...attackOdds.value,
-      condemned: target.value.condemned ?? 0,
+      condemned: (target.value.condemned ?? 0) + (target.value.glowing ? 1 : 0),
       covered: !!target.value.covered,
+      restrained: !!target.value.restrained,
     }),
   )
 
@@ -335,7 +415,16 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       // "may roll +1d4" (Thunder Gauntlets Prototype): the player opts in per attack.
       const optional = OPTIONAL_DICE.exec(base.props)
       const extraOn = !!optional && !!extraDice.value[base.name]
-      const w = extraOn ? { ...base, dmg: withMoreDice(base.dmg, optional) } : base
+      const throwable =
+        trickshot.value && /\bThrown\b/.test(base.props) && /dagger/i.test(base.name)
+      const thrown = throwable && !!thrownDice.value[base.name]
+      const dealt = extraOn ? { ...base, dmg: withMoreDice(base.dmg, optional) } : base
+      const bowAlt = bowmaster.value ? BOW_ALTERNATES[base.name] : undefined
+      const altOn = !!bowAlt && !!altDice.value[base.name]
+      const thrownOr = thrown ? { ...dealt, melee: false } : dealt
+      const w = altOn
+        ? { ...thrownOr, dmg: thrownOr.dmg.replace(bowAlt!.from, bowAlt!.to) }
+        : thrownOr
       const recoil = (dice: number[]) => {
         if (!extraOn) return ''
         extraDice.value = { ...extraDice.value, [base.name]: false }
@@ -404,7 +493,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const bonus = attackBonus(sheet.value, draft.value.level, w, held.value)
       const enchant = weaponEnchantment(sheet.value)
       const zealous = w.melee && zealMax.value > 0
-      const zealDamage = zealous ? zealot.value * 5 : 0
+      const zealDamage = zealous ? (zealot.value - blessedAim.value) * 5 : 0
+      const aimed = zealous ? blessedAim.value : 0
       const quarryFlat =
         hasMark.value && quarry.value === 'damage' ? draft.value.level * (next.markTimes ?? 1) : 0
       const flat = bonus.flat + quarryFlat + next.flat
@@ -412,11 +502,12 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const pierce = mastery.piercing && target.value.armor === 'medium' ? 'Piercing Mastery' : ''
       const slash = mastery.slashing && target.value.armor === 'none'
       const predator = predatorTurn(sheet.value) && !!weapon ? 'Primal Predator' : ''
-      const armor = armorFor({
+      const armorMet = armorFor({
         text: w.props,
         melee: w.melee,
         ignore: next.ignoreArmor || pierce || predator,
       })
+      const armor = aimed ? { ...armorMet, armor: armorStepsDown(armorMet.armor, aimed) } : armorMet
       const diceDmg = `${w.flat !== undefined ? '' : w.dmg}${powered ? `+${readied.value}d${die}` : ''}`
       const rolledDice = fury + (judged ? held.value : 0)
       const has = (pattern: RegExp) => sheet.value.abilities.some((a) => pattern.test(a.desc))
@@ -458,6 +549,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                 crit,
                 quarry: hasMark.value && !!quarry.value,
                 charged,
+                targetMaxHp: target.value.maxHp,
               }) +
               (crit && !miss ? enchantCrit() : '')
       }
@@ -485,6 +577,22 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         critReady: !!critReady.value[`w:${w.name}`],
         optionalDice: optional ? `+${optional[1]}d${optional[2]}` : '',
         extraOn,
+        throwable,
+        thrown,
+        supercharge: w.name === 'Thunderfang' && chargeMax.value > 0,
+        assist: w.melee ? assistDice.value : '',
+        assistOn: w.melee && assistOn.value,
+        toggleAssist: () => {
+          if (canEdit.value) assistOn.value = !assistOn.value
+        },
+        altDice: bowAlt ? bowAlt.to : '',
+        altOn,
+        toggleAlt: () => {
+          if (canEdit.value) altDice.value = { ...altDice.value, [base.name]: !altOn }
+        },
+        toggleThrow: () => {
+          if (canEdit.value) thrownDice.value = { ...thrownDice.value, [base.name]: !thrown }
+        },
         toggleExtra: () => {
           if (canEdit.value) extraDice.value = { ...extraDice.value, [base.name]: !extraOn }
         },
@@ -497,6 +605,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               miss: false,
               crit: true,
               quarry: hasMark.value && !!quarry.value,
+              targetMaxHp: target.value.maxHp,
             }).trim(),
           ]
           if (r?.kind === 'crit' && res.count === 0) {
@@ -524,6 +633,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           .join(' · '),
         oddsWhy: oddsReasons(rushed, cond.value, oaDisadvantage ? 'Opportunity Attack' : ''),
         zealot: zealous,
+        aimed,
         melee: w.melee,
         roundUsed,
         rushed: Math.max(0, odds),
@@ -579,10 +689,22 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               const n = zealot.value
               spendMana(sheet.value, n)
               zeal.value = 0
+              aim.value = 0
               notes.push(
-                `Zealot: spent ${n} mana; on a hit add +${zealDamage} radiant (or use Blessed Aim)`,
+                `Zealot: spent ${n} mana; on a hit add +${zealDamage} radiant${aimed ? `; Blessed Aim: treat its armor ${aimed} step${aimed === 1 ? '' : 's'} lighter` : ''}`,
               )
             }
+            if (thrown) {
+              thrownDice.value = { ...thrownDice.value, [base.name]: false }
+              notes.push(
+                'Trickshot: on a hit it ricochets to another creature within 2 spaces for half the damage',
+              )
+            }
+            if (w.melee && assistOn.value && assistDice.value)
+              notes.push(`Assist Me, My Friend!: add your spirit's ${assistDice.value}`)
+            if (w.melee && sheet.value.inEncounter)
+              sheet.value.uses['Assist Me@round'] = { used: 1 }
+            assistOn.value = false
             if (w.onHit?.length) notes.push(`on a hit, add ${w.onHit.join(' + ')}`)
             if (w.onCrit?.length) notes.push(`on a crit, add ${w.onCrit.join(' + ')}`)
             if (enchant?.smoldering)
@@ -593,7 +715,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               sheet.value,
               draft.value.level,
               w,
-              !!target.value.distracted,
+              !!target.value.distracted || !!target.value.exploited,
             )
             if (vicious) {
               spendVicious(sheet.value, vicious)
@@ -630,16 +752,25 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             sheet.value,
             draft.value.level,
             w,
-            !!target.value.distracted,
+            !!target.value.distracted || !!target.value.exploited,
           )
           const sure = sureHits(sheet.value)
           const doom = deathbringer(sheet.value, w.melee, !!target.value.bloodied)
-          const result = rollNimble(expr, null, Math.random, odds, {
-            primaryMax: !!vicious || !!next.crit || doom,
-            noMiss: sure || slash || !!next.noMiss || !!next.crit || doom,
-            critRange: sure ? 1 : 0,
-            primaryPlus: (next.primaryPlus ?? 0) + (unerring ? 1 : 0),
-          })
+          const result: NimbleRoll = next.reuse
+            ? {
+                miss: false,
+                crit: false,
+                total: next.reuse + expr.mod,
+                bonus: 0,
+                dice: [next.reuse],
+              }
+            : rollNimble(expr, null, Math.random, odds, {
+                primaryMax: !!vicious || !!next.crit || doom,
+                noMiss: sure || slash || !!next.noMiss || !!next.crit || doom,
+                critRange: sure ? 1 : 0,
+                primaryPlus: (next.primaryPlus ?? 0) + (unerring ? 1 : 0),
+              })
+          if (!next.reuse && !result.miss) keepRampageRoll(sheet.value, result.total - expr.mod)
           const viciousNote =
             (vicious && !result.miss ? spendVicious(sheet.value, vicious) : '') +
             (doom ? spendDeathbringer(sheet.value) : '')
@@ -648,10 +779,29 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             result.total += fury
             result.bonus = fury
           }
+          const assisting = w.melee && assistOn.value ? assistDice.value : ''
+          const charged = w.name === 'Thunderfang' ? Math.min(charge.value, chargeMax.value) : 0
+          if (charged) {
+            spendMana(sheet.value, charged)
+            charge.value = 0
+          }
+          const overload =
+            charged && result.miss
+              ? (() => {
+                  const back = rollRiders([`${charged}d8 lightning`])
+                  return ` Supercharge: spent ${charged} mana; the miss strikes you for ${back.total} lightning. ${takeDamage(sheet.value, back.total, draft.value.level)}`.trimEnd()
+                })()
+              : charged
+                ? ` Supercharge: spent ${charged} mana.`
+                : ''
+          if (w.melee && sheet.value.inEncounter) sheet.value.uses['Assist Me@round'] = { used: 1 }
+          assistOn.value = false
           const riders = result.miss
             ? { total: 0, note: '' }
             : rollRiders(
                 [
+                  ...(assisting ? [`${assisting} spirit`] : []),
+                  ...(charged ? [`${charged}d8 lightning`] : []),
                   ...(w.onHit ?? []),
                   ...(next.onHit ?? []),
                   ...(result.crit ? (w.onCrit ?? []) : []),
@@ -665,7 +815,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             const n = zealot.value
             spendMana(sheet.value, n)
             zeal.value = 0
-            zealNote = ` Zealot: spent ${n} mana${result.miss ? '' : `, +${zealDamage} radiant`}.`
+            aim.value = 0
+            zealNote = ` Zealot: spent ${n} mana${result.miss || !zealDamage ? '' : `, +${zealDamage} radiant`}${aimed ? `, Blessed Aim: the target's armor ${aimed} step${aimed === 1 ? '' : 's'} lighter` : ''}.`
             if (!result.miss) result.total += zealDamage
           }
           if (result.miss) noteMiss(sheet.value)
@@ -693,13 +844,28 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             result.crit,
           )
           const hints = situational.length ? ` (${situational.join(', ')})` : ''
+          if (thrown) thrownDice.value = { ...thrownDice.value, [base.name]: false }
+          const harrow =
+            w.name === 'Bonescythe' &&
+            !result.miss &&
+            sheet.value.abilities.some((a) => abilityBaseName(a.name) === 'Grim Harrow')
+              ? ` Grim Harrow: divide the dice (${result.dice.join(', ')}, each +${sheet.value.stats.DEX} necrotic) among adjacent targets within Reach.`
+              : ''
+          const pure = !result.miss ? (next.pure ?? 0) : 0
+          if (pure) hit.damage += pure
+          const pureNote = pure ? ` (+${pure} Torment, ignoring armor)` : ''
+          const second = next.alsoHits && !result.miss ? ` ${next.alsoHits} ${hit.damage}.` : ''
+          const ricochet =
+            thrown && !result.miss
+              ? ` Trickshot: it ricochets to another creature within 2 spaces for ${Math.floor(hit.damage / 2)}; the dagger returns at the end of your turn.`
+              : ''
           const message = result.miss
-            ? `${w.name}: miss (first die rolled a 1)${hints}.${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
-            : `${w.name}: ${hit.damage} damage${hit.note}${riders.note}${result.crit ? ' · critical' : ''}${
+            ? `${w.name}: miss (first die rolled a 1)${hints}.${overload}${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
+            : `${w.name}: ${hit.damage} damage${pureNote}${hit.note}${riders.note}${result.crit ? ' · critical' : ''}${
                 result.bonus
                   ? ` (incl. ${result.bonus} ${resource.value?.diceName.toLowerCase() || 'bonus'})`
                   : ''
-              }${hints}.${viciousNote}${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
+              }${hints}.${overload}${viciousNote}${zealNote}${extra.note}${ricochet}${second}${harrow}${after}${triggers}${dying}${recoil(result.dice)}`
           // The tray's total: every bonus, the crit, armor and vulnerability, not just the dice.
           showOutcome({ label: w.name, total: result.miss ? 0 : hit.damage, detail: message })
           report(message)
@@ -783,8 +949,17 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     return sheet.value.reactionsUsed.filter((n) => n === name).length
   }
 
+  /** Peerless Hunter: the Defend being taken is against the hero's quarry. */
+  const defendingQuarry = ref(false)
+  const peerless = computed(() =>
+    sheet.value.abilities.some((a) =>
+      /\bYou can Defend against your quarry for free\b/.test(a.desc),
+    ),
+  )
+
   function freeReaction(name: string): boolean {
     const texts = sheet.value.abilities.map((a) => a.desc)
+    if (name === 'Defend' && defendingQuarry.value && peerless.value) return true
     if (name === 'Interpose') return texts.some((t) => /\bYou can Interpose for free\b/.test(t))
     return (
       name === 'Defend' &&
@@ -917,6 +1092,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       return null
     }
     used.push(name)
+    if (name === 'Interpose') startInterposing(sheet.value)
     if (!free) spendActions(sheet.value)
     const paid = free ? 'free' : 'spent 1 action'
     const text = sheet.value.abilities.find((a) => abilityBaseName(a.name) === name)?.desc ?? ''
@@ -932,6 +1108,64 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     opportunity.value = true
     report(`${name}: ${paid}; roll a melee attack next, it costs no more.`)
     return paid
+  }
+
+  /**
+   * Lay on Hands: spend `n` points to heal yourself or an ally; with Torment you heal yourself
+   * twice as much and others half, or add the points to your next hit, ignoring armor.
+   */
+  function layOnHands(
+    counter: AbilityCounterView,
+    name: string,
+    n: number,
+    how: 'self' | 'ally' | 'harm',
+  ) {
+    if (!canEdit.value || n < 1) return
+    const torment = sheet.value.abilities.some((a) =>
+      /\bYour Lay on Hands heals you for twice as much, and others for half as much\b/.test(a.desc),
+    )
+    if (how === 'harm') {
+      sheet.value.uses[counter.id] = { ...sheet.value.uses[counter.id], used: counter.used + n }
+      nextAttack.value = { ...nextAttack.value, pure: (nextAttack.value.pure ?? 0) + n }
+      return report(
+        `Torment: ${n} Lay on Hands points go into your next hit (+${n}, ignoring armor).`,
+      )
+    }
+    spend(counter, name, n)
+    const amount = how === 'self' ? (torment ? 2 * n : n) : torment ? Math.floor(n / 2) : n
+    if (how === 'self') heal(sheet.value, amount)
+    report(
+      how === 'self'
+        ? `Lay on Hands: you heal ${amount}${torment ? ' (Torment: ×2)' : ''}: ${sheet.value.hp}/${sheet.value.hpMax} HP.`
+        : `Lay on Hands: your ally heals ${amount}${torment ? ' (Torment: half)' : ''}.`,
+    )
+  }
+
+  /** Defend against the hero's quarry: free with Peerless Hunter. */
+  function defendQuarry() {
+    defendingQuarry.value = true
+    try {
+      const paid = toggleReaction('Defend', true)
+      if (paid) report(`Defend against your quarry: ${paid} (Peerless Hunter).`)
+    } finally {
+      defendingQuarry.value = false
+    }
+  }
+
+  /** No Escape: a ranged opportunity attack when an ally makes one (1 action, with disadvantage). */
+  function noEscape() {
+    if (!canEdit.value) return
+    if (left.value === 0) return report(NO_ACTIONS)
+    spendActions(sheet.value)
+    prepaid.value += 1
+    nextAttack.value = {
+      ...nextAttack.value,
+      advantage: (nextAttack.value.advantage ?? 0) - 1,
+      note: 'No Escape: ranged opportunity attack (disadvantage)',
+    }
+    report(
+      'No Escape: spent 1 action; roll a ranged attack against the same target next (with disadvantage).',
+    )
   }
 
   const linkedTo = computed(() => (resource.value ? resourcePattern(resource.value) : null))
@@ -1073,6 +1307,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       paid += ` Spent ${mana} mana.`
     }
     paid += selfGains(sheet.value, draft.value.level, counter.text || text)
+    paid += trackedUse(base)
     paid += riderNotes(sheet.value, name)
     paid += orderEffects(base, counter.text || text)
     if (!counter.cost?.attack && FREE_ATTACK.test(counter.text || text)) paid += freeAttack(base)
@@ -1086,6 +1321,57 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     report(
       `${label}: ${counter.max - used} of ${counter.max} left.${paid}${summoned ? ` ${summoned}` : ''}${gadgetRoll(base, as)}${effect ? ` ${effect}` : ''}`,
     )
+  }
+
+  /** What a use sets going that the sheet tracks (Rampage's reused roll, Into the Fray's leap). */
+  function trackedUse(base: string): string {
+    if (base === 'Rampage') {
+      const roll = rampageRoll(sheet.value)
+      nextAttack.value = { ...nextAttack.value, reuse: roll, note: `Rampage: rolls ${roll}` }
+      return ` Your next attack this turn counts as a roll of ${roll}.`
+    }
+    if (base === 'Into the Fray') return intoTheFray(sheet.value)
+    if (base === 'Exploit Weakness') return exploitWeakness(sheet.value)
+    if (base === 'Advance!') {
+      nextAttack.value = {
+        ...nextAttack.value,
+        advantage: (nextAttack.value.advantage ?? 0) + 1,
+        note: 'advantage (Advance!, melee)',
+      }
+      return ' Your first melee attack against that enemy has advantage.'
+    }
+    if (base === 'Multishot') {
+      nextAttack.value = {
+        ...nextAttack.value,
+        alsoHits: 'Multishot: a 2nd target within 2 spaces of them takes the same',
+      }
+      return ' On a hit, a 2nd target within 2 spaces of your quarry takes the same damage.'
+    }
+    if (base === 'Pinning Shot' || base === 'Snare Trap') {
+      target.value = { ...target.value, restrained: true }
+      return ` The target is Restrained until it escapes (DC ${10 + sheet.value.stats.WIL}); attacks against it have advantage.`
+    }
+    if (base === 'Powerful Healer') {
+      sheet.value.uses[MAX_HEAL_KEY] = { used: 1 }
+      return ' Your next healing roll heals its max (or gives that many temp HP).'
+    }
+    if (base === 'Vengeful Spirit') return vengefulSpirit(sheet.value, draft.value.level)
+    if (base === 'Stompy') return stompy(sheet.value, draft.value.level)
+    if (base === 'Grand Mechanist') {
+      sheet.value.uses[GRAND_MECHANIST] = { used: 1 }
+      return ' Your next Mana Dice are rolled as d20s.'
+    }
+    if (base === 'Blur') return blur(sheet.value)
+    if (base === 'Mighty Soul') return ` +${sheet.value.stats.STR} to the save you were failing.`
+    if (base === 'Swiftstrike') {
+      const also = swiftstrikeAlso(sheet.value)
+      if (also) nextAttack.value = { ...nextAttack.value, alsoHits: also }
+    }
+    if (['Slipstream', 'Whirling Defense', 'Windstep', 'Swiftstrike'].includes(base))
+      return maneuver(sheet.value, base)
+    if (base === 'Commanding Presence')
+      return ` On a failed WIL save (DC ${10 + sheet.value.stats.STR}) they spend their entire next turn obeying; then they are immune for 1 day.`
+    return ''
   }
 
   /** An ability's dice; a damaging gadget used on your turn is an attack, so Rushed applies. */
@@ -1438,7 +1724,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             const wound = woundUse ? ` ${sufferWound(sheet.value, draft.value.level)}` : ''
             const effect = applyEffect(sheet.value, draft.value.level, key)
             report(
-              `${a.name}:${paid ?? ''}${spent}${free}${upgrade}${wound}${woundUse ? '' : selfGains(sheet.value, draft.value.level, a.desc)}${gadgetRoll(key)}${effect ? ` ${effect}` : ''}`,
+              `${a.name}:${paid ?? ''}${spent}${free}${upgrade}${trackedUse(key)}${wound}${woundUse ? '' : selfGains(sheet.value, draft.value.level, a.desc)}${gadgetRoll(key)}${effect ? ` ${effect}` : ''}`,
             )
           },
         },
@@ -1614,8 +1900,18 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     report(message + help)
   }
 
+  /** Blessed Aim: 0, 1 or 2 of the Zealot mana go to lowering the target's armor a step each. */
+  function cycleAim() {
+    if (!canEdit.value) return
+    const steps = target.value.armor === 'heavy' ? 2 : 1
+    const next = (aim.value + 1) % (steps + 1)
+    aim.value = next
+    if (zeal.value < next) zeal.value = Math.min(zealMax.value, next)
+  }
+
   function setZealot(n: number) {
     zeal.value = Math.max(0, Math.min(zealMax.value, Math.floor(n) || 0))
+    if (aim.value > zeal.value) aim.value = zeal.value
   }
 
   function setReady(n: number) {
@@ -1694,7 +1990,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             .filter(Boolean)
             .join(', '),
         }
-      act(message)
+      act(spent || /\bspent\b/.test(message) ? `${message}${trackedUse(name)}` : message)
       paidFor(counterCost(move?.desc ?? ''), before, move?.desc, name)
       if (move?.src === 'Maneuver' && /^Attack\b/.test(move.desc) && /spent 1/.test(message)) {
         prepaid.value += 1
@@ -1708,6 +2004,10 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     attacks,
     reactions,
     toggleReaction,
+    peerless,
+    defendQuarry,
+    layOnHands,
+    noEscape,
     abilities,
     linkedOptions,
     companionOptions,
@@ -1722,6 +2022,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     zealot,
     zealMax,
     setZealot,
+    cycleAim,
+    charge,
+    chargeMax,
+    setCharge,
+    blessedAim,
     quarry,
     hasMark,
     malfunctions,

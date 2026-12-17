@@ -36,6 +36,9 @@ import {
   takeDamage,
   turnUsed,
   nullified,
+  INSIST,
+  STRETCHED,
+  ECHO,
   spendNullify,
   spellRollNotes,
 } from '~/utils/nimblePlay'
@@ -66,7 +69,9 @@ import {
   armorRule,
   ignoresArmor,
 } from '~/utils/nimbleTargetArmor'
-import { sacrificeMinions } from '~/utils/nimbleSummons'
+import { sacrificeMinions, VENGEFUL_READY } from '~/utils/nimbleSummons'
+import { noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
+import { MOCKERY_ROLL, OWN_MOCKERY, STORM_MAX } from '~/utils/nimbleTracked'
 import type { NimbleResultOptions } from './useNimbleActions'
 
 /** A spell that is itself 1/turn ("… 1/turn. …"), not one with a 1/turn part (Summon Shadows' command). */
@@ -276,14 +281,19 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     return effect[s.school] ? `Primordial Force: ${effect[s.school]}.` : ''
   }
 
+  /** Greedy Pact's 20+: the spell being cast counts 1 tier higher. */
+  let pactBoost = 0
+
   function greedyPact(hurt: number): string {
     if (!has(/\bWhen you would take damage from Pilfer Power, make a STR save\b/))
       return takeDamage(sheet.value, hurt, draft.value.level)
     if (sheet.value.ownDice)
       return `Greedy Pact: make a STR save (1–9: take ${hurt}; 10–19: take 10; 20+: no damage and the spell is 1 tier higher), then apply it.`
     const save = rollDie(20) + sheet.value.stats.STR
-    if (save >= 20)
+    if (save >= 20) {
+      pactBoost = 1
       return `Greedy Pact: STR save ${save}, no damage and the spell is cast 1 tier higher.`
+    }
     const taken = save >= 10 ? Math.min(10, hurt) : hurt
     return `Greedy Pact: STR save ${save}, you take ${taken}. ${takeDamage(sheet.value, taken, draft.value.level)}`
   }
@@ -406,7 +416,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
         `${s.name}: already cast this turn. A 1/turn spell can be cast again only on another creature’s turn (Core p. 8).`,
       )
     if (s.needs) return say(`${s.name}: ${s.needs.toLowerCase()}.`)
-    if (s.noActions && !free) {
+    const insist = s.tier === 0 && !!sheet.value.uses[INSIST]?.used
+    const stretched = !free && !insist && !!sheet.value.uses[STRETCHED]?.used
+    if (s.noActions && !free && !insist) {
       const message = 'No actions left: they come back when your turn ends.'
       say(message)
       return
@@ -465,16 +477,36 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     if (status && !sheet.value.conditions.includes(status))
       notes.push(`On yourself? Turn on ${status} in Conditions.`)
     // Actions the turn can't cover carry over; Concentration starts once it is cast.
+    if (insist) {
+      sheet.value.uses[INSIST] = { used: 0 }
+      notes.push('I INSIST: free, ignoring all disadvantage; it can’t miss.')
+    }
+    if (stretched) {
+      sheet.value.uses[STRETCHED] = { used: 0 }
+      notes.push(
+        `Stretch Time: ${Math.max(1, s.actions - 1)} action${s.actions - 1 > 1 ? 's' : ''}.`,
+      )
+    }
     const progress = castSpell(
       sheet.value,
       s.name,
-      free ? 0 : s.actions,
+      free || insist ? 0 : stretched ? Math.max(1, s.actions - 1) : s.actions,
       draft.value.level,
       s.at,
     ).trim()
     if (progress) notes.push(progress)
+    insisting = insist
     if (ONCE_PER_TURN.test(s.desc)) sheet.value.uses[`${s.name}@turn`] = { used: 1 }
-    if (roll) notes.push(damageNote(s, alt === 'reaction' && reactionCast(s)?.double ? 2 : 1))
+    const boosted = pactBoost ? { ...s, at: s.at + pactBoost } : s
+    pactBoost = 0
+    if (roll) notes.push(damageNote(boosted, alt === 'reaction' && reactionCast(s)?.double ? 2 : 1))
+    const echo = !!sheet.value.uses[ECHO]?.used && s.tier > 0
+    const single = !!spellDamage(sheet.value, draft.value.level, s, s.at)?.single
+    if (roll && echo && single) {
+      sheet.value.uses[ECHO] = { used: 0 }
+      notes.push(`Echo Casting, 2nd target: ${damageNote(s)}`)
+    }
+    insisting = false
     if (sheet.value.ownDice && spellDamage(sheet.value, draft.value.level, s, s.at))
       critReady.value = { ...critReady.value, [`spell:${s.name}`]: 1 }
     if (spellDamage(sheet.value, draft.value.level, s, s.at)) {
@@ -553,9 +585,16 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       const cleanse = h.cleanse ? ' You may also heal 1 negative condition or 1 Wound.' : ''
       if (sheet.value.ownDice)
         return `Roll ${h.count}d${h.sides}+${h.mod} healing yourself.${cleanse}`
-      const r = rollDice({ count: h.count, sides: h.sides, mod: h.mod })
+      const maxed = takeMaxHeal(sheet.value)
+      const r = maxed
+        ? {
+            total: h.count * h.sides + h.mod,
+            rolls: Array.from({ length: h.count }, () => h.sides),
+          }
+        : rollDice({ count: h.count, sides: h.sides, mod: h.mod })
       healedNow = r.total
-      const line = `Heals ${r.total} HP (${h.count}d${h.sides}: ${r.rolls.join(', ')} ${sign(h.mod)}).${cleanse}`
+      noteHealing(sheet.value, r.total)
+      const line = `Heals ${r.total} HP (${h.count}d${h.sides}: ${r.rolls.join(', ')} ${sign(h.mod)})${maxed ? ' (Powerful Healer: the max)' : ''}.${cleanse}`
       showOutcome({ label: s.name, total: r.total, detail: line })
       return line
     }
@@ -573,23 +612,32 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     return line
   }
 
+  /** The cast in progress is I INSIST's cantrip: it ignores disadvantage and can't miss. */
+  let insisting = false
+
   function damageNote(s: CastableSpell, mult = 1): string {
     const damage = spellDamage(sheet.value, draft.value.level, s, s.at)
     if (!damage) return ''
     const type = damage.type ? ` ${damage.type}` : ''
     const odds = conditionMods(sheet.value, situation.value, {
       ...attackOdds.value,
-      condemned: target.value.condemned ?? 0,
+      condemned: (target.value.condemned ?? 0) + (target.value.glowing ? 1 : 0),
       covered: !!target.value.covered,
+      restrained: !!target.value.restrained,
     })
-    const rushed = nullified(sheet.value) ? -odds.advantage : sheet.value.rushed + odds.disadvantage
+    const rushed =
+      nullified(sheet.value) || insisting ? -odds.advantage : sheet.value.rushed + odds.disadvantage
     spendNullify(sheet.value)
     const rush =
       rushed > 0 ? ` with ${rushed}× disadvantage` : rushed < 0 ? ` with ${-rushed}× advantage` : ''
-    const rules = spellRollRules(s, s.at, target.value)
+    const rules = {
+      ...spellRollRules(s, s.at, target.value),
+      ...(insisting ? { noMiss: true } : {}),
+    }
     // This attack takes the target's Condemn advantage, and outside combat the
     // Disadvantage and Advantage steppers set for it.
-    if (target.value.condemned) target.value = { ...target.value, condemned: 0 }
+    if (target.value.condemned || target.value.glowing)
+      target.value = { ...target.value, condemned: 0, glowing: false }
     if (!sheet.value.inEncounter) attackOdds.value = { disadvantage: 0, advantage: 0 }
     const backfire = missHitsCaster(s)
     const fixed = /^\d+$/.test(damage.text) ? Number(damage.text) : 0
@@ -601,6 +649,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       showOutcome({ label: s.name, total: hit.damage, detail: line })
       return line
     }
+    if (s.name === 'Vicious Mockery') sheet.value.uses[MOCKERY_ROLL] = { used: OWN_MOCKERY }
     if (sheet.value.ownDice || !damage.rollable) {
       const onHit = spellOnHit(s, { miss: false, crit: false }, target.value, s.at)
       const chips = onHit.chips.length
@@ -613,9 +662,21 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
         : ''
       return `Roll ${damage.text}${type}${rush} yourself${damage.single ? ' (a 1 on the first die misses)' : ''}${mult > 1 ? `, then double the damage` : ''}.${armorRule(armorOf(s))}${anyMax}${bump}${onHit.note}${chips}${strikesYou}`
     }
-    const result = rollSpellDamage(damage, Math.random, rushed, rules)
+    const stormed = s.school === 'wind' && !!sheet.value.uses[STORM_MAX]?.used
+    if (stormed) sheet.value.uses[STORM_MAX] = { used: 0 }
+    const maxExpr = stormed ? parseDice(damage.dice) : null
+    const result = maxExpr
+      ? {
+          total: maxExpr.count * maxExpr.sides + maxExpr.mod,
+          miss: false,
+          crit: false,
+          detail: 'Stormborn: the max, no roll',
+          dice: Array.from({ length: maxExpr.count }, () => maxExpr.sides),
+        }
+      : rollSpellDamage(damage, Math.random, rushed, rules)
     if (!result) return ''
     if (result.miss) {
+      if (s.name === 'Vicious Mockery') sheet.value.uses[MOCKERY_ROLL] = { used: 0 }
       let back = ''
       if (backfire) {
         const struck = result.dice.reduce((a, b) => a + b, 0) + (parseDice(damage.dice)?.mod ?? 0)
@@ -626,11 +687,14 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       showOutcome({ label: s.name, total: 0, detail: `Miss (first die rolled a 1).${back}${fate}` })
       return `Miss (first die rolled a 1)${rush} [${result.detail}].${back}${fate}`
     }
+    if (s.name === 'Vicious Mockery') sheet.value.uses[MOCKERY_ROLL] = { used: result.dice[0] ?? 0 }
     const expr = parseDice(damage.dice)
     const isCrit = result.crit
     const maxCrit = isCrit && !!rules.critOnAnyMax && result.dice[0] !== expr?.sides
     const bonus = isCrit ? critBonus(s, s.at) : 0
-    const crit = isCrit ? ` ${critTriggers(sheet.value, draft.value.level, s.name)}` : ''
+    const crit = isCrit
+      ? ` ${critTriggers(sheet.value, draft.value.level, s.name, target.value.maxHp)}`
+      : ''
     const hit = armorHit((result.total + bonus) * mult, (expr?.mod ?? 0) * mult, armorOf(s), isCrit)
     const effects = spellOnHit(s, { miss: false, crit: isCrit }, target.value, s.at)
     target.value = { ...target.value, ...effects.target }
@@ -652,8 +716,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
         const range = /^(Range|Reach|Line|Cone)[^.]*/.exec(s.desc)?.[0] ?? ''
         const cond = conditionMods(sheet.value, situation.value, {
           ...attackOdds.value,
-          condemned: target.value.condemned ?? 0,
+          condemned: (target.value.condemned ?? 0) + (target.value.glowing ? 1 : 0),
           covered: !!target.value.covered,
+          restrained: !!target.value.restrained,
         })
         const odds = nullified(sheet.value)
           ? -cond.advantage
@@ -681,7 +746,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
               if (!canEdit.value || !spendCrit(critReady, `spell:${s.name}`)) return
               const own = spellOnCrit(s, target.value)
               target.value = { ...target.value, ...own.target }
-              const message = `${s.name} crit!${own.note} ${critTriggers(sheet.value, draft.value.level, s.name)}`
+              const message = `${s.name} crit!${own.note} ${critTriggers(sheet.value, draft.value.level, s.name, target.value.maxHp)}`
               say(message.trim())
               options.onResult?.(message.trim())
             },
@@ -843,7 +908,35 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     options.onResult?.(message)
   }
 
+  /** Vengeful Blast: a minion died, so Shadow Blast is cast as a reaction, even if cast this turn. */
+  const vengeful = computed(() => {
+    if (!has(/\bWhenever a minion dies, you may cast Shadow Blast as a reaction\b/)) return null
+    const blast = tiers.value.flatMap((t) => t.spells).find((x) => x.name === 'Shadow Blast')
+    if (!blast) return null
+    const why = !sheet.value.uses[VENGEFUL_READY]?.used
+      ? 'When a minion dies'
+      : sheet.value.inEncounter && actionsLeft(sheet.value) < 1
+        ? 'No actions left'
+        : ''
+    return { spell: blast, why }
+  })
+
+  function vengefulBlast() {
+    const v = vengeful.value
+    if (!canEdit.value || !v) return
+    if (v.why) return say(`Vengeful Blast: ${v.why.toLowerCase()}.`)
+    sheet.value.uses[VENGEFUL_READY] = { used: 0 }
+    spendActions(sheet.value, 1)
+    sheet.value.reactionsUsed = [...sheet.value.reactionsUsed, 'Vengeful Blast']
+    const message =
+      `Vengeful Blast: Shadow Blast as a reaction (1 action). ${damageNote(v.spell)}`.trim()
+    say(message)
+    options.onResult?.(message)
+  }
+
   return {
+    vengeful,
+    vengefulBlast,
     allyOffer,
     allySent,
     known,

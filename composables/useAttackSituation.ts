@@ -45,6 +45,14 @@ export interface AttackTarget {
   distracted?: boolean
   /** At half HP or less: Deathbringer's Touch crits it. */
   bloodied?: boolean
+  /** Its max HP, when the player knows it: KILL kills it on a crit if it is under the hero's. */
+  maxHp?: number
+  /** Exploit Weakness won against it: Vicious Opportunist works as if it were Distracted. */
+  exploited?: boolean
+  /** Glowing (Guiding Spirit): the next attack against it has advantage. */
+  glowing?: boolean
+  /** Restrained (Pinning Shot, Snare Trap, a Coil): attacks against it have advantage. */
+  restrained?: boolean
 }
 
 /** The creature the hero is attacking, shared like the situation. */

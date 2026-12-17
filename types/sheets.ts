@@ -1060,6 +1060,8 @@ export interface NimbleSheet extends SheetCommon {
     tempHp?: number
     /** Tiers the spell was upcast by, for effects that grow with it (Enchant Weapon). */
     upcast?: number
+    /** The Chimeric Boon this Direbeast form took when the hero shifted into it. */
+    boon?: string
   }[]
   attacks: NimbleAttack[]
   skills: NimbleSkill[]

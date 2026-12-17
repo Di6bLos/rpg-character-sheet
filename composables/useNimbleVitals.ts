@@ -2,7 +2,8 @@ import type { NimbleSheet } from '~/types/sheets'
 import { sheetResource } from '~/utils/nimbleBuild'
 import type { HpTakes } from '~/utils/hpPreview'
 import { hpTone as toneFor } from '~/utils/roster'
-import { conditionMods, wardedDamage } from '~/utils/nimbleConditions'
+import { conditionMods } from '~/utils/nimbleConditions'
+import { incomingHit } from '~/utils/nimbleTracked'
 import {
   armorNow,
   dyingAttackSave,
@@ -93,7 +94,7 @@ export function useNimbleVitals() {
   /** `whole`: a hit's full damage, which Warded halves; the one-point buttons are exact. */
   function damage(amount = 1, whole = false) {
     if (!canEdit.value) return
-    const ward = whole ? wardedDamage(sheet.value, amount) : { taken: amount, note: '' }
+    const ward = whole ? incomingHit(sheet.value, amount) : { taken: amount, note: '' }
     const message = takeDamage(sheet.value, ward.taken, draft.value.level, crit.value)
     const was = crit.value ? ' (crit)' : ''
     crit.value = false

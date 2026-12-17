@@ -187,6 +187,8 @@ const subLine = computed(() => [headTail.value, subRest.value].filter(Boolean).j
       </span>
     </div>
 
+    <NimbleMoveTracker v-if="!compact && sheet.inEncounter" class="turn__moves" />
+
     <div class="turn__steps">
       <button
         v-if="steps.includes('encounter') && !trackerAway"

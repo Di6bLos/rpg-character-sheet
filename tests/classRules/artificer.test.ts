@@ -10,7 +10,8 @@ import {
   operateInvention,
   rollInitiative,
 } from '../../utils/nimblePlay'
-import { faces, hero, onTurn } from './kit'
+import { incomingHit } from '../../utils/nimbleTracked'
+import { faces, hero, onTurn, play } from './kit'
 
 describe('Artificer: Mana Accumulator', () => {
   it.each([
@@ -96,5 +97,39 @@ describe('Artificer: subclass counters', () => {
     const sheet = hero('artificer', 20)
     const c = abilityCounters(sheet, 20).find((e) => e.ability.name === 'Grand Mechanist')!
     expect(c.counters[0]!.label).toBe('per encounter')
+  })
+})
+
+describe('Artificer: pass 2, tracked and usable', () => {
+  it('Grand Mechanist (L20): 1/encounter, the next Mana Dice are rolled as d20s', () => {
+    const sheet = onTurn(hero('artificer', 20, 'inventor'), 20)
+    sheet.resource.count = 4
+    play(sheet, 20, ({ tile }) => tile('Grand Mechanist')!.use())
+    const said = operateInvention(sheet, 20, 'Tethercoil', 2, faces(20, 17, 19))
+    expect(said).toContain('(17, 19)')
+    expect(operateInvention(sheet, 20, 'Tethercoil', 1, faces(20, 17))).not.toContain('(17)')
+  })
+
+  it('Powerful Weaponry (Inventor L11): 2+ Mana Dice let the Manablade hit +1 adjacent target', () => {
+    const sheet = onTurn(hero('artificer', 11, 'inventor', ['Manablade']), 11)
+    sheet.resource.count = 4
+    expect(operateInvention(sheet, 11, 'Manablade', 2, faces(6, 5, 6))).toContain(
+      'the Manablade can hit +1 adjacent target',
+    )
+    expect(operateInvention(sheet, 11, 'Manablade', 1, faces(6, 5))).not.toContain(
+      'Powerful Weaponry',
+    )
+  })
+
+  it('Autoshields (Manaforged Plate): 1/round, the next hit is reduced by INT', () => {
+    const sheet = onTurn(hero('artificer', 6, 'inventor', ['Manaforged Plate']), 6)
+    sheet.turnActive = false
+    play(sheet, 6, ({ tile }) => {
+      expect(tile('Autoshields')!.group).toBe('react')
+      tile('Autoshields')!.use()
+      expect(tile('Autoshields')!.unavailable).toBe('Ready for the next hit')
+    })
+    expect(incomingHit(sheet, 20).taken).toBe(20 - Math.max(0, sheet.stats.INT))
+    play(sheet, 6, ({ tile }) => expect(tile('Autoshields')!.unavailable).toBe('Used this round'))
   })
 })

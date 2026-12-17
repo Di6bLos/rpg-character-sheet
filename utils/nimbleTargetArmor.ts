@@ -11,6 +11,12 @@ export const TARGET_ARMORS: { value: TargetArmor; label: string }[] = [
   { value: 'heavy', label: 'Heavy' },
 ]
 
+/** Armor `steps` lighter: Heavy → Medium → unarmored (Blessed Aim). */
+export function armorStepsDown(armor: TargetArmor, steps: number): TargetArmor {
+  const order: TargetArmor[] = ['none', 'medium', 'heavy']
+  return order[Math.max(0, order.indexOf(armor) - Math.max(0, steps))]!
+}
+
 /** What the hero is attacking, and what lets this attack past its armor. */
 export interface ArmorContext {
   armor: TargetArmor

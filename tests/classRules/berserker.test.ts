@@ -17,6 +17,7 @@ import {
   takeDamage,
   turnActions,
 } from '../../utils/nimblePlay'
+import { moveSpaces, spacesMoved } from '../../utils/nimbleTracked'
 import { faces, hero, onTurn, play } from './kit'
 
 describe('Berserker: Fury Dice', () => {
@@ -292,5 +293,102 @@ describe('Berserker: reminders the app gives for what it can’t track', () => {
     sheet.stats.STR = 2
     const said = fieldRest(sheet, { dice: 1, camp: true })
     expect(said).toContain('Mountainous Tenacity: you may heal up to 1 Wound')
+  })
+})
+
+describe('Berserker: pass 2, tracked and usable', () => {
+  it('Rampage: a hit keeps its roll; using Rampage makes the next attack that same roll', () => {
+    const sheet = onTurn(hero('berserker', 4, 0, ['Rampage']), 4)
+    const real = Math.random
+    play(sheet, 4, ({ tile, actions }) => {
+      expect(tile('Rampage')!.unavailable).toBe('Land a hit first')
+      Math.random = faces(10, 7, 4)
+      try {
+        actions.attacks.value.find((a) => a.name === 'Battleaxe')!.roll()
+      } finally {
+        Math.random = real
+      }
+    })
+    const kept = sheet.uses['Rampage~roll@turn']!.used
+    expect(kept).toBeGreaterThan(0)
+    play(sheet, 4, ({ tile, actions, said }) => {
+      expect(tile('Rampage')!.unavailable).toBe('')
+      tile('Rampage')!.use()
+      Math.random = faces(10, 1)
+      try {
+        actions.attacks.value.find((a) => a.name === 'Battleaxe')!.roll()
+      } finally {
+        Math.random = real
+      }
+      expect(said.at(-1)).not.toMatch(/miss/)
+      expect(said.at(-1)).toMatch(new RegExp(`Battleaxe: ${kept + sheet.stats.STR} damage`))
+    })
+  })
+
+  it('Move: the Move tile spends 1 action and counts your speed as spaces moved', () => {
+    const sheet = onTurn(hero('berserker', 3), 3)
+    play(sheet, 3, ({ tile }) => tile('Move')!.use())
+    expect(sheet.actionsSpent).toBe(1)
+    expect(spacesMoved(sheet)).toBe(Number(sheet.speed))
+    endTurn(sheet, 3)
+    expect(spacesMoved(sheet)).toBe(0)
+  })
+
+  it('Thunderous Steps: after 4+ spaces while Raging, deals STR to adjacent creatures', () => {
+    const sheet = onTurn(hero('berserker', 4, 0, ['Thunderous Steps']), 4)
+    moveSpaces(sheet, 4)
+    play(sheet, 4, ({ tile }) =>
+      expect(tile('Thunderous Steps')!.unavailable).toBe('Only while Raging'),
+    )
+    sheet.resource.active = true
+    moveSpaces(sheet, -2)
+    play(sheet, 4, ({ tile }) =>
+      expect(tile('Thunderous Steps')!.unavailable).toBe('Move 2 more spaces'),
+    )
+    moveSpaces(sheet, 2)
+    play(sheet, 4, ({ tile, said }) => {
+      tile('Thunderous Steps')!.use()
+      expect(said.at(-1)).toContain(`deal ${sheet.stats.STR} bludgeoning damage`)
+    })
+    play(sheet, 4, ({ tile }) =>
+      expect(tile('Thunderous Steps')!.unavailable).toBe('Move 4 more spaces'),
+    )
+  })
+
+  it('Into the Fray: the leap counts 2×DEX spaces; landing beside 2 enemies gives a free attack', () => {
+    const sheet = onTurn(hero('berserker', 4, 0, ['Into the Fray']), 4)
+    play(sheet, 4, ({ tile }) => tile('Into the Fray')!.use())
+    expect(spacesMoved(sheet)).toBe(2 * sheet.stats.DEX)
+    expect(sheet.actionsSpent).toBe(1)
+    play(sheet, 4, ({ tile, actions }) => {
+      tile('Into the Fray: free attack')!.use()
+      actions.attacks.value[0]!.roll()
+    })
+    expect(sheet.actionsSpent).toBe(1)
+  })
+
+  it('Eager for Battle: a free 2×DEX move on your first turn, once per encounter', () => {
+    const sheet = hero('berserker', 4, 0, ['Eager for Battle'])
+    play(sheet, 4, ({ tile }) =>
+      expect(tile('Eager for Battle')!.unavailable).toBe('Only in an encounter'),
+    )
+    onTurn(sheet, 4)
+    play(sheet, 4, ({ tile }) => tile('Eager for Battle')!.use())
+    expect(spacesMoved(sheet)).toBe(2 * sheet.stats.DEX)
+    expect(sheet.actionsSpent).toBe(0)
+    play(sheet, 4, ({ tile }) =>
+      expect(tile('Eager for Battle')!.unavailable).toBe('Used this encounter'),
+    )
+  })
+
+  it('Mountain’s Endurance: while Dying a crit is rerolled (no damage yet), and Titan’s Fury still triggers', () => {
+    const sheet = onTurn(hero('berserker', 15, 'mountainheart'), 15)
+    sheet.hp = 0
+    sheet.dying = true
+    const wounds = sheet.wounds
+    const said = takeDamage(sheet, 20, 15, true)
+    expect(said).toContain('rerolled')
+    expect(sheet.wounds).toBe(wounds)
+    expect(sheet.resource.active).toBe(true)
   })
 })

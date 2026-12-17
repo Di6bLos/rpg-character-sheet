@@ -9,12 +9,13 @@ const props = defineProps<{
   weapon?: string
   aliases?: string[]
   skip?: string[]
+  kind?: 'attack' | 'defend' | 'speed' | 'save'
 }>()
 
 const { draft, canEdit } = useSheet<NimbleSheet>()
 const { abilities, spend, inventions } = useNimbleActions()
 
-const mods = computed(() => upgradesFor(draft.value.sheet, props))
+const mods = computed(() => upgradesFor(draft.value.sheet, props, draft.value.level))
 
 const items = computed(() =>
   mods.value.map((m) => {

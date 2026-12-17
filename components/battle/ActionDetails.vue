@@ -112,6 +112,7 @@ const swipe = computed(() =>
         :target="a.upgrades.target"
         :summon="a.upgrades.summon"
         :weapon="a.upgrades.weapon"
+        :kind="a.upgrades.kind"
       />
       <NimbleMishap v-if="a.mishap" :name="a.mishap.name" :text="a.mishap.text" />
       <p v-if="button.reason" class="det__why" role="status">{{ button.reason }}</p>

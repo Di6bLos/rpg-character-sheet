@@ -2,9 +2,9 @@
 // rules. Form switching and its costs are in tests/beastshift.test.ts.
 import { describe, expect, it, vi } from 'vitest'
 import { applyEffect, effectAttacks } from '../../utils/nimbleEffects'
-import { conditionMods } from '../../utils/nimbleConditions'
-import { abilityCounters, afterAttack, endEncounter } from '../../utils/nimblePlay'
-import { hero, onTurn, play } from './kit'
+import { conditionMods, statusStats } from '../../utils/nimbleConditions'
+import { abilityCounters, afterAttack, armorNow, endEncounter } from '../../utils/nimblePlay'
+import { faces, hero, onTurn, play } from './kit'
 
 const charges = (sheet: ReturnType<typeof hero>, level: number) =>
   abilityCounters(sheet, level).find((e) => e.ability.name.startsWith('Beastshift'))!.counters[0]!
@@ -96,5 +96,67 @@ describe('Stormshifter: Fang & Claw', () => {
     expect(
       afterAttack(sheet, 7, { melee: true, miss: true, crit: false, quarry: false }),
     ).toContain('Unleash the Beast')
+  })
+})
+
+describe('Stormshifter: pass 2, tracked and usable', () => {
+  it.each([
+    ['Earthwalker', 'armor', 2],
+    ['Fleet Footed', 'speed', 2],
+    ['Winged', 'fly', 0],
+  ])('Chimeric Boon %s on a Direbeast form adds its %s', (boon, what, n) => {
+    const sheet = onTurn(hero('stormshifter', 6, 0, [boon]), 6)
+    applyEffect(sheet, 6, 'Beast of the Pack')
+    const armor = armorNow(sheet, 6).value
+    const speed = conditionMods(sheet).speed!
+    play(sheet, 6, ({ tile }) => {
+      const t = tile('Chimeric Boon')!
+      expect(t.unavailable).toBe('')
+      t.choices!.find((c) => c.key === boon)!.use()
+      expect(tile('Chimeric Boon')!.unavailable).toBe(`${boon} taken`)
+    })
+    if (what === 'armor') expect(armorNow(sheet, 6).value).toBe(armor + n)
+    if (what === 'speed') expect(conditionMods(sheet).speed).toBe(speed + n)
+    if (what === 'fly') expect(statusStats(sheet).fly).toBe('speed')
+  })
+
+  it('Supercharge: Thunderfang takes up to WIL mana for +1d8 lightning each', () => {
+    const sheet = onTurn(hero('stormshifter', 5), 5)
+    sheet.mana.current = 5
+    applyEffect(sheet, 5, 'Beast of the Pack')
+    const real = Math.random
+    play(sheet, 5, ({ tile, actions, said }) => {
+      const t = tile('Thunderfang')!
+      expect(t.amount!.max).toBe(Math.min(sheet.stats.WIL, 5))
+      t.amount!.set(1)
+      Math.random = faces(4, 3, 2)
+      try {
+        actions.attacks.value.find((a) => a.name === 'Thunderfang')!.roll()
+      } finally {
+        Math.random = real
+      }
+      expect(said.at(-1)).toMatch(/\+\d+ lightning/)
+      expect(said.at(-1)).toContain('Supercharge: spent 1 mana')
+    })
+    expect(sheet.mana.current).toBe(4)
+  })
+
+  it('Thunderfang: a kill adds +1d4 lightning until combat ends', () => {
+    const sheet = onTurn(hero('stormshifter', 5), 5)
+    applyEffect(sheet, 5, 'Beast of the Pack')
+    play(sheet, 5, ({ tile }) => tile('Thunderfang: a kill')!.use())
+    expect(effectAttacks(sheet, 5).find((a) => a.name === 'Thunderfang')!.onHit).toEqual([
+      '1d4 lightning',
+    ])
+  })
+
+  it('Stormborn (2) (L13): a Beastshift charge makes the next Wind spell deal its max', () => {
+    const sheet = onTurn(hero('stormshifter', 13, 'sky-storm'), 13)
+    play(sheet, 13, ({ tile, spells, said }) => {
+      tile('Stormborn: max Wind damage')!.use()
+      const wind = spells.spellAttacks.value.find((a) => a.spell.school === 'wind' && a.why === '')!
+      wind.run()
+      expect(said.at(-1)).toContain('Stormborn: the max, no roll')
+    })
   })
 })

@@ -7,6 +7,7 @@ import { abilityCounters, endEncounter, rollInitiative, takeDamage } from '../..
 import { spellDamage } from '../../utils/nimbleSpellDamage'
 import { spellByName } from '../../data/nimble/spells'
 import { faces, hero, onTurn, play } from './kit'
+import { slaySummon } from '../../utils/nimbleSummons'
 
 const minion = summonById('shadow-minion')!
 
@@ -155,5 +156,66 @@ describe('Shadowmancer: Reaver', () => {
     sheet.inEncounter = true
     rollInitiative(sheet, 15, faces(20, 10))
     expect(minionCount(sheet)).toBe(2)
+  })
+})
+
+describe('Shadowmancer: pass 2, tracked and usable', () => {
+  it('Shadow Rush: the command tile sets how many minions deal the max, then die', () => {
+    const sheet = onTurn(hero('shadowmancer', 6, 0, ['Shadow Rush']), 6)
+    addSummon(sheet, 6, 'shadow-minion', { ignoreCap: true, count: 3 })
+    const real = Math.random
+    play(sheet, 6, ({ tile, said }) => {
+      const cmd = tile('Command shadow minions')!
+      expect(cmd.amount!.max).toBe(3)
+      cmd.amount!.set(2)
+      Math.random = faces(6, 3)
+      try {
+        tile('Command shadow minions')!.use()
+      } finally {
+        Math.random = real
+      }
+      expect(said.at(-1)).toContain('Shadow Rush: 2 minions dealt the max and died')
+    })
+    expect(sheet.summons.filter((m) => m.def === 'shadow-minion')).toHaveLength(1)
+  })
+
+  it('Vengeful Blast: a minion’s death readies Shadow Blast as a reaction, even after casting it this turn', () => {
+    const sheet = onTurn(hero('shadowmancer', 6, 0, ['Vengeful Blast']), 6)
+    addSummon(sheet, 6, 'shadow-minion', { ignoreCap: true, count: 2 })
+    sheet.uses['Shadow Blast@turn'] = { used: 1 }
+    play(sheet, 6, ({ tile }) =>
+      expect(tile('Vengeful Blast')!.unavailable).toBe('When a minion dies'),
+    )
+    slaySummon(sheet, 6, sheet.summons[0]!.id)
+    play(sheet, 6, ({ tile, said }) => {
+      expect(tile('Vengeful Blast')!.group).toBe('react')
+      tile('Vengeful Blast')!.use()
+      expect(said.at(-1)).toContain('Vengeful Blast: Shadow Blast as a reaction')
+    })
+    expect(sheet.reactionsUsed).toContain('Vengeful Blast')
+    expect(sheet.actionsSpent).toBe(1)
+  })
+
+  it('Eldritch Usurper (L20): summons 2 minions, each taking 12 damage at once to kill', () => {
+    const sheet = hero('shadowmancer', 20)
+    addSummon(sheet, 20, 'shadow-minion')
+    const minions = sheet.summons.filter((m) => m.def === 'shadow-minion')
+    expect(minions).toHaveLength(2)
+    expect(minions.every((m) => m.hpMax === 12)).toBe(true)
+  })
+
+  it('Grim Harrow (Reaver L7): a Bonescythe hit lists its dice to divide among targets', () => {
+    const sheet = onTurn(hero('shadowmancer', 7, 'reaver'), 7)
+    sheet.attacks.push({ name: 'Bonescythe', dmg: '2d12', props: 'Reach 2', melee: true })
+    const real = Math.random
+    play(sheet, 7, ({ actions, said }) => {
+      Math.random = faces(12, 7, 4)
+      try {
+        actions.attacks.value.find((a) => a.name === 'Bonescythe')!.roll()
+      } finally {
+        Math.random = real
+      }
+      expect(said.at(-1)).toMatch(/Grim Harrow: divide the dice \(7, 4, each \+\d+ necrotic\)/)
+    })
   })
 })

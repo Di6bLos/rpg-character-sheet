@@ -12,6 +12,8 @@ import {
   turnActions,
 } from '../../utils/nimblePlay'
 import { faces, hero, onTurn, play, type Actions } from './kit'
+import { incomingHit, nimbleSpeed, spacesMoved } from '../../utils/nimbleTracked'
+import { newRound as nextRound, saveCheck as rollSave } from '../../utils/nimblePlay'
 
 const unarmed = (a: Actions) => a.attacks.value.find((x) => x.name === 'Unarmed Strike')!
 
@@ -157,5 +159,82 @@ describe('Zephyr: Way of Pain and Way of Flame', () => {
 
   it('a hand-made sheet without the class keeps its resource', () => {
     expect(sheetResource(hero('zephyr', 2), 2)!.name).toBe('Bursts of Speed')
+  })
+})
+
+describe('Zephyr: pass 2, tracked and usable', () => {
+  const bursting = (level: number, sub: string | number = 0, extra: string[] = []) => {
+    const sheet = onTurn(hero('zephyr', level, sub, extra), level)
+    sheet.resource.count = 3
+    return sheet
+  }
+
+  it('Whirling Defense: Defend, and your armor comes off every hit this round', () => {
+    const sheet = bursting(3)
+    sheet.turnActive = false
+    play(sheet, 3, ({ tile }) => tile('Whirling Defense')!.use())
+    const armor = sheet.ac
+    expect(incomingHit(sheet, armor + 5).taken).toBe(5)
+    expect(incomingHit(sheet, armor + 2).taken).toBe(2)
+    nextRound(sheet, 3)
+    expect(incomingHit(sheet, armor + 2).taken).toBe(armor + 2)
+  })
+
+  it('Windstep moves your speed; Blazing Speed (Flame L7) adds 2 and burns enemies passed', () => {
+    const sheet = bursting(7, 'flame')
+    play(sheet, 7, ({ tile }) => tile('Windstep')!.use())
+    expect(spacesMoved(sheet)).toBe(nimbleSpeed(sheet) + 2)
+    play(sheet, 7, ({ tile, said }) => {
+      tile('Blazing Speed: burn')!.choices![1]!.use()
+      expect(said.at(-1)).toContain(`${2 * (sheet.stats.STR + sheet.stats.DEX)} fire (doubled)`)
+    })
+  })
+
+  it('Swiftstrike with Share My Pain (Pain L7) hits a 2nd creature for the same damage', () => {
+    const sheet = bursting(7, 'pain')
+    const real = Math.random
+    play(sheet, 7, ({ tile, actions, said }) => {
+      tile('Swiftstrike')!.use()
+      Math.random = faces(6, 5, 3)
+      try {
+        actions.attacks.value[0]!.roll()
+      } finally {
+        Math.random = real
+      }
+      expect(said.at(-1)).toMatch(/Share My Pain: a 2nd creature takes the same \d+/)
+    })
+  })
+
+  it('Blur: Defend moves half your speed away; out of range, the hit deals nothing', () => {
+    const sheet = bursting(4, 0, ['Blur'])
+    sheet.turnActive = false
+    play(sheet, 4, ({ tile }) => {
+      expect(tile('Blur: out of range')!.unavailable).toBe('Defend with Blur first')
+      tile('Blur')!.use()
+    })
+    expect(spacesMoved(sheet)).toBe(Math.floor(nimbleSpeed(sheet) / 2))
+    play(sheet, 4, ({ tile }) => tile('Blur: out of range')!.use())
+    expect(incomingHit(sheet, 30).taken).toBe(0)
+    expect(incomingHit(sheet, 30).taken).toBe(30)
+  })
+
+  it('Mighty Soul: a Wound adds STR to a failing save; Use Momentum swaps you with the attacker', () => {
+    const sheet = onTurn(hero('zephyr', 4, 0, ['Mighty Soul', 'Use Momentum']), 4)
+    const wounds = sheet.wounds
+    play(sheet, 4, ({ tile, said }) => {
+      expect(tile('Mighty Soul')!.offTurn || tile('Mighty Soul')!.unavailable === '').toBe(true)
+      tile('Mighty Soul')!.use()
+      expect(said.at(-1)).toContain(`+${sheet.stats.STR} to the save you were failing`)
+      expect(said.at(-1)).toMatch(/Took 1 Wound\.(?: Unyielding Resolve: 1 Wound ignored\.)?/)
+      tile('Use Momentum')!.use()
+      expect(said.at(-1)).toContain('swap places with the attacker')
+    })
+    expect(sheet.wounds).toBeLessThanOrEqual(wounds + 1)
+  })
+
+  it('Pain Sharpens the Mind: advantage on all saves while Bloodied', () => {
+    const sheet = hero('zephyr', 11, 'pain')
+    sheet.hp = 1
+    expect(rollSave(sheet, 'DEX', {}, faces(20, 3, 15)).message).toContain('Pain Sharpens the Mind')
   })
 })

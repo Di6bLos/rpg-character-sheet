@@ -287,7 +287,7 @@ const propParts = (props: string) =>
                   style="font-size: 15px; white-space: nowrap"
                 />
               </div>
-              <NimbleModifiers :target="a.name" />
+              <NimbleModifiers :target="a.name" kind="attack" />
               <NimbleUpcast
                 v-if="a.spell.canUpcast"
                 :name="a.name"

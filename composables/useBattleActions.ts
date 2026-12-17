@@ -211,6 +211,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
   const spells = useNimbleSpells({ onResult })
   const summons = useNimbleSummons({ onResult })
   const { allies, help } = useHelpAlly({ onResult })
+  const tracked = useTrackedTiles(onResult, nimble, allies, spells)
 
   const onTurn = computed(() => !sheet.value.inEncounter || sheet.value.turnActive)
   const waiting = computed(() => sheet.value.inEncounter && !sheet.value.turnActive)
@@ -238,6 +239,43 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         on: w.extraOn,
         toggle: w.toggleExtra,
       })
+    if (w.zealot && nimble.zealMax.value > 0)
+      out.push({
+        key: 'aim',
+        label: `Blessed Aim${w.aimed ? ` ×${w.aimed}` : ''}`,
+        short: w.aimed ? `Aim ×${w.aimed}` : 'Aim',
+        title:
+          'Blessed Aim: each Zealot mana put here lowers the target’s armor 1 step for this attack instead of +5 radiant (tap to cycle)',
+        on: w.aimed > 0,
+        toggle: nimble.cycleAim,
+      })
+    if (w.assist)
+      out.push({
+        key: 'assist',
+        label: `Assist Me, My Friend! (+${w.assist})`,
+        short: 'Spirit',
+        title: 'Add your Lifebinding Spirit’s damage to your first melee attack this round',
+        on: w.assistOn,
+        toggle: w.toggleAssist,
+      })
+    if (w.altDice)
+      out.push({
+        key: 'alt',
+        label: `Roll ${w.altDice} (Versatile Bowmaster)`,
+        short: w.altDice,
+        title: "Versatile Bowmaster: roll the bow's other dice on this attack",
+        on: w.altOn,
+        toggle: w.toggleAlt,
+      })
+    if (w.throwable)
+      out.push({
+        key: 'throw',
+        label: 'Throw it (Trickshot)',
+        short: 'Throw',
+        title: 'Throw the dagger: a hit ricochets to another creature within 2 spaces for half',
+        on: w.thrown,
+        toggle: w.toggleThrow,
+      })
     return out
   }
 
@@ -259,7 +297,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
 
   /** The tile's "Upgraded by", when anything upgrades it. */
   function up(t: UpgradeTarget): { upgrades?: BattleTile['upgrades'] } {
-    const names = upgradesFor(sheet.value, t).map((m) => m.name)
+    const names = upgradesFor(sheet.value, t, draft.value.level).map((m) => m.name)
     return names.length ? { upgrades: { ...t, names } } : {}
   }
 
@@ -398,6 +436,19 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       armorWhy: w.armorWhy,
       ...(w.poweredBy ? { manaDice: manaDice.value } : {}),
       ...(w.zealot ? { pool: manaLeft.value, amount: zealotAmount.value } : {}),
+      ...(w.supercharge
+        ? {
+            pool: manaLeft.value,
+            amount: {
+              at: Math.min(nimble.charge.value, nimble.chargeMax.value),
+              min: 0,
+              max: nimble.chargeMax.value,
+              set: nimble.setCharge,
+              label: 'Supercharge mana (+1d8 lightning each; yours on a miss)',
+              show: `${Math.min(nimble.charge.value, nimble.chargeMax.value)} mana`,
+            },
+          }
+        : {}),
       ...(w.mishap ? { mishap: w.mishap } : {}),
       use: w.roll,
       ...up({ target: w.name, weapon: w.props }),
@@ -467,7 +518,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       armorWhy: a.armorWhy,
       grips: needGrips(a.spell),
       use: a.run,
-      ...up({ target: a.name }),
+      ...up({ target: a.name, kind: 'attack' }),
       ...castChoices(a.spell, a.why, a.run, true),
     }))
     const support = spells.tiers.value
@@ -512,6 +563,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           name: s.name,
           kind: 'spell' as const,
           group: 'support' as const,
+          // A free cast (Firebrand) pays only for its upcast.
+          ...(free ? { mana: Math.max(0, s.at - s.tier), actions: 0 } : {}),
           detail: RANGE.exec(s.desc)?.[0] ?? '',
           offTurn: waiting.value && open === '',
           unavailable: open,
@@ -537,7 +590,35 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       ...up({ target: s.name }),
       ...castChoices(s, s.blocked, () => spells.cast(s)),
     }))
-    return [...attacks, ...support, ...reacts]
+    // A spell an ability lets the hero cast as a reaction (Opportunistic Snark's Vicious Mockery)
+    // also sits in Reactions under that ability's name, usable off your turn.
+    const reactionCasts = spells.tiers.value
+      .flatMap((g) => g.spells)
+      .flatMap((s) => {
+        const alt = s.alts.find((a) => a.key === 'reaction')
+        if (!alt) return []
+        const owner = /\(([^)]+)\)\s*$/.exec(alt.label)?.[1] ?? `${s.name} (reaction)`
+        const roll = attackNames.has(s.name)
+        const way = castWays({ ...s, incapacitated: incapacitated.value }, '').find(
+          (w) => w.key === 'reaction',
+        )
+        return [
+          {
+            ...base,
+            ...fields(s),
+            key: `react:cast:${s.name}`,
+            name: owner,
+            kind: 'reaction' as const,
+            group: 'react' as const,
+            detail: `Cast ${s.name} · ${alt.label.replace(/^Cast · /, '')}`,
+            offTurn: true,
+            unavailable: way?.unavailable ?? alt.why,
+            use: () => spells.cast(s, false, 'reaction', roll),
+            ...up({ target: s.name }),
+          },
+        ]
+      })
+    return [...attacks, ...support, ...reacts, ...reactionCasts]
   })
 
   const reactionTiles = computed<BattleTile[]>(() =>
@@ -550,14 +631,29 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
               unavailable: o.why,
               use: o.roll,
             }))
-          : r.name === 'Help' && allies.value.length
-            ? allies.value.map((a) => ({
-                key: a.id,
-                label: a.name,
-                unavailable: reactionReason(r),
-                use: () => void help(a.id),
-              }))
-            : undefined
+          : r.name === 'Defend' && nimble.peerless.value
+            ? [
+                {
+                  key: 'quarry',
+                  label: 'Attacked by your quarry · free',
+                  unavailable: r.used ? 'Used this round' : '',
+                  use: nimble.defendQuarry,
+                },
+                {
+                  key: 'other',
+                  label: `Another attacker · ${r.free ? 'free' : '1 action'}`,
+                  unavailable: reactionReason(r),
+                  use: () => void nimble.toggleReaction(r.name),
+                },
+              ]
+            : r.name === 'Help' && allies.value.length
+              ? allies.value.map((a) => ({
+                  key: a.id,
+                  label: a.name,
+                  unavailable: reactionReason(r),
+                  use: () => void help(a.id),
+                }))
+              : undefined
       return {
         ...base,
         key: `react:${r.name}`,
@@ -693,6 +789,18 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         armorWhy: a.armorWhy,
         unavailable: a.why,
         use: a.run,
+        ...(a.rush
+          ? {
+              amount: {
+                at: a.rush.at,
+                min: 0,
+                max: a.rush.max,
+                set: a.rush.set,
+                label: 'Shadow Rush: minions that deal the max, then die',
+                show: `${a.rush.at} rush`,
+              },
+            }
+          : {}),
         ...(a.summon ? up({ summon: a.summon }) : {}),
       })),
       ...nimble.attackAbilities.value.map((a) => ({
@@ -726,45 +834,71 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       }))
     // The Actions panel's limited-use abilities (SheetActions `mine`), one tile per counter.
     const counters = nimble.abilities.value
-      .filter((a) => !a.linked && !a.companion && !nimble.attackAbilityKeys.value.has(a.key))
+      .filter(
+        (a) =>
+          !a.linked &&
+          !a.companion &&
+          !nimble.attackAbilityKeys.value.has(a.key) &&
+          !TRACKED_COUNTERS.has(a.key),
+      )
       .flatMap((a) =>
-        a.counters.map((c) => {
-          const mana = manaCost(c.text || a.desc)
-          return {
-            ...base,
-            key: `counter:${c.id}`,
-            name: c.name || a.name,
-            actions: c.cost?.actions ?? 0,
-            mana,
-            detail: `${c.left}/${c.max} ${c.label}`,
-            desc: a.desc,
-            unavailable:
-              c.left === 0
-                ? usedUpLabel(c)
-                : c.notNow ||
-                  c.needs ||
-                  (mana > manaPool(sheet.value)
-                    ? `Needs ${mana} mana`
-                    : c.short
-                      ? 'Not enough actions'
-                      : ''),
-            use: () => nimble.spend(c, a.name, 1),
-            ...(rollsEither(sheet.value, abilityBaseName(a.name))
-              ? {
-                  choices: (['healing', 'damage'] as const).map((as) => ({
-                    key: as,
-                    label: as === 'healing' ? 'Heal' : 'Harm (an attack)',
-                    unavailable: '',
-                    use: () => nimble.spend(c, a.name, 1, [], as),
-                  })),
-                }
-              : {}),
-            ...(c.pips || c.left < 2 || !/\bany amount\b/i.test(c.text || a.desc)
-              ? {}
-              : poolAmount(c.id, c.left, (n) => nimble.spend(c, a.name, n))),
-            ...up({ target: a.name }),
-          }
-        }),
+        a.counters
+          .filter((c) => !TRACKED_COUNTERS.has(c.name))
+          .map((c) => {
+            const mana = manaCost(c.text || a.desc)
+            return {
+              ...base,
+              key: `counter:${c.id}`,
+              name: c.name || a.name,
+              actions: c.cost?.actions ?? 0,
+              mana,
+              detail: `${c.left}/${c.max} ${c.label}`,
+              desc: a.desc,
+              unavailable:
+                c.left === 0
+                  ? usedUpLabel(c)
+                  : c.notNow ||
+                    c.needs ||
+                    (mana > manaPool(sheet.value)
+                      ? `Needs ${mana} mana`
+                      : c.short
+                        ? 'Not enough actions'
+                        : ''),
+              use: () => nimble.spend(c, a.name, 1),
+              ...(abilityBaseName(a.name) === 'Lay on Hands' && c.left > 0
+                ? layOnHandsPicks(c, a.name)
+                : {}),
+              ...(abilityBaseName(a.name) === 'Songweaver’s Inspiration' && allies.value.length
+                ? {
+                    choices: allies.value.map((ally) => ({
+                      key: ally.id,
+                      label: ally.name,
+                      unavailable: '',
+                      use: () => {
+                        nimble.spend(c, a.name, 1)
+                        onResult(
+                          `Songweaver’s Inspiration: ${ally.name} may reroll a single die of an attack or save (keeping either result).`,
+                        )
+                      },
+                    })),
+                  }
+                : {}),
+              ...(rollsEither(sheet.value, abilityBaseName(a.name))
+                ? {
+                    choices: (['healing', 'damage'] as const).map((as) => ({
+                      key: as,
+                      label: as === 'healing' ? 'Heal' : 'Harm (an attack)',
+                      unavailable: '',
+                      use: () => nimble.spend(c, a.name, 1, [], as),
+                    })),
+                  }
+                : {}),
+              ...(c.pips || c.left < 2 || !/\bany amount\b/i.test(c.text || a.desc)
+                ? {}
+                : poolAmount(c.id, c.left, (n) => nimble.spend(c, a.name, n))),
+              ...up({ target: a.name }),
+            }
+          }),
       )
     const support = [...actions, ...counters, ...shaperTiles()].map((a) => ({
       ...a,
@@ -930,7 +1064,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         use: o.use,
         ...up({ target: o.name }),
       })
-    for (const o of nimble.linkedOptions.value) option(o, 'linked')
+    for (const o of nimble.linkedOptions.value)
+      if (!TRACKED_COUNTERS.has(abilityBaseName(o.name))) option(o, 'linked')
     for (const o of nimble.companionOptions.value) option(o, 'companion')
     return out.map((t) => ({
       ...t,
@@ -1131,6 +1266,37 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     return { dice, armorDice: armorDice(dice, ctx), armorWhy: armorDiceWhy(dice, ctx) }
   }
 
+  /** Lay on Hands' picks: yourself, an ally, or (Torment) your next hit; the amount on the tile. */
+  function layOnHandsPicks(
+    c: (typeof nimble.abilities.value)[number]['counters'][number],
+    name: string,
+  ): Partial<BattleTile> {
+    const torment = sheet.value.abilities.some((a) => abilityBaseName(a.name) === 'Torment')
+    const at = Math.max(1, Math.min(c.left, amounts.value[c.id] ?? 1))
+    const picks: BattleChoice[] = [
+      {
+        key: 'self',
+        label: torment ? `Heal yourself ${2 * at}` : `Heal yourself ${at}`,
+        unavailable: '',
+        use: () => nimble.layOnHands(c, name, at, 'self'),
+      },
+      {
+        key: 'ally',
+        label: torment ? `Heal an ally ${Math.floor(at / 2)}` : `Heal an ally ${at}`,
+        unavailable: '',
+        use: () => nimble.layOnHands(c, name, at, 'ally'),
+      },
+    ]
+    if (torment)
+      picks.push({
+        key: 'harm',
+        label: `Torment: +${at} to your next hit`,
+        unavailable: '',
+        use: () => nimble.layOnHands(c, name, at, 'harm'),
+      })
+    return { choices: picks }
+  }
+
   const amounts = ref<Record<string, number>>({})
   /** The amount a use spends, `min` (1) up to `left`, kept per tile and spent by its use. */
   function poolAmount(
@@ -1168,6 +1334,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       ...inventionTiles.value,
       ...reactionTiles.value,
       ...rerollTiles.value,
+      ...tracked.value,
     ]
     // An ability tile that already applies its status (useEffect's own path) stands for it.
     const named = new Set(rest.map((t) => abilityBaseName(t.name)))
