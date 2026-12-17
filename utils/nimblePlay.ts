@@ -32,6 +32,7 @@ import {
 } from '~/utils/nimbleConditions'
 import { armorHit, armorRule, type ArmorContext } from '~/utils/nimbleTargetArmor'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
+import { swiftFeet, wearsBodyArmor } from '~/utils/nimbleWornArmor'
 import {
   applyCastEffect,
   applyMishapEffect,
@@ -328,6 +329,8 @@ const OVER_HERE =
 export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit = false): string {
   const shadows = hasAbility(sheet, 'Armor of Shadows') ? minionCount(sheet) : 0
   let left = Math.max(0, Math.floor(amount) - shadows)
+  const pain = crit && hasText(sheet, /\bWhenever you are crit, reduce the damage by half\b/)
+  if (pain) left = Math.floor(left / 2)
   const critNotes =
     (crit ? critTaken(sheet, level) : '') +
     (shadows && amount > 0
@@ -387,7 +390,7 @@ function critTaken(sheet: NimbleSheet, level: number): string {
   for (const a of sheet.abilities) {
     if (/\bWhenever you are crit, reduce the damage by half\b/.test(a.desc))
       notes.push(
-        `${abilityBaseName(a.name)}: halve the crit's damage; the attacker takes the same amount.`,
+        `${abilityBaseName(a.name)}: the crit's damage is halved; the attacker takes the same amount.`,
       )
     if (/^\(1\/encounter\) When crit, gain 1 action\b/.test(a.desc))
       notes.push(`${abilityBaseName(a.name)}: you may gain 1 action (Use it in Actions).`)
@@ -1907,16 +1910,18 @@ export function initiativeRoll(
   // Poisoned: "Disadvantage on rolls" (Core p. 6), Initiative included; it cancels advantage.
   const poisoned = sheet.conditions.includes('Poisoned')
   const odds = (advantage ? -1 : 0) + (poisoned ? 1 : 0)
+  const armored = wearsBodyArmor(sheet) ? swiftFeet(sheet, level).initiative : 0
+  const mod = sheet.initMod - armored
   const entered = initiative !== undefined && Number.isFinite(initiative)
   const d20s = entered
     ? []
     : quietly(() => Array.from({ length: odds ? 2 : 1 }, () => rollDie(20, rng)))
   const natural = entered
-    ? Math.floor(initiative) - sheet.initMod
+    ? Math.floor(initiative) - mod
     : odds > 0
       ? Math.min(...d20s)
       : Math.max(...d20s)
-  const rolled = natural + sheet.initMod
+  const rolled = natural + mod
   const cheat =
     rolled < 10 &&
     hasText(sheet, /\bIf you roll less than 10 on Initiative, you may change it to 10\b/)
@@ -1930,7 +1935,7 @@ export function initiativeRoll(
       primary: -1,
       explosions: [],
       extra: null,
-      mod: sheet.initMod,
+      mod,
       total: roll,
       miss: false,
       crit: false,
@@ -1960,7 +1965,7 @@ export function initiativeRoll(
   ].join('')
   const how = entered
     ? 'as you rolled it'
-    : `d20 ${natural}${odds < 0 ? ' with advantage' : odds > 0 ? ' with disadvantage' : ''} ${sign(sheet.initMod)}`
+    : `d20 ${natural}${odds < 0 ? ' with advantage' : odds > 0 ? ' with disadvantage' : ''} ${sign(mod)}${armored ? ` (−${armored} Swift Feet: wearing armor)` : ''}`
   const surgeDice =
     sheet.ownDice &&
     /WIL\+\d+d4/.test(

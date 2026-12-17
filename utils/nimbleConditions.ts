@@ -1,5 +1,6 @@
 import { spellByName } from '~/data/nimble/spells'
 import type { ConditionEnd, NimbleSheet, NimbleStat } from '~/types/sheets'
+import { swiftFeet, wearsBodyArmor } from '~/utils/nimbleWornArmor'
 
 export const SPELL_STATUSES = [
   {
@@ -247,7 +248,8 @@ export function conditionMods(
   const rageBonus = Number(raging?.[1] ?? 0)
   const form = sheet.effects.find((e) => FORM_SPEED[e.source])
   const formSpeed = form ? FORM_SPEED[form.source]!(sheet) : null
-  const bonus = rageBonus + (formSpeed?.plus ?? 0)
+  const armored = wearsBodyArmor(sheet) ? swiftFeet(sheet, 0).speed : 0
+  const bonus = rageBonus + (formSpeed?.plus ?? 0) - armored
   const walk = formSpeed?.set ?? Number.parseInt(sheet.speed, 10) + bonus
   const base = Number.isFinite(walk) ? walk * stats.speedTimes : walk
   let speed: number | null =
@@ -255,6 +257,7 @@ export function conditionMods(
   let speedNote = [
     rageBonus ? `+${rageBonus} while Raging` : '',
     formSpeed ? `${form!.source}: ${formSpeed.set ?? `+${formSpeed.plus}`}` : '',
+    armored ? `−${armored} Swift Feet (wearing armor)` : '',
     ...stats.speedNotes,
   ]
     .filter(Boolean)

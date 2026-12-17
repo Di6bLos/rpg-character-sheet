@@ -185,6 +185,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     advantage: 0,
     primaryPlus: 0,
     noMiss: false,
+    unrushed: false,
     crit: false,
     charged: false,
     markTimes: 1,
@@ -354,7 +355,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       // Swift Fists and the like say so in the weapon's properties.
       const next = nextAttack.value
       const oa = opportunity.value && prepaid.value > 0
-      const rushed = oa || /no rushed/i.test(w.props) || next.clean ? 0 : sheet.value.rushed
+      const rushed =
+        oa || /no rushed/i.test(w.props) || next.clean || next.unrushed ? 0 : sheet.value.rushed
       const oaDisadvantage = oa && !frenzyOpportunity.value ? 1 : 0
       const own = (pattern: RegExp) => sheet.value.abilities.some((a) => pattern.test(a.desc))
       const ambush =
@@ -1694,8 +1696,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         }
       act(message)
       paidFor(counterCost(move?.desc ?? ''), before, move?.desc, name)
-      if (move?.src === 'Maneuver' && /^Attack\b/.test(move.desc) && /spent 1/.test(message))
+      if (move?.src === 'Maneuver' && /^Attack\b/.test(move.desc) && /spent 1/.test(message)) {
         prepaid.value += 1
+        if (/\bignor(?:e|ing) disadvantage from Rushed Attacks\b/.test(move.desc))
+          nextAttack.value = { ...nextAttack.value, unrushed: true }
+      }
     },
   }
 

@@ -168,6 +168,27 @@ export function wornArmor(
   return { value, parts, notes }
 }
 
+/** A worn body armor (not a shield) on a sheet that tracks what it wears. */
+export function wearsBodyArmor(sheet: NimbleSheet): boolean {
+  return (
+    tracksWorn(sheet) &&
+    sheet.inventory.some((i) => i.worn && armorPiece(sheet, i)?.shield === false)
+  )
+}
+
+/**
+ * Swift Feet's speed and Initiative ("While unarmored, gain +2 speed and +LVL Initiative"; +2
+ * more speed from Swift Feet (2)), which wearing body armor takes away.
+ */
+export function swiftFeet(
+  sheet: NimbleSheet,
+  level: number,
+): { speed: number; initiative: number } {
+  const feet = sheet.abilities.find((a) => abilityBaseName(a.name) === 'Swift Feet')
+  if (!feet) return { speed: 0, initiative: 0 }
+  return { speed: /\(2\)$/.test(feet.name) ? 4 : 2, initiative: level }
+}
+
 /**
  * After anything that changes stats or ability armor (a level-up, a subclass change, going
  * back a level): a hero who marks worn gear has Armor worked out from it again, so it never
