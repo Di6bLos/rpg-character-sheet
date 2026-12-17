@@ -297,6 +297,13 @@ export const useCampaignStore = defineStore('campaign', () => {
     await fetchMine(true)
   }
 
+  /** A player leaves a campaign they joined; their hero comes off its tracker. */
+  async function leave(campaignId: string) {
+    const { error } = await supabase.rpc('leave_campaign', { p_campaign: campaignId })
+    if (error) throw error
+    campaigns.value = campaigns.value.filter((c) => c.id !== campaignId)
+  }
+
   /** Every stored file under a campaign's folder (board images, journal attachments, cover). */
   async function listCampaignFiles(prefix: string): Promise<string[]> {
     const { data, error } = await supabase.storage
@@ -363,6 +370,7 @@ export const useCampaignStore = defineStore('campaign', () => {
     markRead,
     update,
     removeMember,
+    leave,
     setAssistant,
     setShareDice,
     setRecording,
