@@ -1,4 +1,3 @@
-import { MAX_SKILL_BONUS } from '~/data/nimble/core'
 import type { AnySheet, Dnd5eSheet, NimbleSheet, NimbleStat, Pf2eSheet } from '~/types/sheets'
 import { showOutcome, sign } from '~/utils/dice'
 import {
@@ -9,7 +8,7 @@ import {
   skillRows,
   type Dnd5eSkillRow,
 } from '~/utils/dnd5ePlay'
-import { saveCheck, skillCheck } from '~/utils/nimblePlay'
+import { saveCheck, skillBonus, skillCheck } from '~/utils/nimblePlay'
 import {
   type Pf2eFortune,
   type Pf2eStatContext,
@@ -71,7 +70,7 @@ export function useBoardChecks() {
       key: `skill:${sk.name}`,
       kind: 'skill',
       name: sk.name,
-      value: sign(Math.min(MAX_SKILL_BONUS, s.stats[sk.stat] + sk.points)),
+      value: sign(skillBonus(s, sk.name)?.value ?? 0),
       sub: sk.stat,
       mode: '',
     }))

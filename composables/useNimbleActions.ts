@@ -4,7 +4,7 @@ import { REACTIONS, weaponByName } from '~/data/nimble/core'
 import { WEAPON_MISHAPS } from '~/data/nimble/effects'
 import { summonBySource } from '~/data/nimble/summons'
 import type { NimbleSheet } from '~/types/sheets'
-import { parseDice, rollNimble, showOutcome } from '~/utils/dice'
+import { parseDice, rollNimble, showOutcome, sign } from '~/utils/dice'
 import { abilityBaseName, malfunctionRisks, sheetResource } from '~/utils/nimbleBuild'
 import {
   abilityRoll,
@@ -404,7 +404,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           (fury ? ` +${fury}` : '') +
           (powered ? ` +${readied.value}d${die}` : '') +
           (judged ? ` +${held.value}` : '') +
-          (flat ? ` +${flat}` : '') +
+          (flat ? ` ${sign(flat)}` : '') +
           (zealDamage ? ` +${zealDamage}` : ''),
         armorDmg: armorDice(diceDmg, armor, rolledDice),
         critBy: [
@@ -508,7 +508,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             }
             if (judged) notes.push(`${expendJudgment(sheet.value)} Add it on a hit`)
             if (fury) notes.push(`add ${fury} Fury`)
-            if (flat) notes.push(`add ${flat}`)
+            if (flat) notes.push(`add ${sign(flat)}`)
             if (situational.length) notes.push(situational.join(', '))
             if (zealDamage) {
               const n = zealot.value
@@ -560,7 +560,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             if (!result.miss) result.total += zealDamage
           }
           if (result.miss) noteMiss(sheet.value)
-          else result.total += flat
+          else result.total = Math.max(0, result.total + flat)
           const extra = resourceOnAttack(sheet.value, draft.value.level, w, result, ready.value)
           if (poweredBy(resource.value, w.props)) ready.value = 0
           const form = afterEffectAttack(sheet.value, draft.value.level, w.name, result)

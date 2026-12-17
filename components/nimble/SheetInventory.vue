@@ -8,8 +8,12 @@ import {
   bookPrice,
   catalog,
   customItem,
+  editCustomItem,
+  equipWeapon,
+  hasItemBonus,
   isWeapon,
-  itemAttack,
+  ITEM_BONUS_MAX,
+  ITEM_BONUS_MIN,
   itemStat,
   inventionLock,
   itemSummary,
@@ -46,6 +50,7 @@ const items = computed(() =>
       stat: itemStat(sheet.value, item, draft.value.level),
       equipped: sheet.value.attacks.some((a) => a.name === item.name),
       armor: armorPiece(sheet.value, item),
+      charm: !armorPiece(sheet.value, item) && !isWeapon(item) && hasItemBonus(item.custom),
       size,
       sizeLabel: SLOT_LABELS[size] ?? `${size} slots`,
       lock: inventionLock(sheet.value, item),
@@ -81,9 +86,25 @@ const blank = (): CustomItem & { name: string } => ({
   rarity: '',
   effects: [],
   desc: '',
+  initiative: 0,
+  damage: 0,
+  skill: '',
+  skillBonus: 0,
 })
 const draftItem = ref(blank())
-const customReady = computed(() => !!customItem(draftItem.value.name, draftItem.value))
+const editing = ref<InventoryItem | null>(null)
+const menuOpen = ref(false)
+const skillNames = computed(() => sheet.value.skills.map((s) => s.name))
+const badBonus = computed(() =>
+  [draftItem.value.initiative, draftItem.value.damage, draftItem.value.skillBonus].some(
+    (n) =>
+      n !== undefined &&
+      (!Number.isInteger(Number(n)) || Number(n) < ITEM_BONUS_MIN || Number(n) > ITEM_BONUS_MAX),
+  ),
+)
+const customReady = computed(
+  () => !badBonus.value && !!customItem(draftItem.value.name, draftItem.value),
+)
 
 const buy = useBuyConfirm()
 const customPrice = ref(0)
@@ -110,26 +131,47 @@ function addPicked(event: Event) {
   if (item) purchase(item, bookPrice(name))
 }
 
+function closeBuilder() {
+  draftItem.value = blank()
+  customPrice.value = 0
+  building.value = false
+  editing.value = null
+}
+
 function addCustom() {
-  if (!canEdit.value) return
+  if (!canEdit.value || badBonus.value) return
   const { name, ...custom } = draftItem.value
   const item = customItem(name, custom)
   if (!item) return
-  purchase(item, customPrice.value, () => {
-    draftItem.value = blank()
-    customPrice.value = 0
-    building.value = false
-  })
+  if (editing.value) {
+    editCustomItem(sheet.value, editing.value, item, draft.value.level)
+    say(`Saved ${item.name}.`)
+    closeBuilder()
+    return
+  }
+  purchase(item, customPrice.value, closeBuilder)
+}
+
+/** Opens the builder on a custom item to change it; saving updates its effects. */
+function editItem(item: InventoryItem) {
+  if (!canEdit.value || !item.custom) return
+  draftItem.value = {
+    ...blank(),
+    ...(JSON.parse(JSON.stringify(item.custom)) as CustomItem),
+    name: item.name,
+  }
+  editing.value = item
+  building.value = true
+  menuOpen.value = true
+}
+
+function toggleBuilder() {
+  if (building.value) closeBuilder()
+  else building.value = true
 }
 
 function toggleEquip(item: InventoryItem) {
-  if (!canEdit.value) return
-  if (sheet.value.attacks.some((a) => a.name === item.name)) {
-    sheet.value.attacks = sheet.value.attacks.filter((a) => a.name !== item.name)
-    return
-  }
-  const attack = itemAttack(sheet.value, item, draft.value.level)
-  if (attack) sheet.value.attacks = [...sheet.value.attacks, attack]
+  if (canEdit.value) equipWeapon(sheet.value, item, draft.value.level)
 }
 
 function setCoins(kind: 'gp' | 'sp' | 'cp', event: Event) {
@@ -184,6 +226,25 @@ function setCoins(kind: 'gp' | 'sp' | 'cp', event: Event) {
           >
             {{ row.item.worn ? 'Equipped' : 'Equip' }}
           </button>
+          <button
+            v-if="row.charm && canEdit"
+            type="button"
+            class="equip"
+            :aria-pressed="!!row.item.worn"
+            :aria-label="`${row.item.worn ? 'Take off' : 'Equip'} ${row.item.name}`"
+            @click="wear(row.item)"
+          >
+            {{ row.item.worn ? 'Equipped' : 'Equip' }}
+          </button>
+          <button
+            v-if="row.item.custom && canEdit"
+            type="button"
+            class="equip"
+            :aria-label="`Edit ${row.item.name}`"
+            @click="editItem(row.item)"
+          >
+            Edit
+          </button>
           <span v-if="row.lock" class="size size--class" :title="row.lock">class</span>
           <button
             v-else
@@ -220,7 +281,12 @@ function setCoins(kind: 'gp' | 'sp' | 'cp', event: Event) {
     </ul>
     <p v-if="!items.length" class="empty">Nothing carried yet.</p>
 
-    <details v-if="canEdit" class="add-menu">
+    <details
+      v-if="canEdit"
+      class="add-menu"
+      :open="menuOpen"
+      @toggle="menuOpen = ($event.target as HTMLDetailsElement).open"
+    >
       <summary class="btn btn--ghost btn--sm">Add item</summary>
       <div class="add-menu__body">
         <div class="pickers">
@@ -238,9 +304,11 @@ function setCoins(kind: 'gp' | 'sp' | 'cp', event: Event) {
           type="button"
           class="btn btn--quiet btn--sm add-custom"
           :aria-expanded="building"
-          @click="building = !building"
+          @click="toggleBuilder"
         >
-          {{ building ? 'Cancel custom item' : 'Build a custom item' }}
+          {{
+            building ? (editing ? 'Cancel editing' : 'Cancel custom item') : 'Build a custom item'
+          }}
         </button>
         <form v-if="building" class="tile custom" @submit.prevent="addCustom">
           <div class="custom__row">
@@ -307,6 +375,52 @@ function setCoins(kind: 'gp' | 'sp' | 'cp', event: Event) {
               class="field custom__wide"
             />
           </div>
+          <fieldset class="custom__row bonuses">
+            <legend class="caps">While equipped</legend>
+            <label class="field"
+              ><span class="caps">Initiative</span
+              ><input
+                v-model.number="draftItem.initiative"
+                type="number"
+                class="input"
+                :min="ITEM_BONUS_MIN"
+                :max="ITEM_BONUS_MAX"
+                step="1"
+            /></label>
+            <label class="field"
+              ><span class="caps">{{
+                draftItem.kind === 'weapon' ? 'Damage' : 'Weapon damage'
+              }}</span
+              ><input
+                v-model.number="draftItem.damage"
+                type="number"
+                class="input"
+                :min="ITEM_BONUS_MIN"
+                :max="ITEM_BONUS_MAX"
+                step="1"
+            /></label>
+            <label class="field grow"
+              ><span class="caps">Skill</span
+              ><select v-model="draftItem.skill" class="input">
+                <option value="">No skill</option>
+                <option v-for="sk in skillNames" :key="sk" :value="sk">{{ sk }}</option>
+              </select></label
+            >
+            <label class="field"
+              ><span class="caps">Skill bonus</span
+              ><input
+                v-model.number="draftItem.skillBonus"
+                type="number"
+                class="input"
+                :min="ITEM_BONUS_MIN"
+                :max="ITEM_BONUS_MAX"
+                step="1"
+                :disabled="!draftItem.skill"
+            /></label>
+          </fieldset>
+          <p v-if="badBonus" class="small notice--error" role="alert">
+            Bonuses are whole numbers from {{ ITEM_BONUS_MIN }} to +{{ ITEM_BONUS_MAX }}.
+          </p>
           <label class="field"
             ><span class="caps">Notes</span
             ><textarea
@@ -323,9 +437,14 @@ function setCoins(kind: 'gp' | 'sp' | 'cp', event: Event) {
           >
             Damage dice look like 1d8 or 2d6.
           </p>
-          <SheetPriceInput :id="`${uid}-price`" v-model="customPrice" system="nimble" />
+          <SheetPriceInput
+            v-if="!editing"
+            :id="`${uid}-price`"
+            v-model="customPrice"
+            system="nimble"
+          />
           <button type="submit" class="btn btn--sm" :disabled="!customReady">
-            Add to inventory
+            {{ editing ? 'Save changes' : 'Add to inventory' }}
           </button>
         </form>
       </div>
@@ -530,8 +649,27 @@ function setCoins(kind: 'gp' | 'sp' | 'cp', event: Event) {
 }
 
 .custom {
+  --radius-control: var(--radius-menu);
+  --radius-panel: var(--radius-menu);
+
   gap: 10px;
   padding: 12px;
+}
+
+.bonuses {
+  margin: 0;
+  padding: 8px 0 0;
+  border: 0;
+  border-top: 1px solid var(--track);
+
+  legend {
+    padding: 0 6px 0 0;
+  }
+
+  .field {
+    flex: 1 1 90px;
+    justify-content: flex-end;
+  }
 }
 
 .custom__row {
