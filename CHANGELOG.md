@@ -9,6 +9,10 @@ The following items were still open in the former feature list; some may need re
 against later work.
 
 - When i rolled highest initiative in an encounter the GM still had to maually make it my turn even tho it said i was "acting"
+- [x] `/stage-pr` skill: grouped commits, migrations applied, PR to stage; `--prod` releases to
+      main (2026-12-16)
+- [x] Players can leave a campaign they joined: Leave campaign in its ⋯ menu on Campaigns, with a
+      confirm; `leave_campaign` takes their hero and its summons off the tracker (2026-12-16)
 - [x] party loot that distributes money evenly to all party members (2026-12-16, Party loot)
 - Make the custom NPC generator a toggle, default closed so the GMs dont get confused when adding monsters
   and make it more obvious to use the library/index first
