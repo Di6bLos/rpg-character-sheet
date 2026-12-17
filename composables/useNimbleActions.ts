@@ -695,11 +695,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           const hints = situational.length ? ` (${situational.join(', ')})` : ''
           const message = result.miss
             ? `${w.name}: miss (first die rolled a 1)${hints}.${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
-            : `${w.name}: ${hit.damage} damage${hit.note}${riders.note}${result.crit ? ' · critical' : ''}${viciousNote}${
+            : `${w.name}: ${hit.damage} damage${hit.note}${riders.note}${result.crit ? ' · critical' : ''}${
                 result.bonus
                   ? ` (incl. ${result.bonus} ${resource.value?.diceName.toLowerCase() || 'bonus'})`
                   : ''
-              }${hints}.${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
+              }${hints}.${viciousNote}${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
           // The tray's total: every bonus, the crit, armor and vulnerability, not just the dice.
           showOutcome({ label: w.name, total: result.miss ? 0 : hit.damage, detail: message })
           report(message)
