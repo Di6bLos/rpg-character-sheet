@@ -918,6 +918,8 @@ export function fieldRestDice(sheet: NimbleSheet, camp: boolean): number {
   return Math.min(left, Math.max(1, Math.ceil(missing / perDie)))
 }
 
+const SONG_OF_REST =
+  /\bWhenever you Field Rest, you may play a song and allow anyone who spends Hit Dice to heal additional HP equal to your WIL\b/
 const TENACITY =
   /\bWhenever you expend your Hit Dice to recover HP, for every 10 HP you would recover, you may heal 1 Wound instead\b/
 
@@ -949,11 +951,14 @@ export function fieldRest(
   const detail = `${camp ? 'took' : 'rolled'} ${values.join(', ')}, ${sign(sheet.stats.STR)} STR each`
   const capped = gained < total ? ` (${total - gained} lost over max)` : ''
   const wounds = Math.min(sheet.wounds, Math.floor(total / 10))
+  const song = hasText(sheet, SONG_OF_REST)
+    ? ` Song of Rest (1/day): anyone who spends Hit Dice heals ${Math.max(0, sheet.stats.WIL)} more.`
+    : ''
   const tenacity =
     wounds && hasText(sheet, TENACITY)
       ? ` Mountainous Tenacity: you may heal up to ${wounds} Wound${wounds === 1 ? '' : 's'} instead of ${wounds * 10} of that HP.`
       : ''
-  return `${label}: ${count} Hit ${count === 1 ? 'Die' : 'Dice'} (${detail}), +${gained} HP${capped}.${tenacity}`
+  return `${label}: ${count} Hit ${count === 1 ? 'Die' : 'Dice'} (${detail}), +${gained} HP${capped}.${tenacity}${song}`
 }
 
 /** A Safe Rest restores HP, Hit Dice, mana and limited uses, and heals 1 Wound. */
@@ -2481,6 +2486,24 @@ export function deathbringer(sheet: NimbleSheet, melee: boolean, bloodied: boole
 export function spendDeathbringer(sheet: NimbleSheet): string {
   sheet.uses[DEATHBRINGER_ROUND] = { used: 1 }
   return ' Deathbringer’s Touch: an automatic critical hit.'
+}
+
+/**
+ * What other abilities add when this one is used, as their sentences say: "Whenever you use
+ * Songweaver’s Inspiration, …", "Your Songweaver’s Inspiration also grants …".
+ */
+export function riderNotes(sheet: NimbleSheet, name: string): string {
+  const own = abilityBaseName(name)
+  const said = new RegExp(
+    `[^.]*\\b(?:Whenever you use ${own}|[Yy]our ${own} (?:also )?(?:allows|grants|cannot))\\b[^.]*\\.`,
+  )
+  const lines = sheet.abilities
+    .filter((a) => abilityBaseName(a.name) !== own)
+    .flatMap((a) => {
+      const line = said.exec(a.desc)?.[0]?.trim()
+      return line ? [`${abilityBaseName(a.name)}: ${line}`] : []
+    })
+  return lines.length ? ` ${lines.join(' ')}` : ''
 }
 
 /** Heads I Win, Tails You Lose: this round your attacks don't miss and crit 1 lower. */

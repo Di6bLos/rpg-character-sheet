@@ -101,6 +101,7 @@ import {
   spendNullify,
   deathbringer,
   spendDeathbringer,
+  riderNotes,
 } from '~/utils/nimblePlay'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
@@ -1070,6 +1071,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       paid += ` Spent ${mana} mana.`
     }
     paid += selfGains(sheet.value, draft.value.level, counter.text || text)
+    paid += riderNotes(sheet.value, name)
     paid += orderEffects(base, counter.text || text)
     if (!counter.cost?.attack && FREE_ATTACK.test(counter.text || text)) paid += freeAttack(base)
     const judgment = /\bExpend your Judgment Dice\b/i.test(text) ? expendJudgment(sheet.value) : ''
