@@ -74,6 +74,7 @@ const STATUS_SPELL: Partial<Record<string, string>> = { Flying: 'Fly' }
 const ARMOR_PLUS = /\+(\d+) armor\b/
 const LVL_ARMOR = /\bLVL Armor\b/
 const MAX_ACTIONS = /\+(\d+) max actions?\b/
+const BLINDSIGHT_RAGING = /\bBlindsight \d+ while Raging: you ignore the Blinded condition\b/
 const RAGE_SPEED = /\bWhile Raging, gain \+(\d+) speed\b/
 const SPEED_TIMES = /\b(\d+)× speed\b/
 const FLY_SPEED = /\bfly(?:ing)? speed of (\d+)\b/
@@ -196,13 +197,18 @@ export function conditionMods(
       : targetAdvantage
         ? ['Condemned (advantage)']
         : []
+  const blindsight =
+    !!sheet.resource?.active &&
+    sheet.abilities.some((a) => BLINDSIGHT_RAGING.test(a.desc)) &&
+    has('Blinded')
   const against = [
-    ...ATTACK_DISADVANTAGE.filter(has),
+    ...ATTACK_DISADVANTAGE.filter((c) => has(c) && !(blindsight && c === 'Blinded')),
     ...present.filter((s) => applies.includes(s.name)).map((s) => s.name),
   ]
   const notes = [
     against.length ? `+${against.length} disadvantage: ${against.join(', ')}` : '',
     has('Invisible') ? 'Advantage: Invisible' : '',
+    blindsight ? 'Blindsight 2 while Raging: Blinded ignored within 2 spaces' : '',
     helped ? 'Advantage: Helped' : '',
     strike ? 'Advantage: True Strike' : '',
   ].filter(Boolean)

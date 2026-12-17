@@ -95,6 +95,7 @@ describe('shadow minions', () => {
 
   it('summons another on a max roll with Swarming Shadows, even past the cap', () => {
     const sheet = shadowmancer(['Swarming Shadows', 'Hungering Shadows'])
+    sheet.inEncounter = true
     addSummon(sheet, 3, 'shadow-minion')
     expect(commandMinions(sheet, 3, faces(12, 12))).toMatch(
       /12 = 12 damage\. Swarming Shadows: \+1 shadow minion\. Hungering Shadows/,
@@ -168,6 +169,7 @@ describe('shadow minions', () => {
     const sheet = shadowmancer()
     sheet.spells.schools = ['necrotic']
     sheet.spells.tier = 4
+    sheet.inEncounter = true
     spendActions(sheet, 2)
     castSpell(sheet, 'Greater Shadow', 2, 9, 4)
     expect(sheet.summons).toHaveLength(0)
@@ -300,6 +302,7 @@ describe('class options on summons', () => {
     })
     syncCompanions(sheet)
     sheet.resource.count = 3
+    sheet.inEncounter = true
     expect(companionAttack(sheet, 5, faces(8, 1))).toMatch(/Go for the Throat!: 16 damage/)
     expect(sheet.actionsSpent).toBe(1)
     expect(sheet.resource.count).toBe(2)

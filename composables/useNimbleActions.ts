@@ -90,6 +90,7 @@ import {
   initiativeShiftReady,
   spendInitiativeShift,
   addDiceWhy,
+  turnUsed,
 } from '~/utils/nimblePlay'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
@@ -1305,7 +1306,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const r = resource.value
     const res = sheet.value.resource
     const word = r?.kind === 'dice' ? `${r.diceName} Die` : r?.diceName.toLowerCase() || 'charge'
-    const maneuverUsed = !!sheet.value.uses[`${resourceKey.value}@turn`]?.used
+    const maneuverUsed = turnUsed(sheet.value, `${resourceKey.value}@turn`)
     const list = [
       ...abilityActions.value
         .filter((a) => a.attack)

@@ -616,7 +616,7 @@ export function commandMinions(
   const minions = sheet.summons.filter((s) => COMMANDED.includes(s.def))
   const greater = sheet.summons.find((s) => s.def === 'greater-shadow')
   if (!minions.length && !greater) return ''
-  if (sheet.uses['Command minions@turn']?.used)
+  if (sheet.inEncounter && sheet.uses['Command minions@turn']?.used)
     return 'You already commanded your minions this turn.'
   sheet.uses['Command minions@turn'] = { ...sheet.uses['Command minions@turn'], used: 1 }
   if (sheet.ownDice) {

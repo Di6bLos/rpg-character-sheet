@@ -84,6 +84,7 @@ describe('own dice: the app checks things off and never rolls', () => {
     const sheet = own({
       classSlug: 'shadowmancer',
       spells: { ...defaultSheet('nimble').spells, learned: ['Summon Shadows'] },
+      inEncounter: true,
     })
     addSummon(sheet, 3, 'shadow-minion')
     expect(commandMinions(sheet, 3, never)).toMatch(/roll 1d12 for each of 1 minion yourself/)

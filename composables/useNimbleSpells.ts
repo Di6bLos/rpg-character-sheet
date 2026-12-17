@@ -34,6 +34,7 @@ import {
   spellActions,
   spendMana,
   takeDamage,
+  turnUsed,
 } from '~/utils/nimblePlay'
 import { endEffects } from '~/utils/nimbleEffects'
 import { rollSpellDamage, spellDamage } from '~/utils/nimbleSpellDamage'
@@ -340,7 +341,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
           notNow,
           mana,
           discount,
-          used: ONCE_PER_TURN.test(s.desc) && !!sheet.value.uses[`${s.name}@turn`]?.used,
+          used: ONCE_PER_TURN.test(s.desc) && turnUsed(sheet.value, `${s.name}@turn`),
           /** What the spell needs that isn't there (you Charged, a Smoldering target). */
           needs: spellNeeds(sheet.value, s, target.value),
           alts: spellAlts(s, mana, !usesPact && !usesMinions),

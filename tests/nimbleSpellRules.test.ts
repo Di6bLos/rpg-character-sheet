@@ -247,7 +247,7 @@ describe('Empowered Orders and the other spell effects', () => {
   })
 
   it('gives Dragonform its 3 actions when the form takes hold', () => {
-    const sheet = { ...hero(), hp: 20, hpMax: 20 }
+    const sheet = { ...hero(), hp: 20, hpMax: 20, inEncounter: true }
     castSpell(sheet, 'Dragonform', 0, 17, 9)
     expect(actionsLeft(sheet)).toBe(6)
   })

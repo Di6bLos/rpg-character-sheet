@@ -96,13 +96,21 @@ export function dyingAttackSave(sheet: NimbleSheet): boolean {
   return sheet.dying && !hasAbility(sheet, 'Enduring Rage')
 }
 
+/** Outside combat there are no turns: every action is there and nothing spends one. */
 export function actionsLeft(sheet: NimbleSheet): number {
+  if (!sheet.inEncounter) return turnActions(sheet)
   return Math.max(0, turnActions(sheet) - sheet.actionsSpent)
 }
 
 /** Spends actions; reactions may be paid for with next turn's, so it never refuses. */
 export function spendActions(sheet: NimbleSheet, n = 1): void {
+  if (!sheet.inEncounter) return
   sheet.actionsSpent = Math.min(turnActions(sheet), sheet.actionsSpent + n)
+}
+
+/** A per-turn or per-round use already taken; outside combat there are no turns to limit. */
+export function turnUsed(sheet: NimbleSheet, key: string): boolean {
+  return sheet.inEncounter && !!sheet.uses[key]?.used
 }
 
 /** The battle is over: Rage, combat-only charges and minions that abandon you end. */
@@ -198,13 +206,26 @@ function ignoreWounds(sheet: NimbleSheet, n: number, level: number): number {
   return k
 }
 
+const UNBREAKABLE = /\bWhile Raging, if you would suffer your last Wound\b/
+
+function unbreakable(sheet: NimbleSheet, level: number, after: number): boolean {
+  if (!level || !sheet.resource.active || after < Math.max(1, sheet.woundsMax)) return false
+  const counter = counterLeft(sheet, level, UNBREAKABLE)?.counter
+  if (!counter) return false
+  sheet.uses[counter.id] = { ...sheet.uses[counter.id], used: counter.used + 1 }
+  return true
+}
+
 function addWounds(sheet: NimbleSheet, n: number, level = 0): string {
   const ignored = ignoreWounds(sheet, n, level)
-  sheet.wounds = Math.min(Math.max(1, sheet.woundsMax), sheet.wounds + n - ignored)
+  const max = Math.max(1, sheet.woundsMax)
+  const spared = unbreakable(sheet, level, sheet.wounds + n - ignored)
+  sheet.wounds = Math.min(spared ? max - 1 : max, sheet.wounds + n - ignored)
   const kept = ignored
     ? ` Unyielding Resolve: ${ignored} Wound${ignored === 1 ? '' : 's'} ignored.`
     : ''
-  return `${kept}${woundCharges(sheet, n, level)}`
+  const unbroken = spared ? ' Unbreakable: you don’t suffer your last Wound.' : ''
+  return `${kept}${unbroken}${woundCharges(sheet, n, level)}`
 }
 
 export function gainWounds(sheet: NimbleSheet, n: number, level: number): string {
@@ -850,6 +871,9 @@ export function fieldRestDice(sheet: NimbleSheet, camp: boolean): number {
   return Math.min(left, Math.max(1, Math.ceil(missing / perDie)))
 }
 
+const TENACITY =
+  /\bWhenever you expend your Hit Dice to recover HP, for every 10 HP you would recover, you may heal 1 Wound instead\b/
+
 /**
  * Field Rest: catch your breath (10 minutes, roll each Hit Die) or make camp
  * (8 hours with food and sleep, take each die's maximum). Each die adds STR,
@@ -877,7 +901,12 @@ export function fieldRest(
   const label = camp ? 'Make Camp' : 'Catch Breath'
   const detail = `${camp ? 'took' : 'rolled'} ${values.join(', ')}, ${sign(sheet.stats.STR)} STR each`
   const capped = gained < total ? ` (${total - gained} lost over max)` : ''
-  return `${label}: ${count} Hit ${count === 1 ? 'Die' : 'Dice'} (${detail}), +${gained} HP${capped}.`
+  const wounds = Math.min(sheet.wounds, Math.floor(total / 10))
+  const tenacity =
+    wounds && hasText(sheet, TENACITY)
+      ? ` Mountainous Tenacity: you may heal up to ${wounds} Wound${wounds === 1 ? '' : 's'} instead of ${wounds * 10} of that HP.`
+      : ''
+  return `${label}: ${count} Hit ${count === 1 ? 'Die' : 'Dice'} (${detail}), +${gained} HP${capped}.${tenacity}`
 }
 
 /** A Safe Rest restores HP, Hit Dice, mana and limited uses, and heals 1 Wound. */
@@ -960,6 +989,7 @@ export function castSpell(
 ): string {
   // Never overwrite a cast in progress, which was already paid for.
   if (castingBlocks(sheet, actions)) return ` Still casting ${sheet.casting.spell}.`
+  if (!sheet.inEncounter) return finishCasting(sheet, spell, level, at)
   const paid = Math.min(actions, actionsLeft(sheet))
   sheet.actionsSpent += paid
   const owed = actions - paid
@@ -1047,6 +1077,8 @@ export function furyMax(sheet: NimbleSheet): number {
   return Math.max(1, keyStatValue(sheet)?.value ?? MAX_RAGE_DICE)
 }
 
+const SWIFT_FURY = /\bWhenever you gain one or more Fury Dice, move up to DEX spaces for free\b/
+
 function addFury(
   sheet: NimbleSheet,
   level: number,
@@ -1067,7 +1099,10 @@ function addFury(
   sheet.resource.rolls = kept
   sheet.resource.dice = kept.length
   const dropped = all.length - kept.length
-  return `rolled ${rolled.join(', ')} (d${die})${dropped ? `, kept the best ${max}` : ''}; Fury ${total(kept)} on every STR attack.`
+  const swift = hasText(sheet, SWIFT_FURY)
+    ? ` Swift Fury: move up to ${Math.max(0, sheet.stats.DEX)} spaces for free, ignoring difficult terrain.`
+    : ''
+  return `rolled ${rolled.join(', ')} (d${die})${dropped ? `, kept the best ${max}` : ''}; Fury ${total(kept)} on every STR attack.${swift}`
 }
 
 const RAGE_FED = 'Rage@fed'
@@ -1479,7 +1514,8 @@ export function abilityCounters(
     for (const c of counters) {
       const saved = sheet.uses[c.id]
       c.max = Math.max(1, saved?.max ?? c.rule)
-      c.used = Math.max(0, Math.min(c.max, saved?.used ?? 0))
+      const stale = c.period === 'turn' && !sheet.inEncounter
+      c.used = stale ? 0 : Math.max(0, Math.min(c.max, saved?.used ?? 0))
     }
   }
   return list
@@ -2154,8 +2190,7 @@ export function spendResourceMove(
   const desc = move?.desc ?? ''
   const maneuver = move?.src === 'Maneuver'
   const turnKey = `${abilityBaseName(r.ability)}@turn`
-  if (maneuver && sheet.uses[turnKey]?.used)
-    return `${name}: you already used a maneuver this turn.`
+  if (maneuver && turnUsed(sheet, turnKey)) return `${name}: you already used a maneuver this turn.`
   if (res.count < 1) {
     return freeMove(desc) ? `${name}: no charges, so it costs none.` : ''
   }
