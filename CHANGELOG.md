@@ -97,8 +97,8 @@ against later work.
     (`20261216140000_assistant_chat_delete.sql`); the chat hides Delete to match.
   - `tests/assistantAccess.test.ts` fails if a later migration recreates an assist RPC or
     policy without `can_assist_campaign`.
-- [ ] Apply `20261216140000_assistant_chat_delete.sql` to the hosted project and redeploy
-      `session-recap`.
+- [x] Applied `20261216140000_assistant_chat_delete.sql` to the hosted project and redeployed
+      `session-recap` (2026-12-16).
 - [x] Applied `20261216120000_campaign_assistants.sql` to the hosted project (2026-12-16).
 - [x] Released `stage` to `main` (#148) and applied
       `20261211130004_bestiary_portraits_5e_pf2e.sql` to the hosted project once production
