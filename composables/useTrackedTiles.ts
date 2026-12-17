@@ -24,6 +24,8 @@ import {
   potions,
   nimbleSpeed,
   shieldWall,
+  shiningMandate,
+  giveShiningMandate,
   spacesMoved,
   stompThunderously,
   thunderousSteps,
@@ -37,6 +39,8 @@ export const TRACKED_COUNTERS = new Set(['Cunning Strike', 'Force of Will'])
 export function useTrackedTiles(
   onResult: (message: string) => void,
   nimble: ReturnType<typeof useNimbleActions>,
+  allies: { readonly value: { id: string; name: string }[] } = { value: [] },
+  spells?: ReturnType<typeof useNimbleSpells>,
 ) {
   const { draft, canEdit } = useSheet<NimbleSheet>()
   const sheet = computed(() => draft.value.sheet)
@@ -323,6 +327,51 @@ export function useTrackedTiles(
         use: () => {},
       })
     }
+
+    const mandate = shiningMandate(s, draft.value.level)
+    if (mandate) {
+      const give = (who: string) =>
+        run('Shining Mandate', () => {
+          const out = giveShiningMandate(s, draft.value.level)
+          return `${out} ${who} adds it to their next attack.`
+        })
+      tile({
+        key: 'tracked:shining-mandate',
+        name: 'Shining Mandate',
+        kind: 'reaction',
+        group: 'react',
+        offTurn: true,
+        detail: `Attacked while holding Judgment Dice · 1/round · d${mandate.die}`,
+        unavailable: mandate.why,
+        ...(allies.value.length
+          ? {
+              choices: allies.value.map((a) => ({
+                key: a.id,
+                label: a.name,
+                unavailable: '',
+                use: give(a.name),
+              })),
+            }
+          : {}),
+        use: give('An ally in your aura'),
+      })
+    }
+
+    const vengeful = spells?.vengeful.value
+    if (vengeful)
+      tile({
+        key: 'tracked:vengeful-blast',
+        name: 'Vengeful Blast',
+        kind: 'reaction',
+        group: 'react',
+        actions: 1,
+        tier: 0,
+        offTurn: true,
+        dice: spells?.spellAttacks.value.find((a) => a.name === 'Shadow Blast')?.dmg ?? '',
+        detail: 'A minion died · Shadow Blast as a reaction',
+        unavailable: vengeful.why,
+        use: () => spells!.vengefulBlast(),
+      })
 
     const shields = autoshieldsWhy(s)
     if (shields !== null)

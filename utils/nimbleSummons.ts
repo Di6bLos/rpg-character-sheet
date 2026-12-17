@@ -252,6 +252,13 @@ export interface SummonOptions {
   count?: number
 }
 
+/** Eldritch Usurper: shadow minions die only to 12 or more damage at once (Heroes p. 47). */
+const USURPER_HP = 12
+
+function usurped(sheet: NimbleSheet, defId: string): boolean {
+  return defId === 'shadow-minion' && hasAbility(sheet, 'Eldritch Usurper')
+}
+
 export function addSummon(
   sheet: NimbleSheet,
   level: number,
@@ -280,8 +287,8 @@ export function addSummon(
     id: crypto.randomUUID(),
     def: def.id,
     name: nextName(sheet, def, i),
-    hp: def.hp,
-    hpMax: def.hp,
+    hp: usurped(sheet, def.id) ? USURPER_HP : def.hp,
+    hpMax: usurped(sheet, def.id) ? USURPER_HP : def.hp,
     ...extra,
     ...(portrait ? { portrait } : {}),
     ...(beast ? { beast } : {}),
@@ -485,6 +492,7 @@ export function slaySummon(sheet: NimbleSheet, level: number, id: string): strin
   if (!summon) return ''
   remove(sheet, [id])
   const minionDied = COMMANDED.includes(summon.def) || summon.def === 'greater-shadow'
+  if (minionDied && hasAbility(sheet, 'Vengeful Blast')) sheet.uses[VENGEFUL_READY] = { used: 1 }
   const def = summonById(minionDied ? 'shadow-minion' : summon.def)
   const notes = def ? summonStats(sheet, level, def).onDeath : []
   let burst = ''
@@ -508,8 +516,12 @@ export function sacrificeSummon(sheet: NimbleSheet, level: number, id: string): 
   return `${summon.name} sacrificed.${effect ? ` ${effect}${rounds}` : ''}${minionDeathNotes(sheet, level, summon.def)}`
 }
 
+/** A shadow minion died this round: Vengeful Blast can answer it. */
+export const VENGEFUL_READY = 'Vengeful Blast~ready@round'
+
 function minionDeathNotes(sheet: NimbleSheet, level: number, defId: string): string {
   if (!COMMANDED.includes(defId) && defId !== 'greater-shadow') return ''
+  if (hasAbility(sheet, 'Vengeful Blast')) sheet.uses[VENGEFUL_READY] = { used: 1 }
   const notes = summonStats(sheet, level, summonById('shadow-minion')!).onDeath
   return notes.length ? ` ${notes.join(' ')}` : ''
 }
@@ -610,6 +622,7 @@ export function commandMinions(
   level: number,
   rng: Rng = Math.random,
   armor: ArmorContext = { armor: 'none' },
+  rush = 0,
 ): string {
   const def = summonById('shadow-minion')!
   const stats = summonStats(sheet, level, def)
@@ -628,7 +641,19 @@ export function commandMinions(
   const parts: string[] = []
   let total = 0
   let crits = 0
-  for (let i = 0; i < minions.length; i++) {
+  const rushing = hasAbility(sheet, 'Shadow Rush')
+    ? minions.filter((m) => m.def === 'shadow-minion').slice(0, Math.max(0, rush))
+    : []
+  for (const m of rushing) {
+    const dealt = armorHit(stats.die, 0, armor).damage
+    total += dealt
+    parts.push(`${dealt} (rush)`)
+    remove(sheet, [m.id])
+  }
+  const rushed = rushing.length
+    ? ` Shadow Rush: ${rushing.length} minion${rushing.length === 1 ? '' : 's'} dealt the max and died.${minionDeathNotes(sheet, level, 'shadow-minion')}`
+    : ''
+  for (let i = rushing.length; i < minions.length; i++) {
     const r = rollMinion(stats.die, rng)
     if (r.max) crits += 1
     const dealt = armorHit(r.value, 0, armor).damage
@@ -649,7 +674,7 @@ export function commandMinions(
   }
   const after = crits ? minionCrits(sheet, level, crits) : []
   const reach = `Reach ${stats.reach}, d${stats.die}`
-  return `Minions attack (${reach}): ${parts.join(', ')} = ${total} damage${armorLabel(armor)}.${after.length ? ` ${after.join(' ')}` : ''}`
+  return `Minions attack (${reach}): ${parts.join(', ')} = ${total} damage${armorLabel(armor)}.${after.length ? ` ${after.join(' ')}` : ''}${rushed}`
 }
 
 export function spiritDie(sheet: NimbleSheet, level: number, tier: number | undefined): number {

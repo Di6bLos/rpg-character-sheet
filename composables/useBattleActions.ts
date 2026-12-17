@@ -211,7 +211,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
   const spells = useNimbleSpells({ onResult })
   const summons = useNimbleSummons({ onResult })
   const { allies, help } = useHelpAlly({ onResult })
-  const tracked = useTrackedTiles(onResult, nimble)
+  const tracked = useTrackedTiles(onResult, nimble, allies, spells)
 
   const onTurn = computed(() => !sheet.value.inEncounter || sheet.value.turnActive)
   const waiting = computed(() => sheet.value.inEncounter && !sheet.value.turnActive)
@@ -238,6 +238,16 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           'Roll the extra die on this attack: each 1 pushes you back 1 space and knocks you Prone',
         on: w.extraOn,
         toggle: w.toggleExtra,
+      })
+    if (w.zealot && nimble.zealMax.value > 0)
+      out.push({
+        key: 'aim',
+        label: `Blessed Aim${w.aimed ? ` ×${w.aimed}` : ''}`,
+        short: w.aimed ? `Aim ×${w.aimed}` : 'Aim',
+        title:
+          'Blessed Aim: each Zealot mana put here lowers the target’s armor 1 step for this attack instead of +5 radiant (tap to cycle)',
+        on: w.aimed > 0,
+        toggle: nimble.cycleAim,
       })
     if (w.altDice)
       out.push({
@@ -727,6 +737,18 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         armorWhy: a.armorWhy,
         unavailable: a.why,
         use: a.run,
+        ...(a.rush
+          ? {
+              amount: {
+                at: a.rush.at,
+                min: 0,
+                max: a.rush.max,
+                set: a.rush.set,
+                label: 'Shadow Rush: minions that deal the max, then die',
+                show: `${a.rush.at} rush`,
+              },
+            }
+          : {}),
         ...(a.summon ? up({ summon: a.summon }) : {}),
       })),
       ...nimble.attackAbilities.value.map((a) => ({
@@ -789,6 +811,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
                       ? 'Not enough actions'
                       : ''),
             use: () => nimble.spend(c, a.name, 1),
+            ...(abilityBaseName(a.name) === 'Lay on Hands' && c.left > 0
+              ? layOnHandsPicks(c, a.name)
+              : {}),
             ...(rollsEither(sheet.value, abilityBaseName(a.name))
               ? {
                   choices: (['healing', 'damage'] as const).map((as) => ({
@@ -1170,6 +1195,37 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     const text = sheet.value.abilities.find((a) => abilityBaseName(a.name) === name)?.desc ?? ''
     const ctx = { ...armor, ignore: ignoresArmor(text) ? 'ignores armor' : '' }
     return { dice, armorDice: armorDice(dice, ctx), armorWhy: armorDiceWhy(dice, ctx) }
+  }
+
+  /** Lay on Hands' picks: yourself, an ally, or (Torment) your next hit; the amount on the tile. */
+  function layOnHandsPicks(
+    c: (typeof nimble.abilities.value)[number]['counters'][number],
+    name: string,
+  ): Partial<BattleTile> {
+    const torment = sheet.value.abilities.some((a) => abilityBaseName(a.name) === 'Torment')
+    const at = Math.max(1, Math.min(c.left, amounts.value[c.id] ?? 1))
+    const picks: BattleChoice[] = [
+      {
+        key: 'self',
+        label: torment ? `Heal yourself ${2 * at}` : `Heal yourself ${at}`,
+        unavailable: '',
+        use: () => nimble.layOnHands(c, name, at, 'self'),
+      },
+      {
+        key: 'ally',
+        label: torment ? `Heal an ally ${Math.floor(at / 2)}` : `Heal an ally ${at}`,
+        unavailable: '',
+        use: () => nimble.layOnHands(c, name, at, 'ally'),
+      },
+    ]
+    if (torment)
+      picks.push({
+        key: 'harm',
+        label: `Torment: +${at} to your next hit`,
+        unavailable: '',
+        use: () => nimble.layOnHands(c, name, at, 'harm'),
+      })
+    return { choices: picks }
   }
 
   const amounts = ref<Record<string, number>>({})

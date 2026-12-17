@@ -11,7 +11,7 @@ import {
   spellshapeCost,
 } from '../../utils/nimblePlay'
 import type { NimbleSheet } from '../../types/sheets'
-import { newRound, spellshape } from '../../utils/nimblePlay'
+import { newRound } from '../../utils/nimblePlay'
 import { applyChaos, invokeChaos } from '../../utils/nimbleTracked'
 import { faces, hero, onTurn, play } from './kit'
 

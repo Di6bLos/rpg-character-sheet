@@ -5,6 +5,7 @@
 // refill them like every other counter.
 import type { NimbleSheet } from '~/types/sheets'
 import { abilityBaseName } from '~/utils/nimbleClassRules'
+import { sheetResource } from '~/utils/nimbleBuild'
 import { addCondition, conditionMods, wardedDamage } from '~/utils/nimbleConditions'
 import { CHAOS_TABLE, CONTROL_TABLE } from '~/data/nimble/chaos'
 import { GEAR } from '~/data/nimble/core'
@@ -406,4 +407,37 @@ export function demandControl(
     smoldering: key === 'affliction' && affliction === 'Smoldering',
     hampered: key === 'affliction' && affliction === 'Slowed',
   }
+}
+
+// --- Oathsworn -------------------------------------------------------------------
+
+const MANDATE =
+  /\bThe first time each round you are attacked while you already have Judgment Dice, select an ally within your aura to roll one\b/
+const MANDATE_KEY = 'Shining Mandate@round'
+
+/** Shining Mandate: the Judgment Die an ally rolls, and why it can't be given now. */
+export function shiningMandate(
+  sheet: NimbleSheet,
+  level: number,
+): { die: number; why: string } | null {
+  if (!has(sheet, MANDATE)) return null
+  const die = sheetResource(sheet, level)?.die ?? 6
+  const why = !sheet.resource.rolls.length
+    ? 'Hold Judgment Dice first'
+    : sheet.inEncounter && used(sheet, MANDATE_KEY)
+      ? 'Used this round'
+      : ''
+  return { die, why }
+}
+
+export function giveShiningMandate(
+  sheet: NimbleSheet,
+  level: number,
+  rng: () => number = Math.random,
+): string {
+  const m = shiningMandate(sheet, level)
+  if (!m || m.why) return `Shining Mandate: ${m?.why.toLowerCase() ?? 'not yours'}.`
+  mark(sheet, MANDATE_KEY)
+  if (sheet.ownDice) return `Shining Mandate: roll a d${m.die} for your ally.`
+  return `Shining Mandate: rolled ${Math.floor(rng() * m.die) + 1} (d${m.die}).`
 }

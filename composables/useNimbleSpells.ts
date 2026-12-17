@@ -69,7 +69,7 @@ import {
   armorRule,
   ignoresArmor,
 } from '~/utils/nimbleTargetArmor'
-import { sacrificeMinions } from '~/utils/nimbleSummons'
+import { sacrificeMinions, VENGEFUL_READY } from '~/utils/nimbleSummons'
 import type { NimbleResultOptions } from './useNimbleActions'
 
 /** A spell that is itself 1/turn ("… 1/turn. …"), not one with a 1/turn part (Summon Shadows' command). */
@@ -279,14 +279,19 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     return effect[s.school] ? `Primordial Force: ${effect[s.school]}.` : ''
   }
 
+  /** Greedy Pact's 20+: the spell being cast counts 1 tier higher. */
+  let pactBoost = 0
+
   function greedyPact(hurt: number): string {
     if (!has(/\bWhen you would take damage from Pilfer Power, make a STR save\b/))
       return takeDamage(sheet.value, hurt, draft.value.level)
     if (sheet.value.ownDice)
       return `Greedy Pact: make a STR save (1–9: take ${hurt}; 10–19: take 10; 20+: no damage and the spell is 1 tier higher), then apply it.`
     const save = rollDie(20) + sheet.value.stats.STR
-    if (save >= 20)
+    if (save >= 20) {
+      pactBoost = 1
       return `Greedy Pact: STR save ${save}, no damage and the spell is cast 1 tier higher.`
+    }
     const taken = save >= 10 ? Math.min(10, hurt) : hurt
     return `Greedy Pact: STR save ${save}, you take ${taken}. ${takeDamage(sheet.value, taken, draft.value.level)}`
   }
@@ -490,7 +495,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     if (progress) notes.push(progress)
     insisting = insist
     if (ONCE_PER_TURN.test(s.desc)) sheet.value.uses[`${s.name}@turn`] = { used: 1 }
-    if (roll) notes.push(damageNote(s, alt === 'reaction' && reactionCast(s)?.double ? 2 : 1))
+    const boosted = pactBoost ? { ...s, at: s.at + pactBoost } : s
+    pactBoost = 0
+    if (roll) notes.push(damageNote(boosted, alt === 'reaction' && reactionCast(s)?.double ? 2 : 1))
     const echo = !!sheet.value.uses[ECHO]?.used && s.tier > 0
     const single = !!spellDamage(sheet.value, draft.value.level, s, s.at)?.single
     if (roll && echo && single) {
@@ -877,7 +884,35 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     options.onResult?.(message)
   }
 
+  /** Vengeful Blast: a minion died, so Shadow Blast is cast as a reaction, even if cast this turn. */
+  const vengeful = computed(() => {
+    if (!has(/\bWhenever a minion dies, you may cast Shadow Blast as a reaction\b/)) return null
+    const blast = tiers.value.flatMap((t) => t.spells).find((x) => x.name === 'Shadow Blast')
+    if (!blast) return null
+    const why = !sheet.value.uses[VENGEFUL_READY]?.used
+      ? 'When a minion dies'
+      : sheet.value.inEncounter && actionsLeft(sheet.value) < 1
+        ? 'No actions left'
+        : ''
+    return { spell: blast, why }
+  })
+
+  function vengefulBlast() {
+    const v = vengeful.value
+    if (!canEdit.value || !v) return
+    if (v.why) return say(`Vengeful Blast: ${v.why.toLowerCase()}.`)
+    sheet.value.uses[VENGEFUL_READY] = { used: 0 }
+    spendActions(sheet.value, 1)
+    sheet.value.reactionsUsed = [...sheet.value.reactionsUsed, 'Vengeful Blast']
+    const message =
+      `Vengeful Blast: Shadow Blast as a reaction (1 action). ${damageNote(v.spell)}`.trim()
+    say(message)
+    options.onResult?.(message)
+  }
+
   return {
+    vengeful,
+    vengefulBlast,
     allyOffer,
     allySent,
     known,

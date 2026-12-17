@@ -595,11 +595,13 @@ describe('played at the table', () => {
     const left = actionsLeft(sheet)
     board(sheet, 5, (tile) => {
       const t = tile('Lay on Hands')!
-      expect(t.choices).toBeUndefined()
+      expect(t.choices!.map((c) => c.key)).toEqual(['self', 'ally'])
       expect(t.amount).toMatchObject({ at: 1, max: 25 })
       t.amount!.set(7)
       expect(tile('Lay on Hands')!.amount!.at).toBe(7)
-      tile('Lay on Hands')!.use()
+      tile('Lay on Hands')!
+        .choices!.find((c) => c.key === 'ally')!
+        .use()
     })
     expect(actionsLeft(sheet)).toBe(left - 1)
     board(sheet, 5, (tile) => {
