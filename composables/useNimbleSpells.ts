@@ -35,6 +35,9 @@ import {
   spendMana,
   takeDamage,
   turnUsed,
+  nullified,
+  spendNullify,
+  spellRollNotes,
 } from '~/utils/nimblePlay'
 import { endEffects } from '~/utils/nimbleEffects'
 import { rollSpellDamage, spellDamage } from '~/utils/nimbleSpellDamage'
@@ -574,13 +577,13 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     const damage = spellDamage(sheet.value, draft.value.level, s, s.at)
     if (!damage) return ''
     const type = damage.type ? ` ${damage.type}` : ''
-    const rushed =
-      sheet.value.rushed +
-      conditionMods(sheet.value, situation.value, {
-        ...attackOdds.value,
-        condemned: target.value.condemned ?? 0,
-        covered: !!target.value.covered,
-      }).disadvantage
+    const odds = conditionMods(sheet.value, situation.value, {
+      ...attackOdds.value,
+      condemned: target.value.condemned ?? 0,
+      covered: !!target.value.covered,
+    })
+    const rushed = nullified(sheet.value) ? -odds.advantage : sheet.value.rushed + odds.disadvantage
+    spendNullify(sheet.value)
     const rush =
       rushed > 0 ? ` with ${rushed}× disadvantage` : rushed < 0 ? ` with ${-rushed}× advantage` : ''
     const rules = spellRollRules(s, s.at, target.value)
@@ -619,8 +622,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
         const hurt = takeDamage(sheet.value, struck, draft.value.level).trim()
         back = ` It strikes you instead: ${struck}${type} damage.${hurt ? ` ${hurt}` : ''}`
       }
-      showOutcome({ label: s.name, total: 0, detail: `Miss (first die rolled a 1).${back}` })
-      return `Miss (first die rolled a 1)${rush} [${result.detail}].${back}`
+      const fate = spellRollNotes(sheet.value, { miss: true, crit: false })
+      showOutcome({ label: s.name, total: 0, detail: `Miss (first die rolled a 1).${back}${fate}` })
+      return `Miss (first die rolled a 1)${rush} [${result.detail}].${back}${fate}`
     }
     const expr = parseDice(damage.dice)
     const isCrit = result.crit
@@ -632,7 +636,8 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     target.value = { ...target.value, ...effects.target }
     const why = maxCrit ? ' (a max die against a Hampered target)' : ''
     const extra = `${rules.bump ? `, upcast +${rules.bump} to the dice` : ''}${bonus ? `, +${bonus} on the crit` : ''}${mult > 1 ? `, ×${mult}` : ''}`
-    const line = `${hit.damage}${type} damage${hit.note}${isCrit ? ` · critical${why}` : ''}${rush} [${damage.dice}: ${result.detail}${extra}].${effects.note}${crit.trimEnd()}`
+    const chaos = spellRollNotes(sheet.value, { miss: false, crit: isCrit })
+    const line = `${hit.damage}${type} damage${hit.note}${isCrit ? ` · critical${why}` : ''}${rush} [${damage.dice}: ${result.detail}${extra}].${effects.note}${crit.trimEnd()}${chaos}`
     // The tray's total: modifiers, crit damage and armor, not just the dice.
     showOutcome({ label: s.name, total: hit.damage, detail: line })
     return line
@@ -650,7 +655,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
           condemned: target.value.condemned ?? 0,
           covered: !!target.value.covered,
         })
-        const odds = sheet.value.rushed + cond.disadvantage
+        const odds = nullified(sheet.value)
+          ? -cond.advantage
+          : sheet.value.rushed + cond.disadvantage
         const why = castReason(s, {
           turnActive: !sheet.value.inEncounter || sheet.value.turnActive,
           incapacitated: cond.incapacitated,

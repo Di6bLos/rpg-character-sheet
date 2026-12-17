@@ -123,6 +123,7 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
   sheet.actionsSpent = 0
   sheet.rushed = 0
   sheet.reactionsUsed = []
+  sheet.mana.temp = 0
   refill(sheet, ['turn', 'encounter', 'round', 'reaction'])
   for (const key of Object.keys(sheet.uses))
     if (/@(?:stolen|cooldown|offTurn)$|~ready$/.test(key)) sheet.uses[key] = { used: 0 }
@@ -770,6 +771,10 @@ export function selfGains(sheet: NimbleSheet, level: number, text: string): stri
     /(?:^|[,:)]\s*|\byou )gain (\d+) actions?\b/i.exec(first)?.[1] ??
     /\bGive all party members (\d+) actions?\b/.exec(text)?.[1]
   if (actions) notes.push(gainAction(sheet, Number(actions)))
+  if (NULLIFY.test(text)) {
+    sheet.uses[NULLIFIED] = { used: 1 }
+    notes.push('Your next action this turn ignores all disadvantage; then Demand Control.')
+  }
   if (PREDATOR.test(text)) {
     sheet.uses[PREDATOR_TURN] = { used: 1 }
     notes.push('This turn your weapon attacks ignore cover and armor.')
@@ -1294,6 +1299,9 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
   if (/^(?:(?:\d+ )?actions?: )?While Raging\b/i.test(body) && !sheet.resource.active)
     return 'Only while Raging'
   if (/\bReaction \(when you would drop to 0 HP\)/.test(body) && sheet.hp > 0) return 'Only at 0 HP'
+  const reacts = /\bDemand Control\b/.test(body) && hasText(sheet, DEMAND_REACTION)
+  if (/^On your turn\b/.test(body) && sheet.inEncounter && !sheet.turnActive && !reacts)
+    return 'Only on your turn'
   const none = /^Action: If you have no ([\w ]+?) charges\b/.exec(body)
   if (none && sheet.resource.count > 0) return `Only with no ${none[1]} charges`
   return ''
@@ -2417,6 +2425,33 @@ const PREDATOR_TURN = 'Primal Predator~active@turn'
 
 export function predatorTurn(sheet: NimbleSheet): boolean {
   return !!sheet.uses[PREDATOR_TURN]?.used
+}
+
+const DEMAND_REACTION = /\bYou may Demand Control as a Reaction\b/
+const NULLIFY =
+  /\bIgnore all disadvantage and other negative effects on your next action this turn\b/
+const NULLIFIED = 'Nullify~next@turn'
+
+/** Nullify: the next attack or spell this turn ignores all disadvantage. */
+export function nullified(sheet: NimbleSheet): boolean {
+  return !!sheet.uses[NULLIFIED]?.used
+}
+
+export function spendNullify(sheet: NimbleSheet): void {
+  if (sheet.uses[NULLIFIED]?.used) sheet.uses[NULLIFIED] = { used: 0 }
+}
+
+/** What a spell's miss or crit makes the caster do: Deny Fate's Demand Control, Force of Chaos. */
+export function spellRollNotes(sheet: NimbleSheet, out: { miss: boolean; crit: boolean }): string {
+  const notes: string[] = []
+  if (
+    out.miss &&
+    hasText(sheet, /\bWhenever you miss with a spell\b[^.]*\byou MUST Demand Control\b/)
+  )
+    notes.push('Deny Fate: you must Demand Control.')
+  if (out.crit && hasText(sheet, /\bwhenever you crit, Invoke Chaos\b/))
+    notes.push('Force of Chaos: Invoke Chaos (roll on the Chaos Table).')
+  return notes.length ? ` ${notes.join(' ')}` : ''
 }
 
 /** Heads I Win, Tails You Lose: this round your attacks don't miss and crit 1 lower. */

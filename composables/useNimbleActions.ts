@@ -97,6 +97,8 @@ import {
   resourceMove,
   chargedAttack,
   predatorTurn,
+  nullified,
+  spendNullify,
 } from '~/utils/nimblePlay'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
@@ -363,14 +365,15 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         Boolean,
       ).length
       const uncovered = predatorTurn(sheet.value) && !!weapon && !!target.value.covered ? 1 : 0
-      const odds = next.clean
-        ? -cond.value.advantage - (next.advantage ?? 0) - edge
-        : rushed +
-          cond.value.disadvantage +
-          oaDisadvantage -
-          (next.advantage ?? 0) -
-          edge -
-          uncovered
+      const odds =
+        next.clean || nullified(sheet.value)
+          ? -cond.value.advantage - (next.advantage ?? 0) - edge
+          : rushed +
+            cond.value.disadvantage +
+            oaDisadvantage -
+            (next.advantage ?? 0) -
+            edge -
+            uncovered
       const meleeOnly = oa && !w.melee
       const perRound = /\(1\/round\)/.test(w.props) ? `${w.name}@round` : ''
       const roundUsed = !!perRound && !!sheet.value.uses[perRound]?.used
@@ -435,6 +438,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const charged = !!next.charged
       const finish = (miss: boolean, crit: boolean) => {
         nextAttack.value = { ...NO_NEXT }
+        spendNullify(sheet.value)
         if (has(/\bGain advantage on the first attack you make each encounter\b/))
           sheet.value.uses['Ambusher@encounter'] = { used: 1 }
         const help = spendHelp(sheet.value)
