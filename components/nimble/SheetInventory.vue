@@ -4,6 +4,7 @@ import type { CustomItem, InventoryItem, NimbleSheet, NimbleStat } from '~/types
 import {
   armorPiece,
   bookItem,
+  bookPrice,
   catalog,
   customItem,
   isWeapon,
@@ -14,6 +15,7 @@ import {
   wearItem,
 } from '~/utils/nimbleItems'
 import { inventorySlots, itemSlots } from '~/utils/nimblePlay'
+import { payCoins } from '~/utils/coins'
 
 const MAX_COINS = 999_999
 const STATS: NimbleStat[] = ['STR', 'DEX', 'INT', 'WIL']
@@ -87,11 +89,29 @@ const blank = (): CustomItem & { name: string } => ({
 const draftItem = ref(blank())
 const customReady = computed(() => !!customItem(draftItem.value.name, draftItem.value))
 
+const buy = useBuyConfirm()
+const customPrice = ref(0)
+
+/** Adds an item once it's bought (paying makes change) or taken for free. */
+function purchase(item: InventoryItem, cost: number, then?: () => void) {
+  buy.ask(item.name, cost, (paid) => {
+    if (!canEdit.value) return
+    if (paid) {
+      const left = payCoins(sheet.value.coins, cost, 'nimble')
+      if (!left) return
+      sheet.value.coins = left
+    }
+    sheet.value.inventory.push(item)
+    then?.()
+  })
+}
+
 function addPicked(event: Event) {
   const select = event.target as HTMLSelectElement
-  const item = canEdit.value ? bookItem(select.value) : null
+  const name = select.value
+  const item = canEdit.value ? bookItem(name) : null
   select.value = ''
-  if (item) sheet.value.inventory.push(item)
+  if (item) purchase(item, bookPrice(name))
 }
 
 function addCustom() {
@@ -99,9 +119,11 @@ function addCustom() {
   const { name, ...custom } = draftItem.value
   const item = customItem(name, custom)
   if (!item) return
-  sheet.value.inventory.push(item)
-  draftItem.value = blank()
-  building.value = false
+  purchase(item, customPrice.value, () => {
+    draftItem.value = blank()
+    customPrice.value = 0
+    building.value = false
+  })
 }
 
 function toggleEquip(item: InventoryItem) {
@@ -302,12 +324,21 @@ function setCoins(kind: 'gp' | 'sp' | 'cp', event: Event) {
           >
             Damage dice look like 1d8 or 2d6.
           </p>
+          <SheetPriceInput :id="`${uid}-price`" v-model="customPrice" system="nimble" />
           <button type="submit" class="btn btn--sm" :disabled="!customReady">
             Add to inventory
           </button>
         </form>
       </div>
     </details>
+    <SheetBuyDialog
+      v-model="buy.open.value"
+      system="nimble"
+      :coins="sheet.coins"
+      :what="buy.what.value"
+      :price-cp="buy.priceCp.value"
+      @confirm="buy.confirm"
+    />
 
     <div class="coins">
       <div v-for="k in ['gp', 'sp', 'cp'] as const" :key="k" class="tile coin">

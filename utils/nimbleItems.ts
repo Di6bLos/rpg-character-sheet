@@ -9,6 +9,7 @@ import type {
   NimbleAttack,
   NimbleSheet,
 } from '~/types/sheets'
+import { parsePrice } from '~/utils/coins'
 import { parseDice, rollDie, sign, type Rng } from '~/utils/dice'
 import { classMeleeDamage, weaponAttack } from '~/utils/nimbleBuild'
 import { adoptStartingWorn, armorPiece, armorValue, wornArmor } from '~/utils/nimbleWornArmor'
@@ -60,6 +61,13 @@ export function catalog(): CatalogGroup[] {
       })),
     },
   ]
+}
+
+/** A book item's price in copper (Core p. 33 lists weapons, armor and gear); 0 when none. */
+export function bookPrice(name: string): number {
+  return parsePrice(
+    weaponByName(name)?.cost ?? armorByName(name)?.cost ?? gearByName(name)?.cost ?? '',
+  )
 }
 
 export function bookItem(name: string): InventoryItem | null {

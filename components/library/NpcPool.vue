@@ -40,7 +40,9 @@ const detailOpen = computed({
 
 /** Campaigns this user runs in the NPC's system. */
 const myTables = computed(() =>
-  campaigns.campaigns.filter((c) => c.myRole === 'gm' && c.system === open.value?.system),
+  campaigns.campaigns.filter(
+    (c) => (c.myRole === 'gm' || c.myAssist) && c.system === open.value?.system,
+  ),
 )
 const target = ref('')
 watch(open, () => (target.value = myTables.value[0]?.id ?? ''))

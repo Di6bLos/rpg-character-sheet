@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inviteToken, seatsToFill } from '~/utils/campaigns'
+import { campaignPowers, inviteToken, seatsToFill } from '~/utils/campaigns'
 
 describe('inviteToken', () => {
   it('reads a full link, a path or a bare token', () => {
@@ -33,5 +33,28 @@ describe('seatsToFill', () => {
       { id: 'a', name: 'Empty', line: 'No players yet' },
       { id: 'c', name: 'Half', line: '2 players haven’t seated a hero · 1 invite waiting' },
     ])
+  })
+})
+
+describe('campaignPowers', () => {
+  it('lets the GM do everything', () => {
+    expect(campaignPowers({ role: 'gm' })).toEqual({ gm: true, assist: true, staff: false })
+  })
+  it('gives a chosen player the assist tools only', () => {
+    expect(campaignPowers({ role: 'player', assistant: true })).toEqual({
+      gm: false,
+      assist: true,
+      staff: false,
+    })
+    expect(campaignPowers({ role: 'player', assistant: false }).assist).toBe(false)
+  })
+  it('lets site staff assist at any table they sit at', () => {
+    expect(campaignPowers({ role: 'player', siteRole: 'moderator' })).toEqual({
+      gm: false,
+      assist: true,
+      staff: true,
+    })
+    expect(campaignPowers({ role: 'player', siteRole: 'admin' }).assist).toBe(true)
+    expect(campaignPowers({ role: 'player', siteRole: 'member' }).assist).toBe(false)
   })
 })

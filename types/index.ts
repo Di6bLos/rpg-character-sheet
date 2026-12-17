@@ -101,6 +101,8 @@ export interface CampaignMember {
   campaign_id: string
   user_id: string
   role: CampaignRole
+  /** The GM made this player an assistant (helps run initiative, HP, NPCs). */
+  assistant: boolean
   character_id: string | null
   last_read_at: string
   joined_at: string
@@ -109,6 +111,10 @@ export interface CampaignMember {
 /** A campaign the signed-in user belongs to, with table-level context. */
 export interface MyCampaign extends Campaign {
   myRole: CampaignRole
+  /** The signed-in user helps run the table (`campaignPowers`: an assistant or site staff). */
+  myAssist: boolean
+  /** Members who assist: chosen by the GM (`assistant`) or site staff (`staff`). */
+  assistants: { userId: string; staff: boolean }[]
   myCharacterId: string | null
   lastReadAt: string
   gmName: string
@@ -419,6 +425,37 @@ export interface HeroHpChange {
   from_name?: string
   created_by: string | null
   created_at: string
+}
+
+/** One stack of loot: a name, how many, and the inventory entry a catalog pick made. */
+export interface LootItem {
+  name: string
+  count: number
+  item?: import('~/types/sheets').InventoryItem
+}
+
+/** A hero's share of a loot split (Journal → Loot), waiting until their sheet picks it up. */
+export interface HeroLoot {
+  id: string
+  campaign_id: string
+  character_id: string
+  share_id: string
+  label: string
+  coins: import('~/utils/coins').Coins
+  items: LootItem[]
+  created_by: string | null
+  /** "GM", the sender's seated hero, or their display name. */
+  from_name: string
+  created_at: string
+  delivered_at: string | null
+}
+
+/** What the party holds in common: leftovers of splits and loot put aside. */
+export interface PartyStash {
+  campaign_id: string
+  coins: import('~/utils/coins').Coins
+  items: LootItem[]
+  updated_at: string
 }
 
 export interface HeroConditionChange {

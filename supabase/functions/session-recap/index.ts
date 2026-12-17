@@ -10,15 +10,17 @@
 // and keeps the audio for a retry (body { retry: true }), giving a free question back to
 // whoever it was taken from. GEMINI_API_BASE points it at another Gemini endpoint, such as a
 // local mock for testing.
+import Anthropic from 'npm:@anthropic-ai/sdk@1.8.0'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.98.0'
-import { CHAT_MODELS, HttpError, cors, json, providerError } from '../_shared/ai.ts'
-import { freeAgentError, pickKeySource } from '../lore-master/context.ts'
+import { CHAT_MODELS, HttpError, LABELS, cors, json, providerError } from '../_shared/ai.ts'
+import { freeAgentError } from '../lore-master/context.ts'
 import {
   STEP_BUDGET_MS,
   SUMMARY_SCHEMA,
   TRANSCRIPT_SCHEMA,
   attemptMs,
   campaignContext,
+  contextNames,
   canMove,
   canRetryBy,
   chatRecap,
@@ -28,6 +30,7 @@ import {
   parseSummary,
   finishSteps,
   planParts,
+  planRecapAi,
   recorderGone,
   savedSummary,
   sessionTitle,
@@ -35,13 +38,29 @@ import {
   summaryPrompt,
   transcribePrompt,
   transcriptText,
+  type AiProvider,
+  type AiUse,
   type PartResult,
   type RecordingStatus,
 } from './recap.ts'
 
+/** A provider with the key and model a step runs on. */
+interface Ai extends AiUse {
+  key: string
+  model: string
+}
+
+/** OpenAI's transcription model (speech to text, webm up to 25 MB a file). */
+const OPENAI_TRANSCRIBE = 'gpt-transcribe'
+
 const BUCKET = 'campaign-files'
 const API = Deno.env.get('GEMINI_API_BASE') || 'https://generativelanguage.googleapis.com'
 const FREE_MODEL = 'gemini-flash-latest'
+/**
+ * Tried when the model asked for is overloaded or too slow (503s, or 50 s with no answer, as
+ * happens to the flash models on busy days), so a step finishes instead of running out of time.
+ */
+const FALLBACK_MODEL = 'gemini-flash-lite-latest'
 /** A step's claim on the recording; a crashed call frees it after this long. */
 const LOCK_MS = 4 * 60_000
 const TRANSIENT = new Set([500, 502, 503, 504, 529])
@@ -198,23 +217,56 @@ async function generate(
   schema: unknown,
   deadline: number,
 ): Promise<string> {
-  const res = await fetchWithin(
-    `${API}/v1beta/models/${model}:generateContent`,
-    {
-      method: 'POST',
-      headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          maxOutputTokens: 32768,
-          responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } },
-        },
-      }),
-    },
-    deadline,
-    55_000,
-  )
+  const models = model === FALLBACK_MODEL ? [model] : [model, FALLBACK_MODEL]
+  for (const [i, m] of models.entries()) {
+    const last = i === models.length - 1
+    // The first model gets one try and less time, leaving the fallback room inside the step.
+    const res = await fetchWithin(
+      `${API}/v1beta/models/${m}:generateContent`,
+      request(key, system, parts, schema),
+      deadline,
+      last ? 55_000 : 50_000,
+      last ? [2000] : [],
+    )
+    if (!last && TRANSIENT.has(res.status) && attemptMs(deadline, Date.now(), Infinity)) {
+      console.warn(`session-recap: ${m} answered ${res.status}; trying ${FALLBACK_MODEL}`)
+      await res.body?.cancel()
+      continue
+    }
+    return answerText(res)
+  }
+  throw new HttpError(504, TOO_LONG)
+}
+
+/** Gemini's schema dialect is a JSON Schema subset without `additionalProperties`. */
+function forGemini(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(forGemini)
+  if (schema && typeof schema === 'object') {
+    return Object.fromEntries(
+      Object.entries(schema)
+        .filter(([k]) => k !== 'additionalProperties')
+        .map(([k, v]) => [k, forGemini(v)]),
+    )
+  }
+  return schema
+}
+
+function request(key: string, system: string, parts: unknown[], schema: unknown): RequestInit {
+  return {
+    method: 'POST',
+    headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        maxOutputTokens: 32768,
+        responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: forGemini(schema) } },
+      },
+    }),
+  }
+}
+
+async function answerText(res: Response): Promise<string> {
   if (!res.ok) throw providerError('google', res.status, await res.text())
   const data = await res.json()
   const candidate = data?.candidates?.[0]
@@ -241,13 +293,130 @@ async function context(asUser: SupabaseClient, campaignId: string) {
     asUser.from('campaign_npcs').select('name').eq('campaign_id', campaignId).limit(80),
   ])
   if (campaign.error) throw campaign.error
-  return campaignContext({
+  const input = {
     ...(campaign.data as { name: string; system: string; pitch: string | null }),
     heroes: ((roster.data ?? []) as { display_name: string; character_name: string | null }[]).map(
       (r) => ({ player: r.display_name, character: r.character_name }),
     ),
     npcs: ((npcs.data ?? []) as { name: string }[]).map((n) => n.name),
-  })
+  }
+  return { text: campaignContext(input), names: contextNames(input) }
+}
+
+type Ctx = Awaited<ReturnType<typeof context>>
+
+// --- OpenAI and Claude -------------------------------------------------------------------
+
+/** One audio file through OpenAI's speech to text, with the table's names as hints. */
+async function transcribeWithOpenAI(
+  key: string,
+  bytes: Uint8Array,
+  name: string,
+  mime: string,
+  ctx: Ctx,
+  deadline: number,
+): Promise<string> {
+  const form = new FormData()
+  form.append('model', OPENAI_TRANSCRIBE)
+  form.append('file', new Blob([bytes], { type: mime }), name)
+  form.append('prompt', `A tabletop roleplaying game session. ${ctx.text}`.slice(0, 900))
+  for (const k of ctx.names) form.append('keywords[]', k)
+  const res = await fetchWithin(
+    'https://api.openai.com/v1/audio/transcriptions',
+    { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form },
+    deadline,
+    90_000,
+  )
+  if (!res.ok) throw providerError('openai', res.status, await res.text())
+  const data = await res.json()
+  return typeof data?.text === 'string' ? data.text.trim() : ''
+}
+
+/** A JSON answer from ChatGPT (Responses API, strict schema). */
+async function generateWithOpenAI(
+  key: string,
+  model: string,
+  system: string,
+  user: string,
+  schema: unknown,
+  deadline: number,
+): Promise<string> {
+  const res = await fetchWithin(
+    'https://api.openai.com/v1/responses',
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        input: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+        text: { format: { type: 'json_schema', name: 'session_recap', schema, strict: true } },
+      }),
+    },
+    deadline,
+    110_000,
+  )
+  if (!res.ok) throw providerError('openai', res.status, await res.text())
+  const data = await res.json()
+  const parts: { type: string; text?: string }[] = (data?.output ?? [])
+    .filter((o: { type: string }) => o.type === 'message')
+    .flatMap((o: { content?: unknown[] }) => o.content ?? [])
+  if (parts.some((p) => p.type === 'refusal')) {
+    throw new HttpError(422, 'ChatGPT declined to write this recap.')
+  }
+  const text = parts
+    .filter((p) => p.type === 'output_text')
+    .map((p) => p.text ?? '')
+    .join('')
+    .trim()
+  if (!text) throw new HttpError(502, 'ChatGPT returned an empty recap. Try again.')
+  return text
+}
+
+/** A JSON answer from Claude (structured output), within the step's deadline. */
+async function generateWithClaude(
+  key: string,
+  model: string,
+  system: string,
+  user: string,
+  schema: Record<string, unknown>,
+  deadline: number,
+): Promise<string> {
+  const ms = attemptMs(deadline, Date.now(), 120_000)
+  if (!ms) throw new HttpError(504, TOO_LONG)
+  const client = new Anthropic({ apiKey: key, maxRetries: 1, timeout: ms })
+  let response: Anthropic.Beta.BetaMessage
+  try {
+    response = await client.beta.messages.create({
+      model,
+      max_tokens: 16000,
+      // A recap from a transcript: low effort keeps a long session inside the step's time.
+      output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+      // If a safety classifier declines, the API retries on a fallback model in the same call.
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system,
+      messages: [{ role: 'user', content: user }],
+    })
+  } catch (err) {
+    const status = err instanceof Anthropic.APIError ? (err.status ?? 502) : 502
+    throw providerError('anthropic', status, String(err))
+  }
+  if (response.stop_reason === 'refusal') {
+    throw new HttpError(422, 'Claude declined to write this recap.')
+  }
+  if (response.stop_reason === 'max_tokens') {
+    throw new HttpError(502, 'Claude ran out of room writing the recap. Try again.')
+  }
+  const text = response.content
+    .filter((b) => b.type === 'text')
+    .map((b) => (b.type === 'text' ? b.text : ''))
+    .join('')
+    .trim()
+  if (!text) throw new HttpError(502, 'Claude returned an empty recap. Try again.')
+  return text
 }
 
 async function transcribePart(
@@ -257,25 +426,45 @@ async function transcribePart(
   files: string[],
   part: number,
   total: number,
-  key: string,
-  model: string,
-  ctx: string,
+  ai: Ai,
+  ctx: Ctx,
   deadline: number,
 ): Promise<PartResult> {
+  const read = async (name: string) => {
+    beforeDeadline(deadline)
+    const { data, error } = await admin.storage.from(BUCKET).download(`${folder}/${name}`)
+    if (error || !data) throw new HttpError(500, 'A part of the audio could not be read.')
+    return new Uint8Array(await data.arrayBuffer())
+  }
+  console.log(`session-recap: part ${part} transcribed by ${ai.provider} (${ai.source} key)`)
+  if (ai.provider === 'openai') {
+    // Speech to text gives the words without speakers or notes; the summary works from them.
+    const texts = await Promise.all(
+      files.map(async (name) =>
+        transcribeWithOpenAI(
+          ai.key,
+          await read(name),
+          name,
+          mimeForName(name, rec.mime),
+          ctx,
+          deadline,
+        ),
+      ),
+    )
+    return { transcript: texts.filter(Boolean).join('\n'), notes: '' }
+  }
+  const { key, model } = ai
   const uploaded: GeminiFile[] = []
   try {
     for (const name of files) {
-      beforeDeadline(deadline)
-      const { data, error } = await admin.storage.from(BUCKET).download(`${folder}/${name}`)
-      if (error || !data) throw new HttpError(500, 'A part of the audio could not be read.')
-      const bytes = new Uint8Array(await data.arrayBuffer())
+      const bytes = await read(name)
       const label = `${rec.id}-${name}`
       uploaded.push(await uploadFile(key, bytes, mimeForName(name, rec.mime), label, deadline))
     }
     const text = await generate(
       key,
       model,
-      transcribePrompt(ctx, part, total),
+      transcribePrompt(ctx.text, part, total),
       uploaded.map((f) => ({ fileData: { mimeType: f.mimeType, fileUri: f.uri } })),
       TRANSCRIPT_SCHEMA,
       deadline,
@@ -306,13 +495,40 @@ async function deleteAudio(admin: SupabaseClient, rec: Recording, folder: string
   return !flagError
 }
 
+/**
+ * Who the recap Journal entry belongs to: the campaign's GM, not the assistant who recorded
+ * (`gm_id`). A 'gm' entry is read by its author and the GM, so this keeps recaps GM-only.
+ */
+async function campaignGm(admin: SupabaseClient, rec: Recording): Promise<string> {
+  const { data, error } = await admin
+    .from('campaign_members')
+    .select('user_id')
+    .eq('campaign_id', rec.campaign_id)
+    .eq('role', 'gm')
+    .order('joined_at', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  return (data?.user_id as string | undefined) ?? rec.gm_id
+}
+
+const EMPTY_RECAP = {
+  recap: '',
+  events: [],
+  npcs: [],
+  locations: [],
+  loot: [],
+  threads: [],
+  quotes: [],
+  hooks: [],
+}
+
 async function finish(
   admin: SupabaseClient,
   rec: Recording,
   folder: string,
-  key: string,
-  model: string,
-  ctx: string,
+  ai: Ai,
+  ctx: Ctx,
   deadline: number,
 ) {
   const steps = new Set(finishSteps(rec))
@@ -334,18 +550,24 @@ async function finish(
     if (countError) throw countError
     const session = (count ?? 0) + 1
     const input = summaryInput(rec.parts)
-    const answer = await generate(
-      key,
-      model,
-      summaryPrompt(ctx, session, input.fromNotes),
-      [{ text: input.text || '(The recording had no speech.)' }],
-      SUMMARY_SCHEMA,
-      deadline,
-    )
+    const system = summaryPrompt(ctx.text, session, input.fromNotes)
+    const user = input.text || '(The recording had no speech.)'
+    console.log(`session-recap: summary by ${ai.provider} (${ai.source} key)`)
+    // Nothing was said: say so rather than let a model invent a session.
+    const answer = !input.text.replace(/--- Part \d+ ---/g, '').trim()
+      ? JSON.stringify({ ...EMPTY_RECAP, recap: 'No speech was heard in this recording.' })
+      : ai.provider === 'anthropic'
+        ? await generateWithClaude(ai.key, ai.model, system, user, SUMMARY_SCHEMA, deadline)
+        : ai.provider === 'openai'
+          ? await generateWithOpenAI(ai.key, ai.model, system, user, SUMMARY_SCHEMA, deadline)
+          : await generate(ai.key, ai.model, system, [{ text: user }], SUMMARY_SCHEMA, deadline)
     try {
       saved = { session, summary: parseSummary(answer) }
     } catch {
-      throw new HttpError(502, 'Gemini sent back a summary the app could not read. Try again.')
+      throw new HttpError(
+        502,
+        `${LABELS[ai.provider]} sent back a summary the app could not read. Try again.`,
+      )
     }
     await save({ summary: saved })
   }
@@ -354,11 +576,12 @@ async function finish(
 
   let entryId = rec.journal_entry_id
   if (!entryId) {
+    const author = await campaignGm(admin, rec)
     const { data: entry, error: entryError } = await admin
       .from('journal_entries')
       .insert({
         campaign_id: rec.campaign_id,
-        author_id: rec.gm_id,
+        author_id: author,
         section: 'log',
         title,
         body: journalBody(summary),
@@ -448,7 +671,7 @@ Deno.serve(async (req) => {
       .select(COLUMNS)
       .eq('id', body.recordingId)
       .maybeSingle()
-    if (!row) throw new HttpError(403, 'Only the GM can process this recording.')
+    if (!row) throw new HttpError(403, 'Only the GM or an assistant can process this recording.')
     const current = row as Recording
     const folder = `${current.campaign_id}/recordings/${current.id}`
 
@@ -488,35 +711,58 @@ Deno.serve(async (req) => {
       .maybeSingle()
     if (!settings?.ai_enabled) throw new HttpError(403, 'An admin has turned the AI features off.')
 
-    const { data: keyRows, error: keyError } = await admin.rpc('ai_key_for', {
-      p_user: userId,
-      p_provider: 'google',
-    })
-    if (keyError) throw keyError
-    const ownKey = (keyRows as { api_key: string }[] | null)?.[0]?.api_key
+    // The recorder's own AI keys, as Settings → AI providers set them for the whole account.
+    // Whoever presses Make recap or Retry, and whoever's browser runs each step, the recording's
+    // recorder (`gm_id`) pays, so one recap never splits across accounts.
+    const payer = rec.gm_id
+    const whose = payer === userId ? 'Your' : "The recorder's"
+    const { data: keyList, error: keyListError } = await admin
+      .from('user_ai_keys')
+      .select('provider, is_default')
+      .eq('user_id', payer)
+    if (keyListError) throw keyListError
+    const rows = (keyList ?? []) as { provider: AiProvider; is_default: boolean }[]
     const freeKey = Deno.env.get('FREE_AI_GEMINI_KEY') ?? ''
-    const source = pickKeySource({
-      hasOwnKey: !!ownKey,
-      requestedProvider: null,
-      freeEnabled: !!settings.free_ai_enabled,
-      freeKeySet: !!freeKey,
+    const plan = planRecapAi({
+      own: rows.map((r) => r.provider),
+      defaultProvider: rows.find((r) => r.is_default)?.provider ?? null,
+      freeAvailable: !!settings.free_ai_enabled && !!freeKey,
     })
-    if (source === 'none') {
-      throw new HttpError(400, 'Add a Gemini API key in Settings → AI providers first.')
+    if ('error' in plan) {
+      throw new HttpError(
+        400,
+        payer === userId
+          ? plan.error
+          : `A recap runs on the AI keys of whoever recorded it. For them: ${plan.error}`,
+      )
     }
-    const key = source === 'own' ? ownKey! : freeKey
-    const model = source === 'own' ? CHAT_MODELS.google : FREE_MODEL
+    const keyOf = async (use: AiUse): Promise<Ai> => {
+      if (use.source === 'free') return { ...use, key: freeKey, model: FREE_MODEL }
+      const { data, error } = await admin.rpc('ai_key_for', {
+        p_user: payer,
+        p_provider: use.provider,
+      })
+      if (error) throw error
+      const key = (data as { api_key: string }[] | null)?.[0]?.api_key
+      if (!key)
+        throw new HttpError(400, `${whose} ${LABELS[use.provider]} key is missing. Add it again.`)
+      return { ...use, key, model: CHAT_MODELS[use.provider] }
+    }
+    const listenAi = await keyOf(plan.listen)
+    const writeAi = await keyOf(plan.write)
 
-    if (source === 'free' && !rec.free_ai) {
+    if ((listenAi.source === 'free' || writeAi.source === 'free') && !rec.free_ai) {
       const { data: left, error: quotaError } = await admin.rpc('charge_recording_free_ai', {
         p_recording: rec.id,
-        p_user: userId,
+        p_user: payer,
       })
       if (quotaError) throw quotaError
       if ((left as number) < 0) {
         throw new HttpError(
           429,
-          "You've used today's free questions. Add your own Gemini key in Settings → AI providers.",
+          payer === userId
+            ? "You've used today's free questions. Add your own AI key in Settings → AI providers."
+            : "The person who recorded this has used today's free questions. They can add their own AI key in Settings → AI providers.",
         )
       }
       rec.free_ai = true
@@ -526,22 +772,21 @@ Deno.serve(async (req) => {
       .list(folder, { limit: 1000, sortBy: { column: 'name', order: 'asc' } })
     if (listError) throw listError
     const names = (listed ?? []).map((f) => f.name)
-    const plan = planParts(names)
-    if (!plan.length) throw new HttpError(422, 'No audio was uploaded for this recording.')
+    const audioParts = planParts(names)
+    if (!audioParts.length) throw new HttpError(422, 'No audio was uploaded for this recording.')
     const ctx = await context(asUser, rec.campaign_id)
     const done = rec.parts.length
-    const steps = plan.length + 1
+    const steps = audioParts.length + 1
 
-    if (done < plan.length) {
+    if (done < audioParts.length) {
       const part = await transcribePart(
         admin,
         rec,
         folder,
-        plan[done]!,
+        audioParts[done]!,
         done + 1,
-        plan.length,
-        key,
-        model,
+        audioParts.length,
+        listenAi,
         ctx,
         deadline,
       )
@@ -558,7 +803,7 @@ Deno.serve(async (req) => {
       return json({ status: 'processing', done: done + 1, steps })
     }
 
-    const journalEntryId = await finish(admin, rec, folder, key, model, ctx, deadline)
+    const journalEntryId = await finish(admin, rec, folder, writeAi, ctx, deadline)
     return json({ status: 'done', done: steps, steps, journalEntryId })
   } catch (err) {
     const status = err instanceof HttpError ? err.status : 500

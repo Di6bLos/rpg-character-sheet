@@ -25,7 +25,7 @@ const snackbar = useSnackbarStore()
 
 // Next turn and New round pass over slain monsters and dead heroes (not the dying), and
 // heroes who left the encounter (with their summons) until they rejoin.
-const init = useInitiative(campaignId, isGm, {
+const init = useInitiative(campaignId, gmControls, {
   skip: (row) =>
     awayInOrder(row, init.rows.value) ||
     slainInOrder(

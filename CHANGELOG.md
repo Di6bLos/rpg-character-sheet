@@ -9,7 +9,7 @@ The following items were still open in the former feature list; some may need re
 against later work.
 
 - When i rolled highest initiative in an encounter the GM still had to maually make it my turn even tho it said i was "acting"
-- party loot that distributes money evenly to all party members
+- [x] party loot that distributes money evenly to all party members (2026-12-16, Party loot)
 - Make the custom NPC generator a toggle, default closed so the GMs dont get confused when adding monsters
   and make it more obvious to use the library/index first
 - Add the ability to make an NPC an ally when adding creatures
@@ -66,6 +66,104 @@ against later work.
 - [ ] Site redesign (`design/screens/redesign/`), one PR per page after the shell: dashboard,
       campaigns and characters, settings, the 3-pane library, the hero builders, PF2e board
       action tiles, a solo battle screen, then the info-only sheet (play moves to the board).
+
+## 2026-12-16 — Party loot and buying items
+
+- [x] **Journal → Loot**: anyone at the table splits coins and items among the seated heroes they
+      tick. Coins split evenly. What doesn't divide is broken into smaller coins (1 gp = 10 sp =
+      100 cp), and the last few copper go 1 cp each to the heroes with the fewest coins on their
+      saved sheets.
+- [x] Items that don't divide open **Who gets the extras?**: everyone gets the even share, and
+      you tick who gets each leftover. Unticked leftovers go to the **party stash**, which can be
+      split later or topped up with **Put it all in the stash**. The GM and assistants can
+      remove things from the stash.
+- [x] Item names autocomplete from the system's books, so a catalog item reaches the sheet with
+      its numbers (PF2e Bulk, runes, healing…).
+- [x] Each share waits until the hero's sheet or board is open (`hero_loot`, `useHeroLoot`). The
+      coins are added and items stack with ones of the same name. The Journal shows **Past
+      splits** with what each hero got, whether it has reached their sheet, and a line in party
+      chat.
+- [x] The desktop sheet puts the inventory at the top of the middle column (vitals | inventory,
+      abilities and skills | story and spells).
+- [x] **Buying from the inventory** (all three systems): adding a book item with a price, or a
+      hand-written one with the new **Price** field, asks **Buy for X** (paying makes change) or
+      **It was free**. Buy is off when the coins are short. PF2e's "Pay from your coins" checkbox
+      is gone.
+- Migration `20261216150000_party_loot.sql` (`party_stash`, `hero_loot`, `share_loot`,
+  `stash_change`). Applied to the hosted project.
+
+## 2026-12-16 — Assistant GMs
+
+- [x] The GM can make any player an **Assistant** (Table → Assistant switch, with a help tip).
+      Site moderators and admins seated in a campaign assist without being picked; their switch
+      is locked on.
+- [x] Assistants open the GM console for Battle and NPCs. Their Journal and Maps tabs go to the
+      player board, and they have no Table. The campaign menu says "Assisting the GM" and
+      switches between **Assist the GM** and **Play my hero**, so they keep playing their hero.
+- [x] From the console they run initiative, turns and rounds (Next turn, New round, Undo, Add
+      party, Sync summons, initiative mode), change monster and hero HP and conditions, create
+      and edit campaign NPCs (and add pool NPCs from the Library), and flip "Share dice with the
+      table" (`set_campaign_share_dice`). Their console rolls stay private, like the GM's.
+- [x] Chat messages have a ⋯ **Delete message**: your own messages; anyone's for the GM; for an
+      assistant, the messages they can read except the GM's.
+- [x] Assistant tag on the party cards.
+- [x] `20261216120000_campaign_assistants.sql`: `campaign_members.assistant`,
+      `private.can_assist_campaign`, `set_member_assistant`, `set_campaign_share_dice`. The
+      encounter, combatant, campaign NPC, hero HP and hero condition policies, and
+      `messages_delete`, are widened to assistants. `campaign_initiative`,
+      `campaign_creature_armor`, `gm_set_hero_condition` and `gm_set_hero_persistent` are
+      rewritten from their live definitions. Hidden journal entries and images, invites, roles,
+      campaign settings and the Scribe's GM context stay GM-only.
+- [x] Local seed: wren assists at Test Table.
+- [x] Review fixes (Evan's review of #147):
+  - A recap runs on the recorder's AI keys and free questions, whoever presses Make recap or
+    Retry, so one recap never splits across accounts.
+  - Assistants delete only chat messages they can read, and never the GM's
+    (`20261216140000_assistant_chat_delete.sql`); the chat hides Delete to match.
+  - `tests/assistantAccess.test.ts` fails if a later migration recreates an assist RPC or
+    policy without `can_assist_campaign`.
+- [x] Applied `20261216140000_assistant_chat_delete.sql` to the hosted project and redeployed
+      `session-recap` (2026-12-16).
+- [x] Applied `20261216120000_campaign_assistants.sql` to the hosted project (2026-12-16).
+- [x] Released `stage` to `main` (#148) and applied
+      `20261211130004_bestiary_portraits_5e_pf2e.sql` to the hosted project once production
+      served its images (2026-12-16): 863 5e and PF2e pool monsters now have portraits.
+- [x] Assistants record sessions too (`20261216130000_assistant_recorder.sql`). The
+      `session_recordings` rules and the `recordings/` storage rules are widened to
+      `can_assist_campaign`; the "● Recording" sign and the consent note go through
+      `set_campaign_recording` and `confirm_recording_notice`. `session-recap` writes the recap
+      entry as the campaign's GM, so it stays GM-only, and runs on the recorder's Gemini key.
+      The assistant's dialog explains this and shows "In the GM's Journal" in place of Open
+      recap.
+- [x] Leaving the campaign no longer stops a recording. The recorder now lives in `app.vue`
+      and stays on its campaign until Stop. Away from that board, the app bar shows a
+      "● Recording 12:04 · Test Table" chip that links back to the console and has Stop, so
+      the GM can check a sheet, the dashboard or the Library mid-session. Signing out still
+      stops it, and closing the tab still asks first.
+- [x] A recap no longer fails when Gemini is overloaded. When the model answers 503 or gives
+      nothing for 50 s, as `gemini-flash-latest` did today (52 s to say "ok"), `session-recap`
+      asks `gemini-flash-lite-latest` within the same step.
+- [x] Session recaps run on the recorder's own AI keys (Settings → AI providers), as the Scribe
+      does. The audio is transcribed first, then the default provider writes the recap from
+      the text, so Claude can write recaps. Claude can't take audio, so transcription uses the
+      account's ChatGPT key (`gpt-transcribe`, with the table's names as hints) or its Gemini
+      key, and the free Gemini key only when the account has neither. A recording with no
+      speech gets "No speech was heard" rather than an invented session. The recorder dialog
+      and Settings say this.
+- [ ] Try a Claude-written recap with a working Claude key. The local `player` account's
+      saved key was rejected; the step reached Claude, and Gemini transcribed fine.
+- [x] Applied `20261212120000_session_recordings.sql` and `20261216130000_assistant_recorder.sql`
+      to the hosted project (dry run first, then one transaction with their history rows), and
+      deployed `session-recap` (2026-12-16).
+- [x] A full recap ran locally: two steps, the GM's "Session 1 recap" entry, audio deleted.
+      A stack started before #142 answers 404 for `session-recap` ("Edge Function returned a
+      non-2xx status code"); `supabase stop && supabase start` keeps the data and serves it.
+
+## 2026-12-16 — No automatic Claude review on PRs
+
+- Removed `.github/workflows/claude-code-review.yml`, which started a Claude review on every
+  pull request. The Claude GitHub app was taken off the repo, so the job could only fail. The
+  workflow is also disabled in GitHub, so branches that still have the file don't run it.
 
 ## 2026-12-15 — dev:local applies new migrations
 

@@ -28,6 +28,11 @@ const emit = defineEmits<{ open: [characterId: string] }>()
 
 const auth = useAuthStore()
 const right = useBattleRight()
+const board = useCampaignBoardOptional()
+/** Players who help the GM run the table (assistants and seated site staff). */
+function assists(userId: string) {
+  return !!board?.campaign.value?.assistants.some((a) => a.userId === userId)
+}
 const features = useBattleFeatures()
 
 const heroes = computed(() =>
@@ -225,6 +230,12 @@ function label(r: RosterEntry): string {
             <span class="pc__name">
               <span class="pc__label">{{ r.character_name ?? r.display_name }}</span>
               <span v-if="r.character_id === actingCharacterId" class="pc__tag">Acting</span>
+              <span
+                v-if="assists(r.user_id)"
+                class="pc__tag pc__tag--assist"
+                title="Helps the GM run the table"
+                >Assistant</span
+              >
             </span>
             <span class="pc__sub">
               <span class="pc__text">{{ sub(r) }}</span>
@@ -425,6 +436,12 @@ function label(r: RosterEntry): string {
   text-transform: uppercase;
   background: var(--accent);
   color: var(--on-accent);
+}
+
+.pc__tag--assist {
+  background: transparent;
+  color: var(--page-muted);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .pc__sub {

@@ -15,6 +15,7 @@ import { availableSummons } from '~/utils/nimbleSummons'
 const { draft, canEdit, say } = useSheet<NimbleSheet>()
 useHeroEffects()
 useHeroHpChanges()
+useHeroLoot()
 useHeroConditionChanges()
 const sheet = computed(() => draft.value.sheet)
 

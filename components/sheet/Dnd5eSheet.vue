@@ -14,6 +14,7 @@ import { classLine, heroClasses, isDead, saveRow } from '~/utils/dnd5ePlay'
 
 const { draft, canEdit } = useSheet<Dnd5eSheet>()
 useHeroHpChanges()
+useHeroLoot()
 useHeroConditionChanges()
 useHeroEffects()
 const sheetApi = provideDnd5eSheet()

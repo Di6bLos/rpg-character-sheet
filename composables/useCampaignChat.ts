@@ -182,6 +182,17 @@ export function useCampaignChat(campaignId: Ref<string>) {
     }
   }
 
+  /** Deletes a message: your own, or anyone's for the GM and assistants (`messages_delete`). */
+  async function remove(id: string): Promise<boolean> {
+    const { error } = await supabase.from('messages').delete().eq('id', id)
+    if (error) {
+      snackbar.error(error, 'Could not delete the message')
+      return false
+    }
+    messages.value = messages.value.filter((m) => m.id !== id)
+    return true
+  }
+
   async function init() {
     lastRead.value = {}
     await load()
@@ -220,6 +231,7 @@ export function useCampaignChat(campaignId: Ref<string>) {
     totalUnread,
     open,
     send,
+    remove,
     markRead,
     setVisible,
   }

@@ -9,8 +9,9 @@ import { formatElapsed } from '~/utils/sessionRecording'
 defineProps<{ compact?: boolean }>()
 
 const rec = useSessionRecorder()
-const { gmControls } = useCampaignBoard()
 const open = ref(false)
+/** The recorder's controls for this board (off while it records another campaign). */
+const controls = computed(() => !!rec?.gmControls.value && !rec.elsewhere.value)
 
 const busy = computed(
   () => rec?.recordings.value.filter((r) => r.status === 'processing').length ?? 0,
@@ -19,14 +20,28 @@ const running = computed(() => rec?.state.value === 'recording' || rec?.state.va
 watch(
   () => rec?.state.value,
   (state) => {
-    if (state === 'unsent') open.value = true
+    if (state === 'unsent' && controls.value) open.value = true
   },
+  { immediate: true },
 )
 </script>
 
 <template>
   <template v-if="rec">
-    <template v-if="gmControls">
+    <!-- Recording another campaign: a chip back to it, no controls here. -->
+    <NuxtLink
+      v-if="rec.elsewhere.value"
+      :to="`/campaigns/${rec.campaignId.value}/gm/battle`"
+      class="rec rec--live"
+      :class="{ 'rec--compact': compact }"
+      :title="`Recording ${rec.campaign.value?.name ?? 'another campaign'}: open it`"
+      :aria-label="`Recording ${rec.campaign.value?.name ?? 'another campaign'}, ${formatElapsed(rec.elapsedMs.value)}: open it`"
+    >
+      <span class="rec__dot" :class="{ 'rec__dot--paused': rec.state.value === 'paused' }" />
+      <span class="rec__time">{{ formatElapsed(rec.elapsedMs.value) }}</span>
+      <span v-if="!compact">{{ rec.campaign.value?.name }}</span>
+    </NuxtLink>
+    <template v-else-if="controls">
       <button
         type="button"
         class="rec"
@@ -78,6 +93,7 @@ watch(
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
+  text-decoration: none;
 
   &:focus-visible {
     outline: 2px solid var(--accent);

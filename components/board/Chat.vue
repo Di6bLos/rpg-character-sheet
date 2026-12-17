@@ -10,6 +10,20 @@ const props = defineProps<{ roster: RosterEntry[] }>()
 
 const auth = useAuthStore()
 const chat = useBoardChat()
+const board = useCampaignBoardOptional()
+/** The table's GMs, whose messages an assistant may not delete. */
+const gmIds = computed(
+  () => new Set(props.roster.filter((r) => r.role === 'gm').map((r) => r.user_id)),
+)
+/**
+ * Your own messages; anyone's for the GM; for an assistant, the ones they can read except the
+ * GM's (junk clean-up). Mirrors the `messages_delete` policy. The chat only lists messages
+ * you can read, so that part needs no check here.
+ */
+function canRemove(m: Message) {
+  if (m.sender_id === auth.userId || board?.isGm.value) return true
+  return !!board?.canAssist.value && !gmIds.value.has(m.sender_id)
+}
 const draft = ref('')
 const canMessage = computed(() => auth.can('can_send_messages'))
 const showActions = computed({
@@ -207,6 +221,21 @@ onBeforeUnmount(() => chat.setVisible(false))
             >
             <span class="chat__bubble">{{ m.body }}</span>
           </div>
+          <UiMenu
+            v-if="canRemove(m)"
+            v-slot="{ close }"
+            :label="`More for the message from ${m.sender_id === auth.userId ? 'you' : who(m.sender_id)}`"
+            class="chat__more"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              class="umenu__item"
+              @click="(close(), chat.remove(m.id))"
+            >
+              Delete message
+            </button>
+          </UiMenu>
         </li>
       </template>
       <li v-if="!chat.inThread.value.length" class="chat__empty">No messages here yet.</li>
@@ -376,6 +405,16 @@ onBeforeUnmount(() => chat.setVisible(false))
     &.is-me {
       justify-content: flex-end;
     }
+  }
+}
+
+.chat__more {
+  align-self: center;
+  opacity: 0.55;
+
+  li:hover &,
+  &:focus-within {
+    opacity: 1;
   }
 }
 

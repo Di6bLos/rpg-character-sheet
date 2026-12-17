@@ -108,20 +108,32 @@ const rows = computed(() =>
 )
 
 const picking = ref(false)
+const buy = useBuyConfirm()
 function added(item: InventoryItem, cost: number) {
-  if (cost && !pay(sheet.value, cost)) return run('Not enough coins.')
-  sheet.value.inventory.push(item)
   const n = item.pf2e?.count ?? 1
-  run(`Added ${n > 1 ? `${n} × ` : ''}${item.name}${cost ? ` for ${priceLabel(cost)}` : ''}.`)
+  const what = `${n > 1 ? `${n} × ` : ''}${item.name}`
+  buy.ask(what, cost, (paid) => {
+    if (!canEdit.value) return
+    if (paid && !pay(sheet.value, cost)) return run('Not enough coins.')
+    sheet.value.inventory.push(item)
+    run(`Added ${what}${paid ? ` for ${priceLabel(cost)}` : cost ? ' (free)' : ''}.`)
+  })
 }
 
 const newName = ref('')
 const newBulk = ref('L')
+const newPrice = ref(0)
 function addByName() {
   const name = newName.value.trim()
   if (!name || !canEdit.value) return
-  sheet.value.inventory.push({ name, qty: newBulk.value || '—' })
+  const qty = newBulk.value || '—'
+  const cost = newPrice.value
+  added(
+    { name, qty, ...(cost ? { pf2e: { ...itemState({ name, qty }), price: cost } } : {}) },
+    cost,
+  )
   newName.value = ''
+  newPrice.value = 0
 }
 
 function step(i: number, by: number) {
@@ -543,6 +555,7 @@ const activationLine = (a: NonNullable<InventoryItem['pf2e']>['activations']) =>
             <span class="caps">Bulk</span>
             <input id="pf-inv-bulk" v-model="newBulk" class="input" maxlength="4" />
           </label>
+          <SheetPriceInput id="pf-inv-price" v-model="newPrice" system="pf2e" />
           <button type="submit" class="btn btn--ghost btn--sm" :disabled="!newName.trim()">
             Add<span class="sr-only"> {{ newName.trim() || 'item' }}</span>
           </button>
@@ -581,12 +594,14 @@ const activationLine = (a: NonNullable<InventoryItem['pf2e']>['activations']) =>
       />
     </div>
 
-    <Pf2eItemPicker
-      v-if="canEdit"
-      v-model="picking"
-      :level="level"
-      :coins-cp="coinsCp"
-      @add="added"
+    <Pf2eItemPicker v-if="canEdit" v-model="picking" :level="level" @add="added" />
+    <SheetBuyDialog
+      v-model="buy.open.value"
+      system="pf2e"
+      :coins="sheet.coins"
+      :what="buy.what.value"
+      :price-cp="buy.priceCp.value"
+      @confirm="buy.confirm"
     />
     <Pf2eRuneEtch
       v-if="etching !== null && sheet.inventory[etching]"
@@ -817,6 +832,7 @@ const activationLine = (a: NonNullable<InventoryItem['pf2e']>['activations']) =>
 
 .add__name {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
 

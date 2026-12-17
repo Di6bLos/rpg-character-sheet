@@ -3,7 +3,8 @@
 // 48px on desktop, 56px on tablets (44px targets), 52px on phones. Desktop: the logo and
 // wordmark, the sections as pills, the page's controls (AppBarSection), the account menu.
 // Tablet: the logo's mark alone. Phone: the logo or the page's title (AppBarTitle) and the
-// page's controls; the sections and the account live in the bottom nav there.
+// page's controls; the sections and the account live in the bottom nav there. A session
+// recording running away from its campaign's board shows as AppRecordingChip.
 import { APP_LINKS, navCurrent } from '~/utils/appNav'
 
 const route = useRoute()
@@ -27,6 +28,7 @@ const phone = computed(() => layout.value === 'phone')
       >
     </nav>
     <div id="app-bar-section" class="abar__section" />
+    <AppRecordingChip :compact="phone" />
     <AppAccountMenu v-if="!phone" :size="layout === 'tablet' ? 40 : 36" />
   </header>
 </template>

@@ -13,6 +13,26 @@ const { campaign, campaignId, roster } = useCampaignBoard()
 
 const players = computed(() => roster.value.filter((r) => r.user_id !== auth.userId))
 
+// --- Assistants -------------------------------------------------------------------
+/** A player the GM picked (`assistant`), or site staff, who assist without being picked. */
+function assistOf(userId: string) {
+  return campaign.value?.assistants.find((a) => a.userId === userId) ?? null
+}
+const savingAssist = ref<string | null>(null)
+async function setAssist(r: RosterEntry, on: boolean) {
+  savingAssist.value = r.user_id
+  try {
+    await store.setAssistant(campaignId.value, r.user_id, on)
+    snackbar.show(
+      on ? `${r.display_name} can now help run the table` : `${r.display_name} no longer assists`,
+    )
+  } catch (err) {
+    snackbar.error(err, 'Could not change the assistant')
+  } finally {
+    savingAssist.value = null
+  }
+}
+
 // --- Invites --------------------------------------------------------------------
 const inviteDraft = ref('')
 const inviting = ref(false)
@@ -148,7 +168,7 @@ async function confirmDeleteCampaign() {
       role="region"
       aria-label="Players, scroll sideways for more"
     >
-      <table class="table" style="min-width: 680px; font-size: 14px">
+      <table class="table" style="min-width: 780px; font-size: 14px">
         <thead>
           <tr>
             <th scope="col" style="padding-left: 20px">Character</th>
@@ -156,6 +176,14 @@ async function confirmDeleteCampaign() {
             <th scope="col">Class · level</th>
             <th scope="col">HP</th>
             <th scope="col">AC</th>
+            <th scope="col">
+              <span class="title-help"
+                >Assistant
+                <UiHelp
+                  label="Assistant"
+                  text="Assistants help you run the table from the GM console: initiative, turns and rounds, monster and hero HP, conditions, campaign NPCs, sharing dice and removing chat messages. Hidden journal entries and images, invites and these settings stay yours. Site moderators assist at any table they sit at."
+              /></span>
+            </th>
             <th scope="col" style="text-align: right; padding-right: 20px">Actions</th>
           </tr>
         </thead>
@@ -180,6 +208,22 @@ async function confirmDeleteCampaign() {
             <td>
               {{ heroArmor(r.summary?.ac, r.summary?.conditions, r.character_level) ?? '—' }}
             </td>
+            <td>
+              <UiSwitch
+                v-if="r.role === 'player'"
+                :model-value="!!assistOf(r.user_id)"
+                :label="
+                  assistOf(r.user_id)?.staff
+                    ? `${r.display_name} assists as site staff`
+                    : `${r.display_name} assists the GM`
+                "
+                hide-label
+                small
+                :disabled="!!assistOf(r.user_id)?.staff || savingAssist === r.user_id"
+                @update:model-value="setAssist(r, $event)"
+              />
+              <span v-if="assistOf(r.user_id)?.staff" class="small muted"> Staff</span>
+            </td>
             <td style="padding-right: 20px">
               <div class="row" style="justify-content: flex-end; gap: 8px; flex-wrap: nowrap">
                 <NuxtLink
@@ -201,7 +245,7 @@ async function confirmDeleteCampaign() {
             </td>
           </tr>
           <tr v-if="!players.length">
-            <td colspan="6" class="muted" style="padding: 20px">
+            <td colspan="7" class="muted" style="padding: 20px">
               No players yet. Invite someone by email or username, or share the invite link.
             </td>
           </tr>

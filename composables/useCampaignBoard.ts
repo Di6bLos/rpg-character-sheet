@@ -16,7 +16,15 @@ export interface CampaignBoardContext {
   campaign: ComputedRef<MyCampaign | null>
   /** The signed-in user runs this campaign. */
   isGm: ComputedRef<boolean>
-  /** GM controls are showing (the console; GMs never stay on the player board). */
+  /**
+   * The signed-in user helps run the table: the GM, an assistant the GM picked, or site staff
+   * seated here (`campaignPowers`). Story secrets, invites and settings stay `isGm`.
+   */
+  canAssist: ComputedRef<boolean>
+  /**
+   * The encounter controls are showing: the console, for the GM or an assistant (GMs never
+   * stay on the player board; an assistant switches between it and the console).
+   */
   gmControls: ComputedRef<boolean>
   roster: Ref<RosterEntry[]>
   reloadRoster: () => Promise<void>
@@ -44,7 +52,8 @@ export function provideCampaignBoard(mode: BoardMode): CampaignBoardContext & {
   const campaignId = computed(() => String(route.params.id))
   const campaign = computed(() => store.byId(campaignId.value))
   const isGm = computed(() => campaign.value?.myRole === 'gm')
-  const gmControls = computed(() => isGm.value && mode === 'console')
+  const canAssist = computed(() => isGm.value || !!campaign.value?.myAssist)
+  const gmControls = computed(() => canAssist.value && mode === 'console')
   const roster = ref<RosterEntry[]>([])
   const loading = ref(true)
   const base = computed(
@@ -111,6 +120,7 @@ export function provideCampaignBoard(mode: BoardMode): CampaignBoardContext & {
     campaignId,
     campaign,
     isGm,
+    canAssist,
     gmControls,
     roster,
     reloadRoster,
