@@ -232,3 +232,12 @@ describe('Commander: Orders and Weapon Mastery', () => {
     expect(c.counters[0]!.label).toBe('per turn')
   })
 })
+
+describe('Commander: Initiative reminders', () => {
+  it('Move it! Move it! is reminded once', () => {
+    const sheet = hero('commander', 2, 0, ['Move it! Move it!'])
+    sheet.inEncounter = true
+    const said = rollInitiative(sheet, 2, faces(20, 4, 14))
+    expect(said.split('Move it! Move it!:').length - 1).toBe(1)
+  })
+})

@@ -1787,7 +1787,7 @@ export function spendInitiativeShift(sheet: NimbleSheet): void {
 }
 
 const REMINDER =
-  /\bWhen you roll Initiative(?: or [^,]+)?,? (?:you may )?(?!regain\b|gain (?:STR|DEX|INT|WIL)\b|give yourself and an ally advantage)([^.]+)\./
+  /\bWhen you roll Initiative(?: or [^,]+)?,? (?:you may )?(?!(?:you may )?(?:regain\b|gain (?:STR|DEX|INT|WIL)\b|give yourself and an ally advantage))([^.]+)\./
 
 function initiativeReminders(sheet: NimbleSheet): string {
   const lines = sheet.abilities.flatMap((a) => {
