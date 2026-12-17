@@ -30,6 +30,8 @@ export interface DevPartyMember {
   displayName: string
   handle: string
   hero: { name: string; classSlug: string }
+  /** Assists the GM at Test Table (`campaign_members.assistant`). */
+  assistant?: boolean
 }
 
 export const DEV_PARTY: DevPartyMember[] = [
@@ -44,6 +46,7 @@ export const DEV_PARTY: DevPartyMember[] = [
     displayName: 'wren',
     handle: 'wren',
     hero: { name: 'Wren', classSlug: 'hunter' },
+    assistant: true,
   },
   {
     email: 'thorne@test.local',

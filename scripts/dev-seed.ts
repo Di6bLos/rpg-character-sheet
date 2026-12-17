@@ -1,7 +1,8 @@
 // Seeds the LOCAL Supabase stack with fixed test data, safely re-runnable:
 //   - admin@test.local (site admin), gm@test.local, player@test.local; password in utils/devAccounts
 //   - Nimble campaign "Test Table" run by the GM, with the player's level 7 Mage seated
-//   - five more players (DEV_PARTY in utils/devAccounts) seated there with level 5 heroes
+//   - five more players (DEV_PARTY in utils/devAccounts) seated there with level 5 heroes;
+//     wren assists the GM
 //   - a level 7 hero of every Nimble class for the player, named for its class: one they already
 //     have of that class is renamed and levelled up to 7 rather than made again
 //   - "Test Table 5e" (level 3 Fighter "Corin") and "Test Table PF2e" (level 3 Rogue "Mira"), each
@@ -331,6 +332,13 @@ export async function seedLocal(stack: LocalStack, opts: { reset?: boolean } = {
     )
     const hero = { ...member.hero, level: PARTY_LEVEL }
     await seatHero(db, campaign.id, userId, hero, reset, () => buildHero(hero))
+    // Wren helps the GM run Test Table (initiative, HP, NPCs) from the GM console.
+    const { error: assistError } = await db
+      .from('campaign_members')
+      .update({ assistant: !!member.assistant })
+      .eq('campaign_id', campaign.id)
+      .eq('user_id', userId)
+    if (assistError) throw assistError
   }
 
   // The 5e and PF2e tables: found by name and system, so a re-run adds nothing.

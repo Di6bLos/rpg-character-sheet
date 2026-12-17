@@ -51,3 +51,28 @@ export function seatsToFill(list: SeatInput[]): SeatRow[] {
   }
   return out
 }
+
+export interface MemberPowersInput {
+  /** The member's campaign role. */
+  role: 'gm' | 'player'
+  /** The GM made them an assistant (`campaign_members.assistant`). */
+  assistant?: boolean | null
+  /** Their site role; staff (admin, moderator) assist in every campaign they belong to. */
+  siteRole?: 'admin' | 'moderator' | 'member' | null
+}
+
+export interface MemberPowers {
+  /** Runs the campaign: settings, invites, roles, story secrets. */
+  gm: boolean
+  /** Helps run the table: initiative, turns, HP, conditions, campaign NPCs, the recorder. */
+  assist: boolean
+  /** Assists because of their site role, not the GM's choice (the switch is locked on). */
+  staff: boolean
+}
+
+/** What a member may do at the table; the client copy of `private.can_assist_campaign`. */
+export function campaignPowers(m: MemberPowersInput): MemberPowers {
+  const gm = m.role === 'gm'
+  const staff = !gm && (m.siteRole === 'admin' || m.siteRole === 'moderator')
+  return { gm, assist: gm || staff || (m.role === 'player' && !!m.assistant), staff }
+}

@@ -9,6 +9,8 @@ export interface BoardTab {
   label: string
   /** Unread party-chat messages (on the Battle tab, where the chat lives); 0 hides the badge. */
   badge: number
+  /** Where the tab goes: this frame's section, or the board's for an assistant's story tabs. */
+  to: string
 }
 
 export interface BoardNav {
@@ -38,7 +40,7 @@ export function provideBoardNav(): BoardNav {
   const store = useCampaignStore()
   const characters = useCharacterStore()
   const snackbar = useSnackbarStore()
-  const { mode, campaign, campaignId, base, reloadRoster } = useCampaignBoard()
+  const { mode, campaign, campaignId, base, isGm, reloadRoster } = useCampaignBoard()
   const chat = useBoardChat()
 
   const meta = computed(() => {
@@ -55,16 +57,23 @@ export function provideBoardNav(): BoardNav {
   })
 
   const switchable = computed(() =>
-    mode === 'console' ? store.campaigns.filter((c) => c.myRole === 'gm') : store.campaigns,
+    mode === 'console'
+      ? store.campaigns.filter((c) => c.myRole === 'gm' || c.myAssist)
+      : store.campaigns,
   )
 
   const tabs = computed(() => {
+    // An assistant's console holds the encounter tools only: the Journal and Maps (hidden
+    // entries and images are the GM's) open on the player board.
+    const story =
+      mode === 'console' && !isGm.value ? `/campaigns/${campaignId.value}/board` : base.value
     const list: BoardTab[] = [
-      { id: 'battle', label: 'Battle', badge: chat.totalUnread.value },
-      { id: 'journal', label: 'Journal', badge: 0 },
-      { id: 'maps', label: 'Maps & images', badge: 0 },
+      { id: 'battle', label: 'Battle', badge: chat.totalUnread.value, to: `${base.value}/battle` },
+      { id: 'journal', label: 'Journal', badge: 0, to: `${story}/journal` },
+      { id: 'maps', label: 'Maps & images', badge: 0, to: `${story}/maps` },
     ]
-    if (mode === 'console') list.push({ id: 'npcs', label: 'NPCs', badge: 0 })
+    if (mode === 'console')
+      list.push({ id: 'npcs', label: 'NPCs', badge: 0, to: `${base.value}/npcs` })
     return list
   })
 
@@ -72,11 +81,14 @@ export function provideBoardNav(): BoardNav {
     return route.path === `${base.value}/${id}` || route.path.startsWith(`${base.value}/${id}/`)
   }
 
-  /** Same tab in another campaign: its console if you run it, its board if you play in it. */
+  /**
+   * Same tab in another campaign: its console if you run it (or assist there, from the
+   * console), its board if you play in it.
+   */
   function switchTo(id: string) {
     const current = tabs.value.find((t) => isCurrent(t.id))?.id ?? 'battle'
     const target = store.byId(id)
-    const gm = target?.myRole === 'gm'
+    const gm = target?.myRole === 'gm' || (mode === 'console' && !!target?.myAssist)
     const tab = !gm && current === 'npcs' ? 'battle' : current
     return `/campaigns/${id}/${gm ? 'gm' : 'board'}/${tab}`
   }

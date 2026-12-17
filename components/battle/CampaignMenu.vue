@@ -7,16 +7,26 @@ import { systemLabel } from '~/utils/systems'
 
 const emit = defineEmits<{ navigate: [] }>()
 
-const { campaign, isGm, gmControls } = useCampaignBoard()
+const { campaign, campaignId, isGm, canAssist, gmControls } = useCampaignBoard()
 const { meta, switchable, switchTo, myOptions, seat } = useBoardNav()
 const { touch } = useBoardLayout()
 </script>
 
 <template>
   <div class="bar__meta">
-    <span class="bar__eyebrow">{{ gmControls ? 'GM console' : 'Campaign board' }}</span>
+    <span class="bar__eyebrow">{{
+      gmControls ? (isGm ? 'GM console' : 'Assisting the GM') : 'Campaign board'
+    }}</span>
     <span class="small muted">{{ meta }}</span>
   </div>
+  <!-- An assistant moves between their hero's board and the GM's encounter tools. -->
+  <NuxtLink
+    v-if="campaign && canAssist && !isGm"
+    class="btn btn--ghost btn--sm bar__assist"
+    :to="`/campaigns/${campaignId}/${gmControls ? 'board' : 'gm'}/battle`"
+    @click="emit('navigate')"
+    >{{ gmControls ? 'Play my hero' : 'Assist the GM' }}</NuxtLink
+  >
   <nav
     v-if="campaign && switchable.length > 1"
     aria-label="Campaign"
@@ -48,6 +58,10 @@ const { touch } = useBoardLayout()
 </template>
 
 <style scoped lang="scss">
+.bar__assist {
+  align-self: flex-start;
+}
+
 .bar__meta {
   display: flex;
   flex-direction: column;

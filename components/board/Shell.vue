@@ -7,7 +7,7 @@
 // bar: BattlePhoneBar takes the app's place (its campaign menu holds the sections and
 // account items), and the app's bottom nav stays off Battle.
 // It also shares the dice tray with the table (`useBattleDiceShare`) and holds the session
-// recorder (`provideSessionRecorder`), so a recording keeps running across the tabs.
+// recorder's bar button reads the app-wide recorder (`provideSessionRecorder` in app.vue).
 import { systemLabel } from '~/utils/systems'
 import type { PhoneRole } from '~/utils/boardLayout'
 
@@ -24,7 +24,6 @@ const role = computed<PhoneRole>(() =>
 )
 // Dice rolled at this board show on everyone's screen, whichever tab they're on.
 useBattleDiceShare()
-provideSessionRecorder()
 </script>
 
 <template>

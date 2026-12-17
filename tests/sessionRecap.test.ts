@@ -20,10 +20,13 @@ import {
   transcribePrompt,
   transcriptText,
   type RecapSummary,
+  contextNames,
+  planRecapAi,
 } from '~/supabase/functions/session-recap/recap'
 import {
   EXPIRED_AUDIO,
   KEEP_FAILED_MS,
+  campaignOfPath,
   chunkPath,
   cleanupFilter,
   expired,
@@ -308,5 +311,103 @@ describe('finishing a recording', () => {
     expect(savedSummary(null)).toBeNull()
     expect(savedSummary({ session: '3', summary })).toBeNull()
     expect(savedSummary({ session: 3, summary: {} })).toBeNull()
+  })
+})
+
+describe('campaignOfPath', () => {
+  it('reads the board and the console of a campaign', () => {
+    expect(campaignOfPath('/campaigns/abc/board/battle')).toEqual({ id: 'abc', console: false })
+    expect(campaignOfPath('/campaigns/abc/gm')).toEqual({ id: 'abc', console: true })
+    expect(campaignOfPath('/campaigns/abc/gm/journal/log')).toEqual({ id: 'abc', console: true })
+  })
+  it('is null off a campaign board', () => {
+    expect(campaignOfPath('/dashboard')).toBeNull()
+    expect(campaignOfPath('/campaigns')).toBeNull()
+    expect(campaignOfPath('/campaigns/abc/gmail')).toBeNull()
+    expect(campaignOfPath('/character/abc')).toBeNull()
+  })
+})
+
+describe('planRecapAi', () => {
+  const free = { freeAvailable: true }
+  it('transcribes with another key when Claude writes', () => {
+    expect(
+      planRecapAi({ own: ['anthropic', 'openai'], defaultProvider: 'anthropic', ...free }),
+    ).toEqual({
+      listen: { provider: 'openai', source: 'own' },
+      write: { provider: 'anthropic', source: 'own' },
+    })
+    expect(
+      planRecapAi({ own: ['anthropic', 'google'], defaultProvider: 'anthropic', ...free }),
+    ).toEqual({
+      listen: { provider: 'google', source: 'own' },
+      write: { provider: 'anthropic', source: 'own' },
+    })
+  })
+  it('falls back to the free key to listen only when the account has no audio key', () => {
+    expect(planRecapAi({ own: ['anthropic'], defaultProvider: 'anthropic', ...free })).toEqual({
+      listen: { provider: 'google', source: 'free' },
+      write: { provider: 'anthropic', source: 'own' },
+    })
+    const none = planRecapAi({
+      own: ['anthropic'],
+      defaultProvider: 'anthropic',
+      freeAvailable: false,
+    })
+    expect('error' in none && none.error).toMatch(/can't listen to audio/)
+  })
+  it('uses one provider for both when the default takes audio', () => {
+    expect(
+      planRecapAi({ own: ['openai', 'anthropic'], defaultProvider: 'openai', ...free }),
+    ).toEqual({
+      listen: { provider: 'openai', source: 'own' },
+      write: { provider: 'openai', source: 'own' },
+    })
+  })
+  it('runs on the free key without keys, and asks for one when that is off', () => {
+    expect(planRecapAi({ own: [], defaultProvider: null, ...free })).toEqual({
+      listen: { provider: 'google', source: 'free' },
+      write: { provider: 'google', source: 'free' },
+    })
+    const none = planRecapAi({ own: [], defaultProvider: null, freeAvailable: false })
+    expect('error' in none && none.error).toMatch(/Add an API key/)
+  })
+  it('picks a key when none is marked default', () => {
+    const plan = planRecapAi({
+      own: ['google', 'anthropic'],
+      defaultProvider: null,
+      freeAvailable: false,
+    })
+    expect(plan).toEqual({
+      listen: { provider: 'google', source: 'own' },
+      write: { provider: 'anthropic', source: 'own' },
+    })
+  })
+})
+
+describe('contextNames', () => {
+  it('lists heroes, players and NPCs once, without characters a keyword may not hold', () => {
+    expect(
+      contextNames({
+        name: 'T',
+        system: 'nimble',
+        pitch: null,
+        heroes: [
+          { player: 'Wren', character: 'Iriel' },
+          { player: 'gm', character: null },
+        ],
+        npcs: ['Goblin <Boss>', 'Iriel', 'x'],
+      }),
+    ).toEqual(['Iriel', 'Wren', 'gm', 'Goblin  Boss'])
+  })
+})
+
+describe('summaryInput without notes', () => {
+  it('keeps the start of a long transcript when no part has notes', () => {
+    const parts = [{ transcript: 'a'.repeat(30), notes: '' }]
+    expect(summaryInput(parts, 20)).toEqual({
+      text: ('--- Part 1 ---\n' + 'a'.repeat(30)).slice(0, 20),
+      fromNotes: false,
+    })
   })
 })
