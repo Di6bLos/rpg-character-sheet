@@ -123,5 +123,9 @@ watch(
       background: var(--panel-track);
     }
   }
+
+  :slotted(.umenu__item--danger) {
+    color: var(--danger-ink);
+  }
 }
 </style>
