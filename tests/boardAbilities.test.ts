@@ -411,11 +411,12 @@ describe('played at the table', () => {
     const wil = sheet.stats.WIL
     expect(sheet.mana.current).toBeGreaterThan(wil)
     board(sheet, 9, (tile) => {
-      const picks = tile('Elemental Destruction')!.choices!.map((c) => c.label)
-      expect(picks.at(-1)).toBe(`${wil} mana`)
-      expect(tile('Dimensional Compression')!.choices!.at(-1)!.label).toBe(
-        `${sheet.mana.current} mana`,
-      )
+      const t = tile('Elemental Destruction')!
+      expect(t.amount!.max).toBe(wil)
+      t.amount!.set(wil + 5)
+      expect(tile('Elemental Destruction')!.amount!.at).toBe(wil)
+      expect(tile('Elemental Destruction')!.mana).toBe(wil)
+      expect(tile('Dimensional Compression')!.amount!.max).toBe(sheet.mana.current)
     })
     const mana = sheet.mana.current
     expect(spellshape(sheet, 9, 'Elemental Destruction', wil + 1)).toMatch(/at most/)

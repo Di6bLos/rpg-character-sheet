@@ -2,18 +2,20 @@
 // One action on the battle board: element dot, name, cost (action pips, mana), dice and
 // one detail, with the full text, costs and the reason it's greyed out in a tooltip.
 // A click does what the sheet's button does (through `guarded`, so a dimmed tile does
-// nothing); a tile with picks (Opportunity Attack, Help, Tethercoil's modes, Ready Mana Dice,
-// a Nimble spell's other costs) opens a picker of them instead. The corner button (desktop)
+// nothing); a tile with picks (Opportunity Attack, Help, Tethercoil's modes, a Nimble spell's
+// other costs) opens a picker of them instead. A tile that spends an amount the player picks
+// (readied Mana Dice, the upcast tier, a 5e slot, an "any amount" pool) has a "− N +" on its
+// face (BattleTileStep) beside the button; on a phone that stays in the details sheet. The corner button (desktop)
 // opens the full card, ActionDetails: the rules text, "Upgraded by" with its Use buttons, the
 // damage through the target's armor, odds, mishap, the upcast or 5e cast-with control, the
-// toggles (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4, Zealot, a target
+// toggles (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4, a target
 // status), readied Mana Dice, the picks and a Use button; its label names what's set ("T2",
 // "2H", "2d4"). A 5e tile shows its cost ("Bonus Action") where a Nimble one shows its action
 // pips. On touch a tap only opens the details (a bottom sheet on a phone, a popover
 // elsewhere); the tile then renders no tooltip, corner button or picker of its own.
 import type { FunctionalComponent } from 'vue'
 import type { BattleTile } from '~/composables/useBattleActions'
-import { guarded, keyedText, oddsLine, tileSub } from '~/utils/battleActions'
+import { guarded, keyedText, oddsLine, tileSteps, tileSub } from '~/utils/battleActions'
 
 const props = defineProps<{
   action: BattleTile
@@ -39,9 +41,11 @@ const tone = computed(() => {
 })
 
 const sub = computed(() => tileSub(a.value))
+/** The face's steppers; a phone's two-column tiles leave them to the details sheet. */
+const steps = computed(() => (props.sheet ? [] : tileSteps(a.value)))
 
 const gripsOn = computed(() => a.value.grips?.filter((g) => g.on) ?? [])
-/** What the toggles are called: a 5e weapon's grip, else options (+1d4, Zealot, a target status). */
+/** What the toggles are called: a 5e weapon's grip, else options (+1d4, a target status). */
 const gripWord = computed(() => (a.value.kind === 'weapon' && a.value.cost ? 'Grip' : 'Options'))
 /** The grips button's label: the one toggle on ("2H"), how many, or "Grip" / "Options". */
 const gripShort = computed(() => {
@@ -76,10 +80,13 @@ const details = ref(false)
 
 /**
  * The corner button's label: what's set on the tile (the upcast tier "T2", a 5e cast "L2", the
- * toggles on, readied Mana Dice "2d4"), else ⋯; it opens the details on desktop.
+ * toggles on, readied Mana Dice "2d4") unless a face stepper shows it, else ⋯; it opens the
+ * details on desktop.
  */
 const corner = computed(() => {
   const x = a.value
+  // What a face stepper already shows isn't repeated here.
+  if (steps.value.length) return gripsOn.value.length ? gripShort.value : '⋯'
   if (x.castWith && x.castWith.options.length > 1) return x.castWith.short
   if (x.upcast) return `T${x.upcast.at}`
   if (x.amount) return `×${x.amount.at}`
@@ -138,7 +145,10 @@ function onClick() {
 </script>
 
 <template>
-  <div class="act" :class="{ 'act--off': off, 'act--react': a.group === 'react' }">
+  <div
+    class="act"
+    :class="{ 'act--off': off, 'act--react': a.group === 'react', 'act--steps': steps.length }"
+  >
     <component :is="wrap" v-bind="tipProps">
       <button
         ref="btn"
@@ -174,7 +184,9 @@ function onClick() {
       type="button"
       class="act__up"
       :class="{
-        'act__up--on': gripsOn.length || (a.manaDice?.at ?? 0) > 0 || (a.amount?.at ?? 1) > 1,
+        'act__up--on':
+          gripsOn.length ||
+          (!steps.length && ((a.manaDice?.at ?? 0) > 0 || (a.amount?.at ?? 1) > 1)),
       }"
       :aria-label="`Details and options for ${a.name}${cornerSay ? `: ${cornerSay}` : ''}`"
       aria-haspopup="dialog"
@@ -184,6 +196,16 @@ function onClick() {
     >
       {{ corner }}
     </button>
+
+    <div v-if="steps.length" class="act__steps">
+      <BattleTileStep
+        v-for="st in steps"
+        :key="st.key"
+        :step="st"
+        :name="a.name"
+        :disabled="readonly"
+      />
+    </div>
 
     <BattleActionDetails
       v-model="details"
@@ -253,6 +275,36 @@ function onClick() {
   &:hover,
   &:focus-visible {
     opacity: 0.75;
+  }
+}
+
+// Room for the steppers along the bottom, left of the corner button.
+.act--steps .act__btn {
+  padding-bottom: 31px;
+}
+
+.act__steps {
+  position: absolute;
+  left: 5px;
+  right: 36px;
+  bottom: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+@media (pointer: coarse) {
+  .act--steps .act__btn {
+    padding-bottom: 55px;
+  }
+
+  .act__steps {
+    right: 5px;
   }
 }
 

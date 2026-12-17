@@ -87,6 +87,7 @@ import {
   initiativeShift,
   initiativeShiftReady,
   spendInitiativeShift,
+  addDiceWhy,
 } from '~/utils/nimblePlay'
 
 /** Up to this many uses show as pips; larger pools (Lay on Hands) show a bar. */
@@ -1197,7 +1198,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           : (attack || i.use === 'tether') && offTurn.value
             ? NOT_TURN
             : readied.value < i.min
-              ? `Ready at least ${i.min} ${r?.diceName ?? 'Mana'} Die`
+              ? addDiceWhy(i.min, r?.diceName ?? 'Mana')
               : noActions
                 ? 'Not enough actions left'
                 : '',
@@ -1410,7 +1411,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               : i.inoperable
                 ? 'Inoperable'
                 : n < i.min
-                  ? `Ready at least ${i.min} ${r.diceName} Die`
+                  ? addDiceWhy(i.min, r.diceName)
                   : i.noActions
                     ? 'Not enough actions left'
                     : '',

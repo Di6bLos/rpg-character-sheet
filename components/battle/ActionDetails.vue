@@ -3,7 +3,7 @@
 // name, kind and tier line, costs, the rules text (a weapon's properties with their rules on a
 // tap, SheetRuleList; KEY as the hero's number, NimbleRulesText), a Nimble tile's "Upgraded by"
 // (NimbleModifiers), why it is unavailable, its upcast stepper (a 5e spell: how to cast it),
-// its toggles (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4, Zealot, a target
+// its toggles (BattleGrips: 5e grips, Sneak Attack and riders; Nimble's +1d4, a target
 // status), the readied Mana Dice (BattleManaDice) and a mishap it risks, then its picks (Opportunity Attack, Help, a Nimble spell's other costs) or one big
 // button that uses it. A 5e tile shows its cost ("Bonus Action") and its odds line; a Nimble
 // attack its damage through the target's armor (SheetDmg), and a Nimble tile what it spends
@@ -136,12 +136,12 @@ const swipe = computed(() =>
         @set="a.upcast.set"
       />
       <label v-if="a.amount" class="det__amount">
-        <span>Amount to spend</span>
+        <span>{{ a.amount.label ?? 'Amount to spend' }}</span>
         <input
           class="input"
           type="number"
           inputmode="numeric"
-          min="1"
+          :min="a.amount.min ?? 1"
           step="1"
           :max="a.amount.max"
           :value="a.amount.at"

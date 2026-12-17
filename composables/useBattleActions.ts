@@ -31,6 +31,7 @@ import {
   spellshapeMax,
   usedUpLabel,
   usableOffTurn,
+  addDiceWhy,
 } from '~/utils/nimblePlay'
 import { ruleKey } from '~/utils/ruleTips'
 import { summonById } from '~/data/nimble/summons'
@@ -71,8 +72,18 @@ export type BattleTile = BattleAction & {
   use: () => void
   /** When set, the tile opens these picks instead of acting on a click (the sheet's dropdown). */
   choices?: BattleChoice[]
-  /** The spell's upcast control, for spells the sheet lets you upcast. */
-  upcast?: { at: number; max: number; set: (tier: number) => void }
+  /**
+   * The spell's upcast control, for spells the sheet lets you upcast: `min` is its own tier,
+   * `cap` the highest tier the hero can pay for now, with `capWhy` saying so.
+   */
+  upcast?: {
+    at: number
+    min?: number
+    max: number
+    cap?: number
+    capWhy?: string
+    set: (tier: number) => void
+  }
   /** The attack's odds as its sheet card shows them (weapons, inventions, attack spells). */
   odds?: ActionOdds
   /**
@@ -87,7 +98,7 @@ export type BattleTile = BattleAction & {
   }
   /** 5e: the odds line the sheet's card shows ("vs AC 15: 60% hit · 5% crit · Advantage"). */
   oddsText?: string
-  /** The weapon card's toggles (5e: Two hands, Off-hand, Sneak Attack, riders; Nimble: +1d4, Zealot). */
+  /** The weapon card's toggles (5e: Two hands, Off-hand, Sneak Attack, riders; Nimble: +1d4). */
   grips?: BattleGrip[]
   /** A weapon's properties (5e: and its mastery) with their rules, the sheet card's SheetRuleList. */
   ruleParts?: { label: string; title?: string; text?: string }[]
@@ -110,7 +121,19 @@ export type BattleTile = BattleAction & {
    * minions), shown on its card so the player needn't look at the hero column first.
    */
   pool?: { label: string; left: number; max: number }
-  amount?: { at: number; max: number; set: (n: number) => void }
+  /**
+   * How much of a resource the use spends, chosen before it (an "any amount" pool, Zealot mana,
+   * a Spellshaper's mana, 5e Lay on Hands, a Font of Magic slot level): `label` names it and
+   * `show` is the tile's text for it ("3 mana", "L2"); `min` defaults to 1.
+   */
+  amount?: {
+    at: number
+    min?: number
+    max: number
+    set: (n: number) => void
+    label?: string
+    show?: string
+  }
 }
 
 /** The odds fields of a sheet attack, as the tile's `odds`. */
@@ -198,7 +221,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       .filter(Boolean)
       .map((label) => ({ label, title: label, text: WEAPON_PROPERTIES[ruleKey(label)] }))
 
-  /** The weapon card's toggles: "may roll +1d4" (Thunder Gauntlets) and Zealot's mana on melee. */
+  /** The weapon card's toggle: "may roll +1d4" (Thunder Gauntlets). */
   function weaponGrips(w: (typeof nimble.attacks.value)[number]): BattleGrip[] {
     const out: BattleGrip[] = []
     if (w.optionalDice)
@@ -211,18 +234,18 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         on: w.extraOn,
         toggle: w.toggleExtra,
       })
-    if (w.zealot)
-      for (let n = 1; n <= nimble.zealMax.value; n++)
-        out.push({
-          key: `zealot:${n}`,
-          label: `Zealot ${n} mana`,
-          short: `Z${n}`,
-          title: `Spend ${n} mana on Zealot: +${n * 5} radiant damage`,
-          on: nimble.zealot.value === n,
-          toggle: () => nimble.setZealot(nimble.zealot.value === n ? 0 : n),
-        })
     return out
   }
+
+  /** Zealot's mana on a melee weapon: 0 up to what the hero may spend, +5 radiant each. */
+  const zealotAmount = computed<BattleTile['amount']>(() => ({
+    at: nimble.zealot.value,
+    min: 0,
+    max: nimble.zealMax.value,
+    set: nimble.setZealot,
+    label: 'Zealot mana (+5 radiant each)',
+    show: `${nimble.zealot.value} mana`,
+  }))
 
   type Castable = (typeof spells.tiers.value)[number]['spells'][number]
   const target = useAttackTarget()
@@ -368,7 +391,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       armorDice: w.armorDmg,
       armorWhy: w.armorWhy,
       ...(w.poweredBy ? { manaDice: manaDice.value } : {}),
-      ...(w.zealot ? { pool: manaLeft.value } : {}),
+      ...(w.zealot ? { pool: manaLeft.value, amount: zealotAmount.value } : {}),
       ...(w.mishap ? { mishap: w.mishap } : {}),
       use: w.roll,
       ...up({ target: w.name, weapon: w.props }),
@@ -395,6 +418,19 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     })),
   ])
 
+  /** Each tier above the cast tier costs 1 more mana; the cap is the tier the pool pays for. */
+  function upcastOf(s: Castable): NonNullable<BattleTile['upcast']> {
+    const cap = s.at + manaPool(sheet.value) - s.mana
+    return {
+      at: s.at,
+      min: s.tier,
+      max: spells.maxTier.value,
+      cap,
+      capWhy: `Needs ${s.mana + 1} mana`,
+      set: (t: number) => spells.setUpcast(s, t),
+    }
+  }
+
   const spellTiles = computed<BattleTile[]>(() => {
     const attackNames = new Set(spells.spellAttacks.value.map((a) => a.name))
     const reactionNames = new Set(spells.reactionSpells.value.map((s) => s.name))
@@ -407,9 +443,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       mana: s.tier > 0 && !s.usesPact && !s.usesMinions ? s.mana : 0,
       desc: s.desc,
       school: s.school,
-      upcast: s.canUpcast
-        ? { at: s.at, max: spells.maxTier.value, set: (t: number) => spells.setUpcast(s, t) }
-        : undefined,
+      upcast: s.canUpcast ? upcastOf(s) : undefined,
     })
     const attacks = spells.spellAttacks.value.map((a) => ({
       ...base,
@@ -565,7 +599,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
 
   /**
    * The Mage's Spellshaper options (the sheet's Spellshaper panel), 1/turn: an option with a
-   * variable cost picks its mana; each calls the sheet's `spellshape`.
+   * variable cost sets its mana with `amount`; each calls the sheet's `spellshape`.
    */
   function shaperTiles() {
     const level = draft.value.level
@@ -582,29 +616,25 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
       if (!cost) return []
       const why = spent ? 'Used this turn' : cost.min > pool ? `Needs ${cost.min} mana` : ''
       const most = spellshapeMax(sheet.value, a.desc)
-      const amounts = cost.more
-        ? Array.from({ length: Math.max(0, most - cost.min + 1) }, (_, i) => cost.min + i)
-        : []
+      const pick: Partial<Pick<BattleTile, 'amount' | 'use'>> =
+        most > cost.min && cost.more
+          ? poolAmount(`shape:${a.name}`, most, (n) => shape(a.name, n)(), {
+              min: cost.min,
+              label: 'Mana to spend',
+              unit: 'mana',
+            })
+          : {}
       return [
         {
           ...base,
           key: `shape:${a.name}`,
           name: a.name,
-          mana: cost.refund ? 0 : cost.min,
+          mana: cost.refund ? 0 : (pick.amount?.at ?? cost.min),
           detail: cost.refund ? `−${cost.refund} mana · +1 action` : 'Spellshaper · 1/turn',
           desc: a.desc.replace(/^\([^)]*\)\s*/, ''),
           unavailable: why,
           use: shape(a.name, cost.min),
-          ...(amounts.length > 1
-            ? {
-                choices: amounts.map((n) => ({
-                  key: String(n),
-                  label: `${n} mana`,
-                  unavailable: why,
-                  use: shape(a.name, n),
-                })),
-              }
-            : {}),
+          ...pick,
         },
       ]
     })
@@ -766,9 +796,10 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
   })
 
   /**
-   * The class resource panel's play controls (SheetResources): readying and rolling Mana Dice,
-   * Rage and its Fury Dice, Judgment Dice, the resource's moves and the options that spend it.
-   * Counting the pool up or down by hand stays in the hero column.
+   * The class resource panel's play controls (SheetResources): Rage and its Fury Dice, Judgment
+   * Dice, the resource's moves and the options that spend it. Readied Mana Dice are set on each
+   * powered tile (`manaDice`), since readying is no action of its own; counting the pool up or
+   * down by hand stays in the hero column.
    */
   const resourceTiles = computed<BattleTile[]>(() => {
     const r = nimble.resource.value
@@ -785,36 +816,6 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         pool: resourceLeft.value,
         ...t,
       })
-    if (r?.kind === 'power') {
-      tile({
-        key: 'res:ready',
-        name: `Ready ${r.diceName} Dice`,
-        detail: `${nimble.readied.value} of ${res.count} readied`,
-        desc: `Readied dice go on your next powered-weapon attack, invention or Roll, then reset. Mishap if any die rolls the number spent or less.`,
-        offTurn: true,
-        unavailable: res.count ? '' : `No ${r.diceName} Dice`,
-        manaDice: manaDice.value,
-        choices: Array.from({ length: res.count + 1 }, (_, n) => ({
-          key: String(n),
-          label: n ? `Ready ${n}d${r.die}` : 'Ready none',
-          unavailable: '',
-          use: () => {
-            nimble.setReady(n)
-            result.set(`${r.diceName} Dice readied: ${n ? `${n}d${r.die}` : 'none'}`)
-          },
-        })),
-        use: () => {},
-      })
-      tile({
-        key: 'res:roll',
-        name: `Roll ${r.diceName} Dice`,
-        dice: `${nimble.readied.value}d${r.die}`,
-        offTurn: true,
-        unavailable: nimble.readied.value ? '' : `Ready ${r.diceName} Dice first`,
-        manaDice: manaDice.value,
-        use: nimble.rollPower,
-      })
-    }
     if (r?.kind === 'rage') {
       const fury = res.rolls.reduce((a, b) => a + b, 0)
       tile({
@@ -974,8 +975,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
             offTurn: true,
             unavailable: i.inoperable
               ? 'Inoperable'
-              : !readied
-                ? `Ready ${r?.diceName ?? 'Mana'} Dice first`
+              : readied < i.min
+                ? addDiceWhy(i.min, r?.diceName ?? 'Mana')
                 : paid || !defend
                   ? ''
                   : reactionReason(defend),
@@ -1127,20 +1128,26 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
   }
 
   const amounts = ref<Record<string, number>>({})
+  /** The amount a use spends, `min` (1) up to `left`, kept per tile and spent by its use. */
   function poolAmount(
     id: string,
     left: number,
     spend: (n: number) => void,
+    o: { min?: number; label?: string; unit?: string } = {},
   ): Pick<BattleTile, 'amount' | 'use'> {
-    const clamp = (n: number) => Math.max(1, Math.min(left, Math.floor(n) || 1))
-    const at = clamp(amounts.value[id] ?? 1)
+    const min = o.min ?? 1
+    const clamp = (n: number) => Math.max(min, Math.min(left, Math.floor(n) || min))
+    const at = clamp(amounts.value[id] ?? min)
     return {
       amount: {
         at,
+        min,
         max: left,
         set: (n) => {
           amounts.value = { ...amounts.value, [id]: clamp(n) }
         },
+        ...(o.label ? { label: o.label } : {}),
+        ...(o.unit ? { show: `${at} ${o.unit}` } : {}),
       },
       use: () => spend(at),
     }
@@ -1180,6 +1187,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         ...t,
         ...gadgetDice(t),
         pool: t.pool ?? (t.mana > 0 ? manaLeft.value : undefined),
+        ...(t.manaDice && t.unavailable.startsWith('Add ') ? { stepFix: true } : {}),
         keyValue: keyStatValue(sheet.value),
         use: undoable(t.name, t.use),
         choices: t.choices?.map((c) => ({ ...c, use: undoable(t.name, c.use) })),
