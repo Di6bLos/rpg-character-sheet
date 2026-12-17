@@ -563,6 +563,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           name: s.name,
           kind: 'spell' as const,
           group: 'support' as const,
+          // A free cast (Firebrand) pays only for its upcast.
+          ...(free ? { mana: Math.max(0, s.at - s.tier), actions: 0 } : {}),
           detail: RANGE.exec(s.desc)?.[0] ?? '',
           offTurn: waiting.value && open === '',
           unavailable: open,

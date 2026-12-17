@@ -101,6 +101,7 @@ describe('Spellblade: Firebrand (Heroes p. 77: “When you roll Initiative you m
       play(sheet, level, ({ tile }) => {
         const ew = tile('Enchant Weapon')!
         expect(ew.unavailable).toBe('')
+        expect([ew.mana, ew.actions]).toEqual([0, 0])
         expect(ew.offTurn).toBe(true)
         ew.use()
       })
