@@ -24,7 +24,7 @@ import {
 import { itemAttack, rollRiders } from '~/utils/nimbleItems'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
 import { addCondition, conditionMods, oddsReasons, spendHelp } from '~/utils/nimbleConditions'
-import { armorPiece, tracksWorn } from '~/utils/nimbleWornArmor'
+import { armorNeeded, armorPiece, tracksWorn } from '~/utils/nimbleWornArmor'
 import {
   armorDice,
   armorDiceWhy,
@@ -831,7 +831,9 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             /** 'Not your turn' while waiting in combat, unless it's free or a reaction. */
             notNow: offTurn.value && !usableOffTurn(c.cost, c.text || ability.desc) ? NOT_TURN : '',
             /** What its text needs that isn't so ("While Dying"). */
-            needs: stateNeeded(sheet.value, c.text || ability.desc),
+            needs:
+              armorNeeded(sheet.value, ability.name) ||
+              stateNeeded(sheet.value, c.text || ability.desc),
             linked: !!linkedTo.value?.test(c.text || ability.desc),
           }
         })
@@ -917,7 +919,10 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const text = sheet.value.abilities.find((a) => a.name === name)?.desc ?? ''
     if (amount > 0 && offTurn.value && !usableOffTurn(counter.cost, counter.text || text))
       return report(`${label}: not your turn.`)
-    const needs = amount > 0 ? stateNeeded(sheet.value, counter.text || text) : ''
+    const needs =
+      amount > 0
+        ? armorNeeded(sheet.value, name) || stateNeeded(sheet.value, counter.text || text)
+        : ''
     if (needs) return report(`${label}: ${needs.toLowerCase()}.`)
     const mana = amount > 0 ? manaCost(counter.text || text) : 0
     if (mana > manaPool(sheet.value)) return report(`${label} needs ${mana} mana.`)
@@ -1181,11 +1186,13 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         left.value < Math.max(i.actions, i.use === 'plate' || i.use === 'jerkin' ? 1 : 0)
       const r = resource.value
       const attack = i.use === 'cannon' || i.use === 'blade'
+      const unworn = armorNeeded(sheet.value, i.name)
       return {
         ...i,
         inoperable,
         noActions,
         attack,
+        unworn,
         desc: sheet.value.abilities.find((a) => abilityBaseName(a.name) === i.name)?.desc ?? '',
         cost:
           i.use === 'plate' || i.use === 'jerkin'
@@ -1193,15 +1200,17 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             : i.use === 'tether'
               ? 'Tether 1 action · Coil 2 actions'
               : `${i.actions} action${i.actions === 1 ? '' : 's'}`,
-        why: inoperable
-          ? 'Inoperable'
-          : (attack || i.use === 'tether') && offTurn.value
-            ? NOT_TURN
-            : readied.value < i.min
-              ? addDiceWhy(i.min, r?.diceName ?? 'Mana')
-              : noActions
-                ? 'Not enough actions left'
-                : '',
+        why: unworn
+          ? unworn
+          : inoperable
+            ? 'Inoperable'
+            : (attack || i.use === 'tether') && offTurn.value
+              ? NOT_TURN
+              : readied.value < i.min
+                ? addDiceWhy(i.min, r?.diceName ?? 'Mana')
+                : noActions
+                  ? 'Not enough actions left'
+                  : '',
         label: readied.value ? `Use with ${readied.value}d${r?.die ?? 0}` : 'Use',
       }
     }),

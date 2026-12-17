@@ -973,13 +973,15 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
             dice,
             detail: paid ? 'with the Defend you took' : 'with Defend',
             offTurn: true,
-            unavailable: i.inoperable
-              ? 'Inoperable'
-              : readied < i.min
-                ? addDiceWhy(i.min, r?.diceName ?? 'Mana')
-                : paid || !defend
-                  ? ''
-                  : reactionReason(defend),
+            unavailable: i.unworn
+              ? i.unworn
+              : i.inoperable
+                ? 'Inoperable'
+                : readied < i.min
+                  ? addDiceWhy(i.min, r?.diceName ?? 'Mana')
+                  : paid || !defend
+                    ? ''
+                    : reactionReason(defend),
             use: () => {
               if (!paid) nimble.toggleReaction('Defend')
               nimble.operate(i.name)

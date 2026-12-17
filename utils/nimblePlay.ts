@@ -31,7 +31,7 @@ import {
   statusStats,
 } from '~/utils/nimbleConditions'
 import { armorHit, armorRule, type ArmorContext } from '~/utils/nimbleTargetArmor'
-import { classInvention, itemDamage, itemSkill } from '~/utils/nimbleWornArmor'
+import { armorNeeded, classInvention, itemDamage, itemSkill } from '~/utils/nimbleWornArmor'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
 import {
   applyCastEffect,
@@ -1966,6 +1966,8 @@ export function operateInvention(
   const invention = INVENTIONS.find((i) => i.name === name)
   if (r?.kind !== 'power' || !invention) return ''
   if (sheet.malfunctions.includes(name)) return `${name} is inoperable: repair it first.`
+  const unworn = armorNeeded(sheet, name)
+  if (unworn) return `${name}: ${unworn} first.`
   const res = sheet.resource
   const n = Math.min(Math.max(0, Math.floor(count)), res.count)
   if (n < invention.min) return `${name} needs at least ${invention.min} ${r.diceName} Die.`

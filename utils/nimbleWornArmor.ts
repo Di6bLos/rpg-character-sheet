@@ -373,3 +373,17 @@ export function classInvention(sheet: NimbleSheet, item: InventoryItem): string 
   if (!cls || item.custom || !/\bInventions?\b/.test(`${cls.armor} ${cls.weapons}`)) return ''
   return sheet.abilities.some((a) => abilityBaseName(a.name) === item.name) ? cls.name : ''
 }
+
+/**
+ * An armor invention's features and upgrades work only while it is worn (Only 1 kind of
+ * armor at a time, Artificer p. 7): "Wear the Manaforged Plate" for the Plate's Autoshields,
+ * Defend rider or Ablative Coating while the Jerkin (or nothing) is on. '' otherwise, and
+ * for sheets that don't record what they wear.
+ */
+export function armorNeeded(sheet: NimbleSheet, abilityName: string): string {
+  const kinds = classArmorInventions(sheet)
+  const base = abilityBaseName(abilityName)
+  const armor = kinds.has(base) ? base : [...kinds].find((k) => abilityName.startsWith(`${k}: `))
+  if (!armor || !tracksWorn(sheet) || wornBody(sheet)?.item.name === armor) return ''
+  return `Wear the ${armor}`
+}

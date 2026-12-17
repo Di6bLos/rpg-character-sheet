@@ -11,8 +11,10 @@ import { SPELLS } from '../data/nimble/spells'
 import type { ClassDef } from '../data/nimble/types'
 import type { NimbleSheet } from '../types/sheets'
 import { abilityBaseName, knownUtilitySpells } from '../utils/nimbleBuild'
-import { abilityTrigger, spellshapeCost } from '../utils/nimblePlay'
+import { abilityTrigger, operateInvention, spellshapeCost } from '../utils/nimblePlay'
 import { addSummon } from '../utils/nimbleSummons'
+import { wearItem } from '../utils/nimbleItems'
+import { syncWornArmor } from '../utils/nimbleWornArmor'
 import { ABILITY_ROLLS } from '../data/nimble/effects'
 import { abilityRollDice } from '../utils/nimbleEffects'
 import { targetNeed } from '../utils/nimbleSpellRules'
@@ -250,10 +252,49 @@ function hero(slug: string, level: number, extra: string[] = [], drop: string[] 
     const o = cls.pools.flatMap((p) => p.options).find((x) => x.name === name)!
     sheet.abilities.push({ name: o.name, src: 'test', desc: o.desc })
   }
+  syncWornArmor(sheet, level)
   return sheet
 }
 
 describe('the new board tiles do what the sheet did', () => {
+  it('works an armor invention and its upgrades only while it is worn', () => {
+    const sheet = hero('artificer', 2, [
+      'Aethertuned Jerkin',
+      'Manaforged Plate',
+      'Aethertuned Jerkin: Chronoshard Modulator',
+      'Manaforged Plate: Ablative Coating',
+    ])
+    sheet.resource.count = 2
+    const PLATE = 'Wear the Manaforged Plate'
+    const JERKIN = 'Wear the Aethertuned Jerkin'
+    const wear = (name: string) => wearItem(sheet, sheet.inventory.find((i) => i.name === name)!, 2)
+    const check = (plate: string, jerkin: string) =>
+      onBoard(sheet, 2, (tile, tiles) => {
+        const like = (re: RegExp) => tiles().find((t) => re.test(t.name))!
+        const nimble = g.useNimbleActions!() as never as ReturnType<typeof useNimbleActions>
+        const why = (name: string) => nimble.inventions.value.find((i) => i.name === name)!.why
+        const off = (t: BattleTile, reason: string) =>
+          reason ? expect(t.unavailable).toBe(reason) : expect(t.unavailable).not.toMatch(/^Wear/)
+        off(tile('Manaforged Plate'), plate)
+        off(like(/Autoshields/), plate)
+        off(like(/Ablative Coating/), plate)
+        off(tile('Aethertuned Jerkin'), jerkin)
+        off(like(/Chronoshard Modulator/), jerkin)
+        if (plate) expect(why('Manaforged Plate')).toBe(plate)
+        if (jerkin) expect(why('Aethertuned Jerkin')).toBe(jerkin)
+      })
+    expect(sheet.inventory.find((i) => i.worn)?.name).toBe('Manaforged Plate')
+    check('', JERKIN)
+    wear('Aethertuned Jerkin')
+    check(PLATE, '')
+    expect(operateInvention(sheet, 2, 'Manaforged Plate', 2)).toBe(
+      'Manaforged Plate: Wear the Manaforged Plate first.',
+    )
+    expect(sheet.resource.count).toBe(2)
+    wear('Aethertuned Jerkin')
+    check(PLATE, JERKIN)
+  })
+
   it('readies Mana Dice on the Jerkin tile itself and rides the Jerkin on a Defend', () => {
     const sheet = hero('artificer', 2, ['Aethertuned Jerkin'], ['Manabolt Cannon'])
     sheet.resource.count = 2
