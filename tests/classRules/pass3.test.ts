@@ -13,9 +13,12 @@ import {
   endEncounter,
   endTurn,
   gainAction,
+  newRound,
   rage,
+  safeRest,
   startTurn,
 } from '../../utils/nimblePlay'
+import { receiveNimbleAlly } from '../../utils/allyEffects'
 import { moveAction } from '../../utils/nimbleTracked'
 import { faces, hero, onTurn, play } from './kit'
 
@@ -201,4 +204,57 @@ describe('Cheat and Artificer: a limited use grants its gain only when spent', (
       expect({ temp: sheet.tempHp, left: actionsLeft(sheet) }).toEqual(after)
     },
   )
+})
+
+describe('Ally play: what a hero is given lasts until the right boundary', () => {
+  const held = (sheet: ReturnType<typeof hero>) => [
+    ...(sheet.allyEffects ?? []).filter((e) => e.key !== 'status').map((e) => e.key),
+    ...sheet.conditions.filter((c) => ['Helped', 'Warded', 'Electrocharge', 'Flying'].includes(c)),
+  ]
+  /** Given on the hero's own turn; each step, then whether it's still held. */
+  it.each([
+    ['Inspiration', 'inspiration', ['turnEnd', 'turnStart', 'round'], 'encounter'],
+    ['Optimistic', 'reroll', ['turnEnd', 'turnStart', 'round'], 'encounter'],
+    ['Shining Mandate', 'mandate', ['turnEnd', 'turnStart', 'round'], 'encounter'],
+    ['Courage', 'courage', ['turnEnd', 'turnStart', 'round'], 'encounter'],
+    ['Shield Wall', 'shield-wall', ['turnEnd', 'turnStart', 'round'], 'encounter'],
+    ['Move it', 'move-it', ['turnEnd', 'turnStart'], 'round'],
+    ['Action next turn', 'next-action', ['turnEnd'], 'turnStart'],
+    ['Helped', 'Helped', ['turnEnd', 'turnStart'], 'turnEnd'],
+    ['Warded', 'Warded', ['turnEnd', 'turnStart', 'round'], 'encounter'],
+    ['Electrocharge', 'Electrocharge', ['turnEnd', 'turnStart', 'round'], 'encounter'],
+  ] as const)('%s: kept through %j, gone at %s', (name, key, kept, gone) => {
+    const sheet = onTurn(hero('berserker', 6), 6)
+    if (name === 'Helped') {
+      addCondition(sheet, 'Helped')
+      holdAllyEffect(sheet, { key: 'status', from: 'Lark', status: 'Helped' })
+    } else receiveNimbleAlly(sheet, { system: 'nimble', name, value: 2 }, 'Thorne')
+    expect(held(sheet)).toContain(key)
+    const step = (s: string) =>
+      s === 'turnEnd'
+        ? endTurn(sheet, 6)
+        : s === 'turnStart'
+          ? startTurn(sheet, 6)
+          : s === 'round'
+            ? newRound(sheet, 6)
+            : endEncounter(sheet, 6)
+    for (const s of kept) {
+      step(s)
+      expect(held(sheet), `after ${s}`).toContain(key)
+    }
+    step(gone)
+    expect(held(sheet), `after ${gone}`).not.toContain(key)
+  })
+
+  it('outside combat, Inspiration and Mandate wait for a Safe Rest', () => {
+    const sheet = hero('berserker', 6)
+    receiveNimbleAlly(sheet, { system: 'nimble', name: 'Inspiration' }, 'Lark')
+    receiveNimbleAlly(sheet, { system: 'nimble', name: 'Shining Mandate', value: 8 }, 'Thorne')
+    beginEncounter(sheet, 6)
+    expect(sheet.allyEffects).toHaveLength(2)
+    endEncounter(sheet, 6)
+    receiveNimbleAlly(sheet, { system: 'nimble', name: 'Inspiration' }, 'Lark')
+    safeRest(sheet, 6)
+    expect(sheet.allyEffects).toEqual([])
+  })
 })
