@@ -109,6 +109,9 @@ import {
   resourceMove,
   LAST_MISS,
   UNLEASH,
+  IMPROVISED,
+  PREPARED,
+  improvised,
   moveNeeds,
   chargedAttack,
   predatorTurn,
@@ -1254,15 +1257,18 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       )
       .map(({ ability, counters }) => {
         const key = abilityBaseName(ability.name)
+        const tinkered = improvised(sheet.value, key)
         const views = counters.map((c) => {
-          const left = c.max - c.used
+          const left = tinkered.free ? Math.max(1, c.max - c.used) : c.max - c.used
+          const cost = tinkered.prepared ? undefined : c.cost
           return {
             ...c,
+            cost,
             left,
             pips: c.max <= MAX_PIPS,
             pct: Math.round((left / c.max) * 100),
-            costText: costLabel(c.cost),
-            short: costShort(sheet.value, c.cost),
+            costText: costLabel(cost),
+            short: costShort(sheet.value, cost),
             /** 'Not your turn' while waiting in combat, unless it's free or a reaction. */
             notNow: offTurn.value && !usableOffTurn(c.cost, c.text || ability.desc) ? NOT_TURN : '',
             /** What its text needs that isn't so ("While Dying"). */
@@ -1366,7 +1372,15 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         paidUses.value = [...paidUses.value, counter.id]
       paid = result
     }
-    const used = Math.max(0, Math.min(counter.max, counter.used + Math.floor(amount || 0)))
+    const tinkered = amount > 0 ? improvised(sheet.value, base) : { free: false, prepared: false }
+    if (tinkered.free) {
+      sheet.value.uses[IMPROVISED] = { used: 0 }
+      sheet.value.uses[PREPARED] = { used: 0 }
+      paid += ` Improvised Tinkering: no charge${tinkered.prepared ? ', no actions (Always Be Prepared!)' : ''}.`
+    }
+    const used = tinkered.free
+      ? counter.used
+      : Math.max(0, Math.min(counter.max, counter.used + Math.floor(amount || 0)))
     const paidNow = paidUses.value.indexOf(counter.id)
     if (amount < 0 && used < counter.used && counter.cost && paidNow >= 0) {
       paidUses.value = paidUses.value.filter((_, i) => i !== paidNow)
@@ -1409,6 +1423,14 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       return ` Your next attack this turn counts as a roll of ${roll}.`
     }
     if (base === 'Into the Fray') return intoTheFray(sheet.value)
+    if (base === 'Improvised Tinkering') {
+      sheet.value.uses[IMPROVISED] = { used: 1 }
+      return ' Your next gadget takes no charge, even one with none left.'
+    }
+    if (base === 'Always Be Prepared!') {
+      sheet.value.uses[PREPARED] = { used: 1 }
+      return ' That gadget costs no actions either.'
+    }
     if (
       UNLEASH.test(sheet.value.abilities.find((a) => abilityBaseName(a.name) === base)?.desc ?? '')
     ) {

@@ -1591,6 +1591,12 @@ const ACTION_COST = new RegExp(
  * Defend"), a reaction (1 action), "2 actions", or "Action:". An "Action: Attack"
  * pays for the attack roll that follows it.
  */
+/**
+ * A gadget that names only its Reach or Range ("(2/Safe Rest) Reach 4. Send a construct…": Stim
+ * Pack, Homing Missile, Artificer p. 9) is used like anything else in combat, for 1 action (Core p. 7).
+ */
+const GADGET_USE = /^(?:\([^)]*\)\s*)?(?:Reach|Range) \d+\. /
+
 export function counterCost(text: string): CounterCost | undefined {
   const reaction = REACTION_TRIGGER.exec(text)?.[1]?.toLowerCase()
   if (reaction) return { actions: 1, reaction: reaction === 'defend' ? 'Defend' : 'Interpose' }
@@ -1602,6 +1608,7 @@ export function counterCost(text: string): CounterCost | undefined {
   if (many) return { actions: Number(many[1]), ...(WEAPON_MOVE.test(text) ? { attack: true } : {}) }
   if (LEADING_ACTION.test(text)) return { actions: 1 }
   if (/\bfor free\b/i.test(text)) return undefined
+  if (GADGET_USE.test(text)) return { actions: 1 }
   return ACTION_COST.test(text) ? { actions: 1 } : undefined
 }
 
@@ -1633,6 +1640,32 @@ export const LAST_MISS = 'Missed~last@turn'
 /** Archdruid (Heroes p. 63) is spent by the free spell it casts, not on its own. */
 const ARCHDRUID_USE =
   /\bCast a spell up to tier \d+ for free when you enter or leave a Beastshift form\b/
+
+/**
+ * Improvised Tinkering (Artificer p. 11): the next gadget used takes no charge, even with none
+ * left; Always Be Prepared! makes that use cost no actions either. Spent by the gadget's use.
+ */
+export const IMPROVISED = 'Improvised Tinkering~next@encounter'
+export const PREPARED = 'Always Be Prepared!~next@encounter'
+
+/** The Artificer's gadgets by name (Artificer pp. 9–11), Cheer Bot included. */
+export function isGadget(name: string): boolean {
+  const cls = classBySlug('artificer')
+  return (
+    !!cls?.pools.find((p) => p.id === 'gadgets')?.options.some((o) => o.name === name) ||
+    cls?.subclasses.some((sub) =>
+      Object.values(sub.levels).some((l) =>
+        l?.abilities.some((a) => a.name === name && /\bGadget\b/.test(a.desc)),
+      ),
+    ) === true
+  )
+}
+
+/** Whether a use of this ability is Improvised Tinkering's: no charge (and, prepared, no actions). */
+export function improvised(sheet: NimbleSheet, name: string): { free: boolean; prepared: boolean } {
+  const free = !!sheet.uses[IMPROVISED]?.used && isGadget(name)
+  return { free, prepared: free && !!sheet.uses[PREPARED]?.used }
+}
 
 /** A crit landed this turn: Chain Reaction (Heroes p. 71) waits for one. */
 export const CRIT_LANDED = 'Crit~landed@turn'
@@ -1690,6 +1723,15 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
     !sheet.uses[CRIT_LANDED]?.used
   )
     return 'Crit first'
+  if (/\bYou can use Improvised Tinkering without spending an action\b/.test(body)) {
+    if (!sheet.uses[IMPROVISED]?.used) return 'Use Improvised Tinkering first'
+    if (sheet.uses[PREPARED]?.used) return 'Ready for the next gadget'
+  }
+  if (
+    /\bYou can use any Gadget without using a charge\b/.test(body) &&
+    sheet.uses[IMPROVISED]?.used
+  )
+    return 'Ready for the next gadget'
   if (UNLEASH.test(body) && !sheet.ownDice && !sheet.uses[LAST_MISS]?.used)
     return 'Miss an attack first'
   if (/\b[Ee]xpend your Judgment Dice\b/.test(body) && !sheet.resource.rolls.length)
@@ -2551,9 +2593,10 @@ export function operateInvention(
     ? disadvantage - (invention.use === 'blade' && has('Stabilized Mana Core') ? 1 : 0)
     : 0
   const oddsNote = odds > 0 ? ` (${odds}× disadvantage)` : odds < 0 ? ` (${-odds}× advantage)` : ''
-  const rolls = rollResourceDice(n, manaSides(sheet, r.die), valveReady(sheet), rng)
+  const sides = manaSides(sheet, r.die)
+  const rolls = rollResourceDice(n, sides, valveReady(sheet), rng)
   if (invention.use === 'blade' && odds && rolls.length)
-    rolls[0] = primaryDie(rolls[0]!, r.die, odds, rng)
+    rolls[0] = primaryDie(rolls[0]!, sides, odds, rng)
   res.count -= n
   const primary = invention.use === 'cannon' ? primaryDie(rollDie(12, rng), 12, odds, rng) : 0
   const smack = percussive(sheet, level, rolls, primary ? [primary] : [], n)
@@ -2562,7 +2605,7 @@ export function operateInvention(
       ? powerfulWeaponry(sheet, n, invention.use)
       : ''
   const sum = total(rolls)
-  const dice = `${n}d${r.die} (${rolls.join(', ')})`
+  const dice = `${n}d${sides} (${rolls.join(', ')})`
   let line = smack
   let mishapDice = rolls
   if (invention.use === 'cannon') {
@@ -2576,7 +2619,7 @@ export function operateInvention(
         ? `miss (the d12 rolled a 1); ${dice}`
         : `${hit.damage} damage to the target${hit.note} and ${extra} to ALL creatures between${crit.length ? ' · critical' : ''} [d12 ${[primary, ...crit].join('+')}, ${dice} + ${perDie} each]`
   } else if (invention.use === 'blade') {
-    const crit = rolls[0] === r.die ? explodeDie(r.die, rng) : []
+    const crit = rolls[0] === sides ? explodeDie(sides, rng) : []
     const hit = armorHit(
       2 * (sum + total(crit) + sheet.stats.STR),
       2 * sheet.stats.STR,
@@ -2768,6 +2811,7 @@ export function resourceOnAttack(
     if (n < 1) return { extra: 0, note: '' }
     const rolls = rollResourceDice(n, manaSides(sheet, r.die), valveReady(sheet), rng)
     res.count -= n
+    const smack = percussive(sheet, level, rolls, roll.dice, n)
     const mishap = isMishap([...roll.dice, ...rolls], n)
       ? ` Mishap! (a die rolled ${n} or less)${applyMishapEffect(sheet, attack.name)}${armValve(sheet)}`
       : ''
@@ -2775,7 +2819,7 @@ export function resourceOnAttack(
     const riders = /Gauntlets/.test(attack.name) ? powerfulWeaponry(sheet, n, 'gauntlets') : ''
     return {
       extra: roll.miss ? 0 : total(rolls),
-      note: ` ${n} ${r.diceName} ${diceWord(n)} (${rolls.join(', ')})${added}.${mishap}${riders}`,
+      note: ` ${smack}${n} ${r.diceName} ${diceWord(n)} (${rolls.join(', ')})${added}.${mishap}${riders}`,
     }
   }
   if (r.kind === 'judgment' && attack.melee && res.rolls.length) {

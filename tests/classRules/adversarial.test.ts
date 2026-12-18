@@ -9,6 +9,8 @@ import {
   newRound,
   rage,
   rollInitiative,
+  operateInvention,
+  resourceOnAttack,
   spellshape,
   startTurn,
   stateNeeded,
@@ -605,5 +607,64 @@ describe('Zephyr (Heroes pp. 68–71)', () => {
     const sheet = hero('zephyr', 15, 'flame')
     const n = sheet.stats.STR + sheet.stats.DEX
     expect(blazingBurn(sheet, false)).toContain(`take ${2 * n} fire`)
+  })
+})
+
+describe('Artificer (Artificer 1.7 pp. 3–4, 13)', () => {
+  it('Percussive Maintenance (p. 4) heads off a Thunder Gauntlets mishap too', () => {
+    const sheet = onTurn(hero('artificer', 6, 'inventor'), 6)
+    sheet.resource.count = 4
+    const gauntlets = sheet.attacks.find((a) => a.name === 'Thunder Gauntlets')!
+    const out = resourceOnAttack(
+      sheet,
+      6,
+      { name: gauntlets.name, melee: false, props: gauntlets.props },
+      { miss: false, crit: false, total: 6, bonus: 0, dice: [4] },
+      2,
+      faces(6, 2, 5),
+    )
+    expect(out.note).toContain('Percussive Maintenance: a 2 raised to 3')
+    expect(out.note).not.toContain('Mishap!')
+    expect(out.extra).toBe(8)
+  })
+
+  it('gadgets (p. 9) are used like anything in combat, for 1 action on your turn (Core p. 7)', () => {
+    const sheet = onTurn(hero('artificer', 3, 0, ['Homing Missile', 'Stim Pack']), 3)
+    play(sheet, 3, ({ tile }) => expect(tile('Homing Missile')!.actions).toBe(1))
+    endTurn(sheet, 3)
+    play(sheet, 3, ({ tile }) => {
+      expect(tile('Homing Missile')!.unavailable).toBe('Not your turn')
+      expect(tile('Stim Pack')!.unavailable).toBe('Not your turn')
+    })
+  })
+
+  it('Improvised Tinkering (p. 11) lets a spent gadget be used once more without a charge; Always Be Prepared! skips its action', () => {
+    const sheet = onTurn(hero('artificer', 11, 'gadgeteer', ['Homing Missile']), 11)
+    play(sheet, 11, ({ tile }) => {
+      expect(tile('Always Be Prepared!')!.unavailable).toBe('Use Improvised Tinkering first')
+      while (tile('Homing Missile')!.unavailable === '') tile('Homing Missile')!.use()
+      sheet.actionsSpent = 0
+    })
+    const spent = { ...sheet.uses }
+    play(sheet, 11, ({ tile, said }) => {
+      tile('Improvised Tinkering')!.use()
+      tile('Always Be Prepared!')!.use()
+      expect(tile('Homing Missile')!.unavailable).toBe('')
+      tile('Homing Missile')!.use()
+      expect(said.at(-1)).toContain('Improvised Tinkering: no charge, no actions')
+      expect(tile('Homing Missile')!.unavailable).not.toBe('')
+    })
+    expect(sheet.actionsSpent).toBe(0)
+    const missile = Object.keys(spent).find((k) => k.startsWith('Homing Missile'))!
+    expect(sheet.uses[missile]).toEqual(spent[missile])
+  })
+
+  it('Grand Mechanist (p. 4): a Manablade on d20 Mana Dice crits on a 20, not on the old die’s max', () => {
+    const sheet = onTurn(hero('artificer', 20, 'inventor', ['Manablade']), 20)
+    sheet.resource.count = 4
+    play(sheet, 20, ({ tile }) => tile('Grand Mechanist')!.use())
+    const said = operateInvention(sheet, 20, 'Manablade', 1, faces(20, 12, 5))
+    expect(said).toContain('1d20 (12)')
+    expect(said).not.toContain('critical')
   })
 })
