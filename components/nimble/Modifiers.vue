@@ -32,9 +32,7 @@ const items = computed(() =>
       why:
         left === 0
           ? usedUpLabel(counters.find((c) => c.left === 0))
-          : short
-            ? 'Not enough actions'
-            : '',
+          : counters.find((c) => c.needs)?.needs || (short ? 'Not enough actions' : ''),
     }
   }),
 )
@@ -54,7 +52,7 @@ function use(item: (typeof items.value)[number]) {
         <small v-if="m.counters.length" class="mod__uses">{{ m.uses }}</small>
       </summary>
       <p>{{ m.text }}</p>
-      <NimbleTrigger :name="m.name" :text="m.text" class="mod__trigger" />
+      <NimbleTrigger :name="m.ability" :text="m.text" class="mod__trigger" />
       <NimbleInventionUse v-if="m.invention" :name="m.ability" class="mod__invention" />
       <div v-if="m.counters.length" class="mod__use">
         <small v-if="m.cost">{{ m.cost }}</small>
