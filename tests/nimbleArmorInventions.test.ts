@@ -10,7 +10,13 @@ import {
   removeItem,
   wearItem,
 } from '../utils/nimbleItems'
-import { armorNow, initiativeRoll, inventorySlots } from '../utils/nimblePlay'
+import {
+  armorNow,
+  initiativeRoll,
+  inventorySlots,
+  takeDamage,
+  triggerWhy,
+} from '../utils/nimblePlay'
 import { normalizeSheet } from '../utils/sheetDefaults'
 import { levelTo } from '../utils/nimbleAutoBuild'
 import { build, pickLevel } from './helpers/nimble'
@@ -150,5 +156,18 @@ describe('Artificer armor inventions', () => {
       (i) => !['Aethertuned Jerkin', 'Armor Prototype'].includes(i.name),
     )
     expect(inventorySlots(sheet).used).toBe(used)
+  })
+
+  it("Chronoshard Modulator's crit gain works only while the Jerkin is worn", () => {
+    const sheet = withJerkin()
+    const name = 'Aethertuned Jerkin: Chronoshard Modulator'
+    const desc = '(1/encounter) When crit, gain 1 action.'
+    sheet.abilities.push({ name, src: 'Artificer', desc, level: 2 })
+    expect(triggerWhy(sheet, name, desc)).toBe('')
+    expect(takeDamage(sheet, 1, 2, true)).toContain('Chronoshard Modulator')
+
+    wearItem(sheet, row(sheet, 'Armor Prototype'), 2)
+    expect(triggerWhy(sheet, name, desc)).toBe('Wear the Aethertuned Jerkin')
+    expect(takeDamage(sheet, 1, 2, true)).not.toContain('Chronoshard Modulator')
   })
 })

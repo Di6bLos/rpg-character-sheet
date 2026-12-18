@@ -352,7 +352,7 @@ function critTaken(sheet: NimbleSheet, level: number): string {
       notes.push(
         `${abilityBaseName(a.name)}: halve the crit's damage; the attacker takes the same amount.`,
       )
-    if (/^\(1\/encounter\) When crit, gain 1 action\b/.test(a.desc))
+    if (/^\(1\/encounter\) When crit, gain 1 action\b/.test(a.desc) && !armorNeeded(sheet, a.name))
       notes.push(`${abilityBaseName(a.name)}: you may gain 1 action (Use it in Actions).`)
   }
   return notes.length ? ` ${notes.join(' ')}` : ''
@@ -682,6 +682,8 @@ export function abilityTrigger(
  * get a 20 or more, gain 1 action back") only comes while that invention is being repaired.
  */
 export function triggerWhy(sheet: NimbleSheet, name: string, text: string): string {
+  const unworn = armorNeeded(sheet, name)
+  if (unworn) return unworn
   if (!/\brepair DC\b/.test(text)) return ''
   const item = repairedItem(name)
   return sheet.malfunctions.includes(item) ? '' : `Only while repairing ${item}`
