@@ -545,13 +545,19 @@ export function useTrackedTiles(
     if (searing) {
       const healed = s.uses[HEALED_KEY]?.used ?? 0
       const left = searing.max - searing.used
+      // Empowered Conduit (Heroes p. 53): the same use reaches 1 more creature.
+      const to = s.abilities.some((a) =>
+        /\bYour Conduit of Light may target 1 additional creature\b/.test(a.desc),
+      )
+        ? { who: 'up to 2 other targets', s: '' }
+        : { who: 'another target', s: 's' }
       const echo = (how: 'heal' | 'harm') =>
         run('Conduit of Light', () => {
           s.uses[searing.id] = { ...s.uses[searing.id], used: searing.used + 1 }
           s.uses[HEALED_KEY] = { used: 0 }
           return how === 'heal'
-            ? `Conduit of Light: another target within 6 spaces heals ${healed} (1 Searing Light spent, ${left - 1} left).`
-            : `Conduit of Light: another target within 6 spaces takes ${healed} radiant, ignoring armor (1 Searing Light spent, ${left - 1} left).`
+            ? `Conduit of Light: ${to.who} within 6 spaces heal${to.s} ${healed} (1 Searing Light spent, ${left - 1} left).`
+            : `Conduit of Light: ${to.who} within 6 spaces take${to.s} ${healed} radiant, ignoring armor (1 Searing Light spent, ${left - 1} left).`
         })
       tile({
         key: 'tracked:conduit',

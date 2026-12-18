@@ -19,6 +19,8 @@ import {
   slaySummon,
   spiritAct,
   spiritDie,
+  spiritFree,
+  spendSpiritFree,
   summonLookKey,
   summonOptions,
   summonStats,
@@ -114,9 +116,17 @@ export function useNimbleSummons(options: NimbleResultOptions = {}) {
   }
 
   function spiritCost(): number {
-    const def = summonById('lifebinding-spirit')
-    const free = def && summonStats(sheet.value, level.value, def).freeWhileDying
-    return free && sheet.value.dying ? 0 : 1
+    return spiritFree(sheet.value, level.value) ? 0 : 1
+  }
+
+  /** The spirit acts: a free act (Hasty Companion, Merciful Healing) is spent, else 1 action. */
+  function spiritActs(mode: 'attack' | 'heal'): string {
+    const free = spiritFree(sheet.value, level.value)
+    const said = spiritAct(sheet.value, level.value, mode)
+    if (!said) return ''
+    if (free) spendSpiritFree(sheet.value, level.value)
+    else spendActions(sheet.value, 1)
+    return free ? `${said} (free: ${free})` : said
   }
 
   const run = (fn: () => void) => () => {
@@ -148,10 +158,10 @@ export function useNimbleSummons(options: NimbleResultOptions = {}) {
 
   const spiritAttack = run(() => {
     if (left.value < spiritCost()) return report(NO_ACTIONS)
-    const said = spiritAct(sheet.value, level.value, 'attack')
+    const said = spiritActs('attack')
     if (/\bGuiding Spirit: the target glows\b/.test(said))
       target.value = { ...target.value, glowing: true }
-    act(said, spiritCost())
+    report(said)
   })
 
   const companionStrike = run(() => report(companionAttack(sheet.value, level.value)))
@@ -317,7 +327,7 @@ export function useNimbleSummons(options: NimbleResultOptions = {}) {
     summonAttacks,
     spiritHeal: run(() => {
       if (left.value < spiritCost()) return report(NO_ACTIONS)
-      act(spiritAct(sheet.value, level.value, 'heal'), spiritCost())
+      report(spiritActs('heal'))
     }),
     companionAttack: companionStrike,
   }

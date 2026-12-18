@@ -15,6 +15,8 @@ import {
 } from '../../utils/nimblePlay'
 import { moveSpaces } from '../../utils/nimbleTracked'
 import { addSummon, commandMinions, sacrificeMinions } from '../../utils/nimbleSummons'
+import type { NimbleSheet } from '../../types/sheets'
+import type { BattleTile } from '../../composables/useBattleActions'
 import { faces, hero, onTurn, play } from './kit'
 
 function rolling<T>(value: number, fn: () => T): T {
@@ -375,5 +377,52 @@ describe('Shadowmancer (Heroes pp. 44–47)', () => {
       sacrificeMinions(sheet, 1, 4)
       expect(spells.vengeful.value!.why).toBe('Used this round')
     })
+  })
+})
+
+describe('Shepherd (Heroes pp. 50–53)', () => {
+  const summonSpirit = (sheet: NimbleSheet, level: number) =>
+    play(sheet, level, ({ spells }) =>
+      spells.cast(
+        spells.tiers.value.flatMap((t) => t.spells).find((x) => x.name === 'Lifebinding Spirit')!,
+      ),
+    )
+  const spiritTile = (board: BattleTile[]) => board.find((t) => t.key === 'summon:spirit-heal')
+
+  it('Hasty Companion (p. 52): the spirit acts once for free when summoned', () => {
+    const sheet = onTurn(hero('shepherd', 5, 0, ['Hasty Companion']), 5)
+    summonSpirit(sheet, 5)
+    sheet.summons.find((x) => x.def === 'lifebinding-spirit')!.charges = 3
+    const before = actionsLeft(sheet)
+    play(sheet, 5, ({ board }) => spiritTile(board)!.use())
+    expect(actionsLeft(sheet)).toBe(before)
+    play(sheet, 5, ({ board }) => spiritTile(board)!.use())
+    expect(actionsLeft(sheet)).toBe(before - 1)
+  })
+
+  it('Merciful Healing (p. 53): the spirit acts for free while you are Dying only 1/round', () => {
+    const sheet = onTurn(hero('shepherd', 4, 'mercy'), 4)
+    play(sheet, 4, ({ spells }) => {
+      const find = () =>
+        spells.tiers.value.flatMap((t) => t.spells).find((x) => x.name === 'Lifebinding Spirit')!
+      spells.setUpcast(find(), 2)
+      spells.cast(find())
+    })
+    sheet.hp = 0
+    sheet.dying = true
+    sheet.actionsSpent = 0
+    const before = actionsLeft(sheet)
+    expect(before).toBeGreaterThan(0)
+    play(sheet, 4, ({ board }) => {
+      spiritTile(board)!.use()
+      spiritTile(board)!.use()
+    })
+    expect(actionsLeft(sheet)).toBe(before - 1)
+  })
+
+  it('the spirit can heal outside combat, on the board too (Lifebinding Spirit, p. 50)', () => {
+    const sheet = hero('shepherd', 2)
+    summonSpirit(sheet, 2)
+    play(sheet, 2, ({ board }) => expect(spiritTile(board)!.unavailable).toBe(''))
   })
 })

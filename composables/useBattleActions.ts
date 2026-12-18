@@ -1024,7 +1024,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
             pool: { label: 'Heals', left: spirit.charges ?? 0, max: spirit.charges ?? 0 },
             unavailable: !spirit.charges
               ? 'No heals left'
-              : !sheet.value.turnActive
+              : sheet.value.inEncounter && !sheet.value.turnActive
                 ? 'Not your turn'
                 : summons.left.value < summons.spiritCost()
                   ? 'No actions left'

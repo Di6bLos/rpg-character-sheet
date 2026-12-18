@@ -280,6 +280,7 @@ export function addSummon(
   const extra: Partial<NimbleSummon> = {}
   if (def.id === 'lifebinding-spirit') {
     sheet.uses['Vengeful Spirit~rounds@encounter'] = { used: 0 }
+    if (hasAbility(sheet, 'Hasty Companion')) sheet.uses[HASTY_FREE] = { used: 1 }
     const mana = Math.max(1, tier) + stats.bonusTier
     extra.tier = mana
     extra.charges = mana
@@ -684,6 +685,26 @@ export function commandMinions(
   const after = crits ? minionCrits(sheet, level, crits) : []
   const reach = `Reach ${stats.reach}, d${stats.die}`
   return `Minions attack (${reach}): ${parts.join(', ')} = ${total} damage${armorLabel(armor)}.${after.length ? ` ${after.join(' ')}` : ''}${rushed}`
+}
+
+/** Hasty Companion (Heroes p. 52): the spirit just summoned acts once for free. */
+export const HASTY_FREE = 'Hasty Companion~free@turn'
+/** Merciful Healing (Heroes p. 53): the spirit's free act while you are Dying, 1/round. */
+const MERCIFUL_FREE = 'Merciful Healing~free@round'
+
+/** Why the spirit's next act costs no action ('' when it costs one). */
+export function spiritFree(sheet: NimbleSheet, level: number): string {
+  if (sheet.uses[HASTY_FREE]?.used) return 'Hasty Companion'
+  const def = summonById('lifebinding-spirit')!
+  const merciful = summonStats(sheet, level, def).freeWhileDying
+  return merciful && sheet.dying && !sheet.uses[MERCIFUL_FREE]?.used ? 'Merciful Healing' : ''
+}
+
+/** Spends the free act `spiritFree` named. */
+export function spendSpiritFree(sheet: NimbleSheet, level: number): void {
+  const why = spiritFree(sheet, level)
+  if (why === 'Hasty Companion') sheet.uses[HASTY_FREE] = { used: 0 }
+  else if (why) sheet.uses[MERCIFUL_FREE] = { used: 1 }
 }
 
 export function spiritDie(sheet: NimbleSheet, level: number, tier: number | undefined): number {
