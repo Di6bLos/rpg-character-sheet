@@ -147,6 +147,7 @@ function apply(sign: 1 | -1) {
         <span class="hp__hint">{{ sheet.wounds }} / {{ woundsMax }}</span>
       </span>
     </div>
+    <NimbleReprieveChoice />
   </div>
 </template>
 

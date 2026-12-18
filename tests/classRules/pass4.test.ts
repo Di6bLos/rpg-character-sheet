@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { nextTick, ref } from 'vue'
 import { character, withSheet } from '../helpers/board'
 import type { NimbleSheet } from '../../types/sheets'
-import { actionsLeft, endTurn, rage, resumeTurn, turnActions } from '../../utils/nimblePlay'
+import { holdAllyEffect } from '../../utils/nimbleAllyEffects'
+import {
+  abilityCounters,
+  actionsLeft,
+  endTurn,
+  rage,
+  reprieveOrCourage,
+  resumeTurn,
+  takeDamage,
+  turnActions,
+} from '../../utils/nimblePlay'
 import { hero, onTurn, play } from './kit'
 
 const g = globalThis as unknown as Record<string, (...a: unknown[]) => never>
@@ -108,7 +118,9 @@ describe('Shared: the GM going back to a turn already ended', () => {
       expect(said.at(-1)).toMatch(/^End of turn/)
       const dice = sheet.resource.rolls.length
       await to('hero', 2)
-      expect(said.some((m) => m.startsWith('Your turn') && m.includes('Intensifying Fury'))).toBe(true)
+      expect(said.some((m) => m.startsWith('Your turn') && m.includes('Intensifying Fury'))).toBe(
+        true,
+      )
       expect(sheet.resource.rolls.length).toBe(dice + 1)
       expect(actionsLeft(sheet)).toBe(turnActions(sheet))
     })
@@ -125,5 +137,56 @@ describe('Shared: the GM going back to a turn already ended', () => {
     expect(sheet.hp).toBe(hp)
     expect(sheet.conditions).toEqual(['Prone'])
     expect(sheet.actionsSpent).toBe(2)
+  })
+})
+
+describe('Oathsworn: Glorious Reprieve or Courage! first', () => {
+  const withoutCourage = () => {
+    const sheet = hero('oathsworn', 11, 'refuge')
+    sheet.abilities = sheet.abilities.filter((a) => a.name !== 'Courage!')
+    return sheet
+  }
+  const fall = (courageFirst?: boolean) => {
+    const sheet = onTurn(hero('oathsworn', 11, 'refuge', ['Courage!']), 11)
+    sheet.courageFirst = courageFirst
+    const said = takeDamage(sheet, sheet.hp + 10, 11)
+    const used = abilityCounters(sheet, 11).find((e) => e.ability.name === 'Courage!')!.counters[0]!
+      .used
+    return { sheet, said, used }
+  }
+
+  it('offers the choice to a hero with both', () => {
+    expect(reprieveOrCourage(hero('oathsworn', 11, 'refuge', ['Courage!']))).toBe(true)
+    expect(reprieveOrCourage(withoutCourage())).toBe(false)
+  })
+
+  it('Glorious Reprieve first (the default): a Wound, Courage! kept', () => {
+    const { sheet, said, used } = fall()
+    expect([sheet.hp, sheet.wounds, used]).toEqual([1, 1, 0])
+    expect(said).toMatch(/^Glorious Reprieve/)
+  })
+
+  it('Courage! first: spent, no Wound', () => {
+    const { sheet, said, used } = fall(true)
+    expect([sheet.hp, sheet.wounds, used]).toEqual([1, 0, 1])
+    expect(said).toMatch(/^Courage!/)
+  })
+
+  it('Courage! first with none left falls back to Glorious Reprieve', () => {
+    const sheet = onTurn(hero('oathsworn', 11, 'refuge', ['Courage!']), 11)
+    sheet.courageFirst = true
+    takeDamage(sheet, sheet.hp + 10, 11)
+    sheet.hp = 5
+    takeDamage(sheet, 50, 11)
+    expect([sheet.hp, sheet.wounds]).toEqual([1, 1])
+  })
+
+  it('an ally’s Courage! follows the same choice', () => {
+    const sheet = onTurn(withoutCourage(), 11)
+    holdAllyEffect(sheet, { key: 'courage', from: 'Lark' } as never)
+    expect(reprieveOrCourage(sheet)).toBe(true)
+    sheet.courageFirst = true
+    expect(takeDamage(sheet, sheet.hp + 10, 11)).toMatch(/^Courage! \(Lark\)/)
+    expect(sheet.wounds).toBe(0)
   })
 })

@@ -1099,6 +1099,8 @@ export interface NimbleSheet extends SheetCommon {
    * (Helped, Warded) with who gave them. Each ends as its own rule says.
    */
   allyEffects?: NimbleAllyEffect[]
+  /** With Glorious Reprieve: a fall to 0 HP spends Courage! before taking Reprieve's Wound. */
+  courageFirst?: boolean
   effects: {
     condition: string
     source: string

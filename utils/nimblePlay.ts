@@ -366,6 +366,18 @@ const GLORIOUS_REPRIEVE =
   /\bcannot drop below 1 HP\. Whenever this triggers, they gain 1 Wound instead\b/
 const COURAGE = /\bWhen you or an ally in your aura would drop to 0 HP, set their HP to 1 instead\b/
 
+/**
+ * The hero has Glorious Reprieve and a Courage! (their own or an ally's), which both answer a
+ * fall to 0 HP. The book gives no order, so the player picks (`sheet.courageFirst`): Glorious
+ * Reprieve first takes a Wound and keeps Courage!; Courage! first spends it and spares the Wound.
+ */
+export function reprieveOrCourage(sheet: NimbleSheet): boolean {
+  return (
+    hasText(sheet, GLORIOUS_REPRIEVE) &&
+    (hasText(sheet, COURAGE) || (sheet.allyEffects ?? []).some((e) => e.key === 'courage'))
+  )
+}
+
 /** A limited use that answers a fall on its own (Escape Plan, Courage!): spent, or null if none is left. */
 function spendSaving(sheet: NimbleSheet, level: number, pattern: RegExp): string | null {
   const left = level ? counterLeft(sheet, level, pattern) : null
@@ -417,7 +429,7 @@ export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit =
     }
   }
   if (left >= sheet.hp && level) {
-    const reprieve = hasText(sheet, GLORIOUS_REPRIEVE)
+    const reprieve = hasText(sheet, GLORIOUS_REPRIEVE) && !sheet.courageFirst
     const saved = reprieve
       ? null
       : (spendSaving(sheet, level, ESCAPE_PLAN) ?? spendSaving(sheet, level, COURAGE))
