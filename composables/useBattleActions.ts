@@ -1148,11 +1148,13 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
               ? 'Not your turn'
               : m.src === 'Maneuver' && turnUsed(sheet.value, `${abilityBaseName(r!.ability)}@turn`)
                 ? 'A maneuver already this turn'
-                : short
-                  ? 'Not enough actions left'
-                  : res.count === 0 && !freeMove(m.desc)
-                    ? `No ${r!.name} left`
-                    : '',
+                : nimble.moveWhy(m.name)
+                  ? nimble.moveWhy(m.name)
+                  : short
+                    ? 'Not enough actions left'
+                    : res.count === 0 && !freeMove(m.desc)
+                      ? `No ${r!.name} left`
+                      : '',
         pool: resourceLeft.value,
         use: () => nimble.useMove(m.name),
         ...up({ target: m.name }),

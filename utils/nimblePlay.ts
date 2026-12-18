@@ -669,6 +669,7 @@ function maxLowestFury(sheet: NimbleSheet, level: number): string {
 
 export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcome): string {
   const notes: string[] = []
+  sheet.uses[LAST_MISS] = { used: out.miss ? 1 : 0 }
   const named = (pattern: RegExp) => sheet.abilities.find((a) => pattern.test(a.desc))
   if (out.miss) {
     const titan = named(/\bAfter you miss an attack or are crit by an enemy, Rage for free\b/)
@@ -1588,6 +1589,19 @@ export const MOVED = 'Moved@turn'
 
 /** Rampage's kept hit: the dice total its next attack this turn reuses (0: none yet). */
 export const RAMPAGE_ROLL = 'Rampage~roll@turn'
+
+/** The last attack this turn missed (Inerrant Strike rerolls it). */
+export const LAST_MISS = 'Missed~last@turn'
+
+/**
+ * Why a resource move can't be used yet: Inerrant Strike rerolls a missed attack, so it waits for
+ * a miss (Heroes p. 22).
+ */
+export function moveNeeds(sheet: NimbleSheet, desc: string): string {
+  if (/\bReroll a missed attack\b/.test(desc) && !sheet.ownDice && !sheet.uses[LAST_MISS]?.used)
+    return 'Miss an attack first'
+  return ''
+}
 
 /** An action that answers an enemy's attack (THAT'S Not What Happened!, Heroes p. 15) is taken on their turn. */
 const ANSWERS_ATTACK = /\bAction: After an? (?:[\w-]+ )?enemy attacks you\b/
@@ -2625,6 +2639,8 @@ export function resourceMove(
     return said(`${name}: you already used a maneuver this turn.`)
   const own = moveCounter(sheet, level, name)
   if (own && own.used >= own.max) return said(`${name}: ${usedUpLabel(own).toLowerCase()}.`)
+  const needs = moveNeeds(sheet, desc)
+  if (needs) return said(`${name}: ${needs.toLowerCase()}.`)
   const countOwn = () => {
     if (own) sheet.uses[own.id] = { ...sheet.uses[own.id], used: own.used + 1 }
   }

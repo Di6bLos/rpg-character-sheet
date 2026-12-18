@@ -107,6 +107,8 @@ import {
   viciousOpportunist,
   weaponMastery,
   resourceMove,
+  LAST_MISS,
+  moveNeeds,
   chargedAttack,
   predatorTurn,
   nullified,
@@ -228,7 +230,13 @@ export const NO_NEXT_ATTACK = {
   alsoHits: '',
   /** Damage added after armor (Torment's Lay on Hands points). */
   pure: 0,
+  /** The Combat Tactic or Thrill of the Hunt move this attack already carries (1/attack). */
+  rider: '',
 }
+
+/** A resource move that changes the attack it rides on (Heavy Strike, Incendiary Shot…). */
+const RIDER_MOVE =
+  /\b(?:a roll of your Combat Die|Reroll a missed attack|This attack does not miss on a 1)\b/
 
 export function useNimbleActions(options: NimbleResultOptions = {}) {
   const { draft, canEdit, say } = useSheet<NimbleSheet>()
@@ -1839,11 +1847,13 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           const why =
             m.src === 'Maneuver' && maneuverUsed
               ? 'Maneuver used this turn'
-              : res.count < 1 && !freeMove(m.desc)
-                ? `No ${word}s left`
-                : costShort(sheet.value, cost)
-                  ? 'Not enough actions'
-                  : ''
+              : moveWhy(m.name)
+                ? moveWhy(m.name)
+                : res.count < 1 && !freeMove(m.desc)
+                  ? `No ${word}s left`
+                  : costShort(sheet.value, cost)
+                    ? 'Not enough actions'
+                    : ''
           return {
             key: `move:${m.name}`,
             name: m.name,
@@ -2005,6 +2015,26 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     if (message) report(message)
   }
 
+  /** The move changes the next attack: a Combat Tactic's die, or a Thrill of the Hunt attack. */
+  function ridesAttack(desc: string): boolean {
+    return RIDER_MOVE.test(desc) || (resource.value?.kind === 'counter' && ATTACK_TEXT.test(desc))
+  }
+
+  /**
+   * One Combat Tactic per attack (Heroes p. 20), one Thrill of the Hunt attack per attack
+   * (Heroes p. 28): while one rides on the next attack, roll that attack before the next move.
+   */
+  function riderWhy(desc: string): string {
+    const on = nextAttack.value.rider
+    return on && ridesAttack(desc) ? `${on} rides on your next attack; roll it first` : ''
+  }
+
+  /** Why a resource move can't be used now, beyond its cost: what it needs, or a move already riding. */
+  function moveWhy(name: string): string {
+    const desc = resource.value?.moves.find((m) => m.name === name)?.desc ?? ''
+    return moveNeeds(sheet.value, desc) || riderWhy(desc)
+  }
+
   const resourceActions = {
     rollPower: () => {
       if (!canEdit.value) return
@@ -2042,6 +2072,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const move = resource.value?.moves.find((m) => m.name === name)
       if (offTurn.value && !usableOffTurn(counterCost(move?.desc ?? ''), move?.desc ?? ''))
         return report(`${name}: not your turn.`)
+      const rider = riderWhy(move?.desc ?? '')
+      if (rider) return report(`${name}: ${rider}.`)
       const { message, damage } = resourceMove(sheet.value, draft.value.level, name)
       const desc = move?.desc ?? ''
       const spent = /\bspent 1\b|\brolled\b/.test(message)
@@ -2058,6 +2090,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           times: charge.times,
           onHit: charge.onHit,
         }
+      if (spent && ridesAttack(desc)) nextAttack.value = { ...nextAttack.value, rider: name }
+      if (reroll) sheet.value.uses[LAST_MISS] = { used: 0 }
       if (damage || reroll || sure)
         nextAttack.value = {
           ...nextAttack.value,
@@ -2126,6 +2160,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     reroll,
     forceRerollWith,
     stopEffect,
+    moveWhy,
     ...resourceActions,
   }
 }

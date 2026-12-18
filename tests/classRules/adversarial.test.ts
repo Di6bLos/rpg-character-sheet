@@ -1,6 +1,7 @@
 // Adversarial pass: rules the earlier passes got wrong, each checked against the book's page.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  LAST_MISS,
   actionsLeft,
   canSunder,
   counterCost,
@@ -12,6 +13,15 @@ import {
   usableOffTurn,
 } from '../../utils/nimblePlay'
 import { faces, hero, onTurn, play } from './kit'
+
+function rolling<T>(value: number, fn: () => T): T {
+  vi.spyOn(Math, 'random').mockReturnValue(value)
+  try {
+    return fn()
+  } finally {
+    vi.restoreAllMocks()
+  }
+}
 
 describe('Berserker (Heroes pp. 8–11)', () => {
   it('Enduring Rage (p. 8): while Dying and already Raging, you still Rage at the start of your turn, after Intensifying Fury', () => {
@@ -134,5 +144,43 @@ describe('The Cheat (Heroes pp. 14–17)', () => {
     expect(actionsLeft(sheet)).toBe(4)
     endTurn(sheet, 4)
     expect(sheet.actionsSpent).toBe(1)
+  })
+})
+
+describe('Commander (Heroes pp. 20–23)', () => {
+  it('Combat Tactics are 1/attack (p. 22): a 2nd die waits until the attack is rolled', () => {
+    const sheet = onTurn(hero('commander', 6, 'bulwark', ['Heavy Strike', 'Lunging Strike']), 6)
+    sheet.resource.count = 3
+    play(sheet, 6, ({ actions, said, tile }) =>
+      rolling(0.5, () => {
+        actions.useMove('Heavy Strike')
+        expect(tile('Lunging Strike')!.unavailable).toMatch(
+          /Heavy Strike rides on your next attack/,
+        )
+        actions.useMove('Lunging Strike')
+        expect(sheet.resource.count).toBe(2)
+        expect(said.at(-1)).toMatch(/roll it first/)
+        actions.attacks.value.find((a) => a.name === 'Hand Axe')!.roll()
+        actions.useMove('Lunging Strike')
+        expect(sheet.resource.count).toBe(1)
+      }),
+    )
+  })
+
+  it('Inerrant Strike (p. 22) rerolls a missed attack: it waits for a miss, once per miss', () => {
+    const sheet = onTurn(hero('commander', 5, 'bulwark', ['Inerrant Strike']), 5)
+    sheet.resource.count = 3
+    play(sheet, 5, ({ actions, tile }) => {
+      expect(tile('Inerrant Strike')!.unavailable).toBe('Miss an attack first')
+      actions.useMove('Inerrant Strike')
+      expect(sheet.resource.count).toBe(3)
+      rolling(0.01, () => actions.attacks.value.find((a) => a.name === 'Hand Axe')!.roll())
+      expect(sheet.uses[LAST_MISS]?.used).toBe(1)
+      expect(tile('Inerrant Strike')!.unavailable).toBe('')
+      actions.useMove('Inerrant Strike')
+      expect(sheet.resource.count).toBe(2)
+      expect(actions.prepaid.value).toBe(1)
+      expect(tile('Inerrant Strike')!.unavailable).not.toBe('')
+    })
   })
 })

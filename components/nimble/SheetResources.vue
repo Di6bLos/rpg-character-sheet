@@ -57,6 +57,7 @@ const {
   rollJudgment,
   expendJudgment,
   useMove,
+  moveWhy,
   toggleCrit,
   inventions,
   rage,
@@ -68,7 +69,12 @@ const {
 const moves = computed(() =>
   (resource.value?.moves ?? []).map((m) => {
     const cost = counterCost(m.desc)
-    return { ...m, cost: costLabel(cost), short: costShort(sheet.value, cost) }
+    return {
+      ...m,
+      cost: costLabel(cost),
+      short: costShort(sheet.value, cost),
+      why: moveWhy(m.name),
+    }
   }),
 )
 const upgradeAliases = computed(() => {
@@ -303,8 +309,8 @@ function adjustCount(delta: number) {
           v-for="m in moves"
           :key="m.name"
           type="button"
-          :disabled="!canEdit || (res.count === 0 && !freeMove(m.desc)) || m.short"
-          :title="m.short ? 'Not enough actions left' : undefined"
+          :disabled="!canEdit || (res.count === 0 && !freeMove(m.desc)) || m.short || !!m.why"
+          :title="m.why || (m.short ? 'Not enough actions left' : undefined)"
           @click="useMove(m.name)"
         >
           <strong>{{ m.name }}</strong>

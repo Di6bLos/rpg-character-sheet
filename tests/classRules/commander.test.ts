@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { sheetResource } from '../../utils/nimbleBuild'
 import { rollNimble } from '../../utils/dice'
 import {
+  LAST_MISS,
   abilityCounters,
   endEncounter,
   rollInitiative,
@@ -64,6 +65,7 @@ describe('Commander: Combat Dice', () => {
     })
     sheet.resource.count = 2
     sheet.actionsSpent = 3
+    sheet.uses[LAST_MISS] = { used: 1 }
     play(sheet, 4, ({ actions }) => {
       actions.useMove('Inerrant Strike')
       expect(actions.prepaid.value).toBe(1)
