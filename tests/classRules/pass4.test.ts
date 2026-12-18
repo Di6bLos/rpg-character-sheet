@@ -1,16 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import { nextTick, ref } from 'vue'
 import { character, withSheet } from '../helpers/board'
+import { NIMBLE_CLASSES } from '../../data/nimble/classes'
+import { summonById } from '../../data/nimble/summons'
 import type { NimbleSheet } from '../../types/sheets'
+import {
+  addSummon,
+  availableSummons,
+  sacrificeSummon,
+  slaySummon,
+  summonStats,
+} from '../../utils/nimbleSummons'
 import { holdAllyEffect } from '../../utils/nimbleAllyEffects'
+import { addCondition } from '../../utils/nimbleConditions'
 import { applyEffect } from '../../utils/nimbleEffects'
 import {
   abilityCounters,
   actionsLeft,
+  beginEncounter,
+  endEncounter,
   endTurn,
   rage,
   reprieveOrCourage,
   resumeTurn,
+  rollInitiative,
+  safeRest,
+  startTurn,
   takeDamage,
   turnActions,
 } from '../../utils/nimblePlay'
@@ -208,6 +223,120 @@ describe('Stormshifter: no weapons in a beast form', () => {
         expect(said.at(-1)).toContain('No weapons')
         if (form === 'Fearsome Beast') expect(tile('Gore')!.unavailable).toBe('')
       })
+    },
+  )
+})
+
+const withAllOptions = (slug: string, level: number, sub: string) => {
+  const cls = NIMBLE_CLASSES.find((c) => c.slug === slug)!
+  const sheet = hero(slug, level, sub)
+  const have = new Set(sheet.abilities.map((a) => a.name))
+  for (const pool of cls.pools)
+    for (const o of pool.options)
+      if (!have.has(o.name)) sheet.abilities.push({ name: o.name, src: pool.name, desc: o.desc })
+  return sheet
+}
+
+const SUMMONERS = NIMBLE_CLASSES.flatMap((cls) =>
+  cls.subclasses
+    .map((sub) => [cls.slug, sub.slug] as const)
+    .filter(([slug, sub]) => availableSummons(withAllOptions(slug, 10, sub)).length > 0),
+)
+
+describe('Summons in combat: summon, cap, slain by the GM, sacrifice, re-summon, rest', () => {
+  it.each(SUMMONERS)('%s (%s) level 10, all options', (slug, sub) => {
+    const level = 10
+    const sheet = withAllOptions(slug, level, sub)
+    sheet.mana.current = sheet.mana.max
+    beginEncounter(sheet, level)
+    rollInitiative(sheet, level, () => 0.5)
+    startTurn(sheet, level)
+    const said: string[] = []
+    for (const def of availableSummons(sheet)) {
+      said.push(addSummon(sheet, level, def.id), addSummon(sheet, level, def.id))
+      const cap = summonStats(sheet, level, def).cap
+      const count = () => sheet.summons.filter((s) => s.def === def.id).length
+      if (Number.isFinite(cap)) expect(count(), `${def.id} cap`).toBeLessThanOrEqual(cap)
+      const first = sheet.summons.find((s) => s.def === def.id)
+      if (!first) continue
+      const n = count()
+      said.push(slaySummon(sheet, level, first.id))
+      expect(sheet.summons.some((s) => s.id === first.id)).toBe(false)
+      said.push(addSummon(sheet, level, def.id))
+      expect(count(), `${def.id} re-summoned after one was slain`).toBeGreaterThanOrEqual(n)
+      const next = sheet.summons.find((s) => s.def === def.id)
+      if (next) said.push(sacrificeSummon(sheet, level, next.id))
+      said.push(addSummon(sheet, level, def.id))
+    }
+    for (const line of said) expect(line).not.toMatch(/undefined|NaN|\[object/)
+    const kinds = () => new Set(sheet.summons.map((s) => s.def))
+    const fought = kinds()
+    endEncounter(sheet, level)
+    for (const id of fought)
+      expect(kinds().has(id), `${id} after combat`).toBe(
+        !summonById(id)?.endsOn?.includes('encounter'),
+      )
+    const kept = kinds()
+    safeRest(sheet, level)
+    for (const id of kept)
+      expect(kinds().has(id), `${id} after a Safe Rest`).toBe(
+        !summonById(id)?.endsOn?.includes('rest'),
+      )
+  })
+})
+
+describe('Out of turn: reactions while Incapacitated, Dazed or Dying (Core p. 9, 11)', () => {
+  const offTurn = (slug: string, sub: string) => {
+    const sheet = withAllOptions(slug, 10, sub)
+    sheet.mana.current = sheet.mana.max
+    beginEncounter(sheet, 10)
+    rollInitiative(sheet, 10, () => 0.5)
+    startTurn(sheet, 10)
+    endTurn(sheet, 10)
+    return sheet
+  }
+  const ALL = NIMBLE_CLASSES.flatMap((cls) =>
+    cls.subclasses.map((s) => [cls.slug, s.slug] as const),
+  )
+  const reactions = (sheet: NimbleSheet) =>
+    play(sheet, 10, ({ board }) => board.filter((t) => t.group === 'react'))
+
+  it.each(ALL)('%s (%s): Incapacitated, no reaction is Ready', (slug, sub) => {
+    const sheet = offTurn(slug, sub)
+    addCondition(sheet, 'Incapacitated')
+    expect(
+      reactions(sheet)
+        .filter((t) => t.unavailable === '')
+        .map((t) => t.name),
+    ).toEqual([])
+  })
+
+  it.each(ALL)(
+    '%s (%s): Dying or Dazed, reactions stop when the next turn’s actions run out',
+    (slug, sub) => {
+      for (const state of ['Dying', 'Dazed']) {
+        const sheet = offTurn(slug, sub)
+        if (state === 'Dying') takeDamage(sheet, sheet.hp + sheet.tempHp + 500, 10)
+        else addCondition(sheet, 'Dazed')
+        const max = turnActions(sheet)
+        for (const t of reactions(sheet)) {
+          if (t.choices) continue
+          play(sheet, 10, ({ tile }) => {
+            const now = tile(t.name)
+            if (now && now.unavailable === '') now.use()
+          })
+          expect(sheet.actionsSpent, `${state}: ${t.name}`).toBeLessThanOrEqual(max)
+        }
+        for (const t of reactions(sheet))
+          if (
+            t.actions > 0 &&
+            actionsLeft(sheet) < t.actions &&
+            !/^When(?:ever)? you (?:use )?(?:Defend|Interpose)\b/.test(
+              t.desc.replace(/^\([^)]*\)\s*/, ''),
+            )
+          )
+            expect(t.unavailable, `${state}: ${t.name} with no actions left`).not.toBe('')
+      }
     },
   )
 })
