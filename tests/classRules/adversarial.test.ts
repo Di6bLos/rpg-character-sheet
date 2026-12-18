@@ -8,12 +8,13 @@ import {
   endTurn,
   newRound,
   rage,
+  rollInitiative,
   spellshape,
   startTurn,
   stateNeeded,
   usableOffTurn,
 } from '../../utils/nimblePlay'
-import { moveSpaces } from '../../utils/nimbleTracked'
+import { blazingBurn, incomingHit, moveSpaces } from '../../utils/nimbleTracked'
 import { applyEffect, endEffect } from '../../utils/nimbleEffects'
 import { addSummon, commandMinions, sacrificeMinions } from '../../utils/nimbleSummons'
 import type { NimbleSheet } from '../../types/sheets'
@@ -561,5 +562,48 @@ describe('Stormshifter (Heroes pp. 62–65)', () => {
         'Cast · free (Raging Tempest)',
       ),
     )
+  })
+})
+
+describe('Zephyr (Heroes pp. 68–71)', () => {
+  const zephyr = (level: number, sub: string | number = 0) => {
+    const sheet = hero('zephyr', level, sub)
+    sheet.inEncounter = true
+    rollInitiative(sheet, level, faces(20, 10))
+    return onTurn(sheet, level)
+  }
+
+  it('Windstep (p. 68) moves on your turn, so it waits while it isn’t', () => {
+    const sheet = zephyr(5)
+    endTurn(sheet, 5)
+    play(sheet, 5, ({ tile }) => expect(tile('Windstep')!.unavailable).toBe('Not your turn'))
+  })
+
+  it('Slipstream (p. 68) is a Defend: not a 2nd one in a round (Core p. 8); its attack misses', () => {
+    const sheet = zephyr(5)
+    endTurn(sheet, 5)
+    play(sheet, 5, ({ tile }) => tile('Defend')!.use())
+    const bursts = sheet.resource.count
+    play(sheet, 5, ({ tile }) => {
+      expect(tile('Slipstream')!.unavailable).toBe('Defended this round')
+      tile('Slipstream')!.use()
+    })
+    expect(sheet.resource.count).toBe(bursts)
+
+    const other = zephyr(5)
+    endTurn(other, 5)
+    play(other, 5, ({ tile }) => tile('Slipstream')!.use())
+    expect(incomingHit(other, 12).taken).toBe(0)
+  })
+
+  it('Chain Reaction (p. 71) waits for a crit', () => {
+    const sheet = zephyr(11, 'flame')
+    play(sheet, 11, ({ tile }) => expect(tile('Chain Reaction')!.unavailable).toBe('Crit first'))
+  })
+
+  it('Burning Soul (p. 71) doubles Blazing Speed’s fire', () => {
+    const sheet = hero('zephyr', 15, 'flame')
+    const n = sheet.stats.STR + sheet.stats.DEX
+    expect(blazingBurn(sheet, false)).toContain(`take ${2 * n} fire`)
   })
 })

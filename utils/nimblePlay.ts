@@ -671,6 +671,7 @@ function maxLowestFury(sheet: NimbleSheet, level: number): string {
 export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcome): string {
   const notes: string[] = []
   sheet.uses[LAST_MISS] = { used: out.miss ? 1 : 0 }
+  if (out.crit && !out.miss) sheet.uses[CRIT_LANDED] = { used: 1 }
   const named = (pattern: RegExp) => sheet.abilities.find((a) => pattern.test(a.desc))
   if (out.miss) {
     const titan = named(/\bAfter you miss an attack or are crit by an enemy, Rage for free\b/)
@@ -1633,16 +1634,24 @@ export const LAST_MISS = 'Missed~last@turn'
 const ARCHDRUID_USE =
   /\bCast a spell up to tier \d+ for free when you enter or leave a Beastshift form\b/
 
+/** A crit landed this turn: Chain Reaction (Heroes p. 71) waits for one. */
+export const CRIT_LANDED = 'Crit~landed@turn'
+
 /** Unleash the Beast (Heroes p. 65): a miss becomes a crit, so it waits for one. */
 export const UNLEASH = /\bWhen you miss, you can crit instead\b/
 
 /**
  * Why a resource move can't be used yet: Inerrant Strike rerolls a missed attack, so it waits for
- * a miss (Heroes p. 22); Sharpshooter needs you not to have moved this turn (Heroes p. 28).
+ * a miss (Heroes p. 22); Sharpshooter needs you not to have moved this turn (Heroes p. 28); a
+ * maneuver that Defends (Slipstream, Whirling Defense) is still a Defend, 1/round (Core p. 8),
+ * and one done "on your turn" (Windstep) waits for it (Heroes p. 68).
  */
 export function moveNeeds(sheet: NimbleSheet, desc: string): string {
   if (/\bReroll a missed attack\b/.test(desc) && !sheet.ownDice && !sheet.uses[LAST_MISS]?.used)
     return 'Miss an attack first'
+  if (/^Defend\b/.test(desc) && sheet.reactionsUsed.includes('Defend')) return 'Defended this round'
+  if (/\bon your turn\b/.test(desc) && sheet.inEncounter && !sheet.turnActive)
+    return 'Not your turn'
   const moved = (sheet.uses[MOVED]?.used ?? 0) > 0
   if (/\bIf you have not moved this turn\b/.test(desc) && sheet.inEncounter && moved)
     return 'You moved this turn'
@@ -1676,6 +1685,11 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
     return freeCasts(sheet).some((g) => g.max > 0)
       ? 'Pick the spell: its Cast · free (Archdruid)'
       : 'Enter or leave a Beastshift form first'
+  if (
+    /\bWhen you crit, deal fire damage equal to your STR\+Wounds\b/.test(body) &&
+    !sheet.uses[CRIT_LANDED]?.used
+  )
+    return 'Crit first'
   if (UNLEASH.test(body) && !sheet.ownDice && !sheet.uses[LAST_MISS]?.used)
     return 'Miss an attack first'
   if (/\b[Ee]xpend your Judgment Dice\b/.test(body) && !sheet.resource.rolls.length)

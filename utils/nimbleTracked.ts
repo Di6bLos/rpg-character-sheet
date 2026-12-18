@@ -150,6 +150,8 @@ export function rampageRoll(sheet: NimbleSheet): number {
 // --- Hits taken ------------------------------------------------------------------
 
 const BLUR_DODGE = 'Blur~dodge@round'
+/** Slipstream (Heroes p. 68): the attack you Defended against misses. */
+const SLIPSTREAM = 'Slipstream~miss@round'
 export const WHIRLING = 'Whirling Defense@round'
 const ALPHA = /\bAlpha Protector: damage from the first attack against you each round is halved\b/
 const ALPHA_KEY = 'Alpha Protector@round'
@@ -207,6 +209,11 @@ export function incomingHit(sheet: NimbleSheet, amount: number): { taken: number
     mark(sheet, ALPHA_KEY)
     left = Math.floor(left / 2)
     notes.push(`Alpha Protector: the first attack this round is halved to ${left}.`)
+  }
+  if (used(sheet, SLIPSTREAM)) {
+    mark(sheet, SLIPSTREAM, 0)
+    left = 0
+    notes.push('Slipstream: the attack misses.')
   }
   if (used(sheet, BLUR_DODGE)) {
     mark(sheet, BLUR_DODGE, 0)
@@ -612,7 +619,10 @@ const BLAZING = /\bGain \+2 speed while using Windstep\b/
 
 /** A maneuver used from Burst of Speed: what it does past the Defend or attack it pays for. */
 export function maneuver(sheet: NimbleSheet, name: string): string {
-  if (name === 'Slipstream') return ' You Defend, and the attack misses.'
+  if (name === 'Slipstream') {
+    mark(sheet, SLIPSTREAM)
+    return ' You Defend, and the attack misses.'
+  }
   if (name === 'Whirling Defense') {
     mark(sheet, WHIRLING)
     return ' Your armor applies to every attack against you this round.'
@@ -644,10 +654,15 @@ export function swiftstrikeAlso(sheet: NimbleSheet): string {
   return `${three ? 'Share My Pain and Echoed Agony: a 2nd and a 3rd creature take' : 'Share My Pain: a 2nd creature takes'} the same`
 }
 
-/** Blazing Speed: the burn when Windstep ends, STR+DEX fire (double on a Smoldering enemy). */
+const BURNING_SOUL = /\bDouble any fire damage you deal\b/
+
+/**
+ * Blazing Speed: the burn when Windstep ends, STR+DEX fire (double on a Smoldering enemy), doubled
+ * again by Burning Soul (Heroes p. 71).
+ */
 export function blazingBurn(sheet: NimbleSheet, smoldering: boolean): string {
   mark(sheet, WINDSTEP_PASSED, 0)
-  const n = sheet.stats.STR + sheet.stats.DEX
+  const n = (sheet.stats.STR + sheet.stats.DEX) * (has(sheet, BURNING_SOUL) ? 2 : 1)
   return smoldering
     ? `Blazing Speed: Smoldering enemies you passed through take ${2 * n} fire (doubled), ending Smoldering; others take ${n}.`
     : `Blazing Speed: enemies you passed through take ${n} fire.`
