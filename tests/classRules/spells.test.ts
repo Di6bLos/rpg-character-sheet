@@ -6,6 +6,7 @@ import { addCondition } from '../../utils/nimbleConditions'
 import { applyCastEffect } from '../../utils/nimbleEffects'
 import { startTurn } from '../../utils/nimblePlay'
 import { hero, onTurn, play } from './kit'
+import { nimbleAllyEffect, receiveNimbleAlly } from '../../utils/allyEffects'
 
 /** A Mage who knows every school and spell, with mana to spare, waiting for their turn. */
 function allSpells(level = 18) {
@@ -124,5 +125,16 @@ describe('Spells: lasting effects you trigger later', () => {
       expect(said.at(-1)).toMatch(/takes \d+ damage \(3d12\)/)
       expect(tile('Shadow Trap: sprung')!.unavailable).toBe('Already sprung')
     })
+  })
+})
+
+describe('Spells: pass 3, effects on allies', () => {
+  it('Alacrity: the ally the caster picks gains the extra action on their own sheet', () => {
+    const fx = nimbleAllyEffect('Alacrity')!
+    expect(fx).toMatchObject({ name: 'Action', value: 1 })
+    const ally = hero('berserker', 3)
+    ally.inEncounter = true
+    receiveNimbleAlly(ally, fx, 'Iriel')
+    expect(ally.actionsSpent).toBe(-1)
   })
 })

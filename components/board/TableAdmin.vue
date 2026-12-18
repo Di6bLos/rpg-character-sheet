@@ -206,7 +206,14 @@ async function confirmDeleteCampaign() {
               {{ r.character_id ? `${r.summary?.hp ?? '—'} / ${r.summary?.hpMax ?? '—'}` : '—' }}
             </td>
             <td>
-              {{ heroArmor(r.summary?.ac, r.summary?.conditions, r.character_level) ?? '—' }}
+              {{
+                heroArmor(
+                  r.summary?.ac,
+                  r.summary?.conditions,
+                  r.character_level,
+                  r.summary?.allyEffects,
+                ) ?? '—'
+              }}
             </td>
             <td>
               <UiSwitch

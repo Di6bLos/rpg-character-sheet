@@ -4,6 +4,7 @@ import { weaponEnchantment } from '~/utils/nimbleSpellRules'
 import { statusStats } from '~/utils/nimbleConditions'
 import { spellByName } from '~/data/nimble/spells'
 import { summonModifiers } from '~/utils/nimbleSummons'
+import { ALLY_EFFECT_RULES, allyEffects } from '~/utils/nimbleAllyEffects'
 
 /** What "Upgraded by" lists under an ability, spell, weapon or summon. */
 export interface UpgradeTarget {
@@ -64,6 +65,27 @@ export function spellBuffs(
       `Advantage on ${stat} saves.`,
       ['save'],
     )
+  for (const e of allyEffects(sheet)) {
+    const rule = ALLY_EFFECT_RULES[e.key]
+    const kinds: BuffKind[] | null =
+      e.key === 'inspiration'
+        ? ['attack', 'save']
+        : e.key === 'reroll'
+          ? ['attack', 'save']
+          : e.key === 'mandate'
+            ? ['attack']
+            : e.key === 'courage'
+              ? ['defend']
+              : null
+    if (!kinds) continue
+    const what =
+      e.key === 'mandate'
+        ? `+d${e.value ?? 6}`
+        : e.key === 'courage'
+          ? 'stay at 1 HP'
+          : `reroll a die${e.value ? `, +${e.value} damage` : ''}`
+    add(rule.name, `${rule.name} from ${e.from} (${what})`, rule.does(e), kinds)
+  }
   for (const e of sheet.effects) {
     const spell = spellByName(e.source)
     if (!spell || e.source === 'Enchant Weapon') continue

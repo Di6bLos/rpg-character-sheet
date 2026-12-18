@@ -36,6 +36,7 @@ import {
   rageWhy,
   turnUsed,
   judgmentWhenHeld,
+  orderUpgrade,
 } from '~/utils/nimblePlay'
 import { ruleKey } from '~/utils/ruleTips'
 import { summonById } from '~/data/nimble/summons'
@@ -43,6 +44,8 @@ import { abilityRollDice, isAttackRoll, rollsEither } from '~/utils/nimbleEffect
 import { armorDice, armorDiceWhy, ignoresArmor } from '~/utils/nimbleTargetArmor'
 import { targetNeed } from '~/utils/nimbleSpellRules'
 import { upgradesFor, type UpgradeTarget } from '~/utils/nimbleUpgrades'
+import { nimbleAllyCode } from '~/utils/allyEffects'
+import { coordinatedGifts, inspirationGifts, type AllyGift } from '~/utils/nimbleAllyEffects'
 import type { NimbleResultOptions } from './useNimbleActions'
 
 /** A pick that completes a tile (Opportunity Attack's weapon, Help's ally). */
@@ -210,8 +213,56 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
   const nimble = useNimbleActions({ onResult })
   const spells = useNimbleSpells({ onResult })
   const summons = useNimbleSummons({ onResult })
-  const { allies, help } = useHelpAlly({ onResult })
-  const tracked = useTrackedTiles(onResult, nimble, allies, spells)
+  const { allies, help, send } = useHelpAlly({ onResult })
+
+  /** Sends what an ability gives (`AllyGift`s) to the ally picked, or every seated ally. */
+  function giveAllies(allyId: string, gifts: AllyGift[], label: string) {
+    for (const g of gifts)
+      void send(
+        g.to === 'all' ? allies.value.map((a) => a.id) : [allyId],
+        nimbleAllyCode(g.name, g.value),
+        label,
+      )
+  }
+  const tracked = useTrackedTiles(onResult, nimble, allies, spells, giveAllies)
+
+  /** A limited use aimed at a seated ally: one pick each, paying the use, then sending `gifts`. */
+  function allyUse(
+    c: { id: string },
+    name: string,
+    gifts: (ally: { id: string; name: string }) => { gifts: AllyGift[]; line: string },
+  ): Partial<BattleTile> {
+    if (!allies.value.length) return {}
+    return {
+      choices: allies.value.map((ally) => ({
+        key: ally.id,
+        label: ally.name,
+        unavailable: '',
+        use: () => {
+          const counter = nimble.abilities.value
+            .flatMap((a) => a.counters)
+            .find((x) => x.id === c.id)
+          if (!counter) return
+          const out = gifts(ally)
+          nimble.spend(counter, name, 1)
+          giveAllies(ally.id, out.gifts, abilityBaseName(name))
+          onResult(out.line)
+        },
+      })),
+    }
+  }
+
+  /** Unparalleled Tactics (or its upgrade) not yet used this encounter: Coordinated Strike rallies. */
+  function rallies(): boolean {
+    const rally = sheet.value.abilities.find((a) =>
+      /\bThe first time each encounter you use Coordinated Strike\b/.test(a.desc),
+    )
+    return (
+      !!rally &&
+      sheet.value.inEncounter &&
+      !sheet.value.uses[`${abilityBaseName(rally.name)}@encounter`]?.used
+    )
+  }
 
   const onTurn = computed(() => !sheet.value.inEncounter || sheet.value.turnActive)
   const waiting = computed(() => sheet.value.inEncounter && !sheet.value.turnActive)
@@ -868,19 +919,50 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
               ...(abilityBaseName(a.name) === 'Lay on Hands' && c.left > 0
                 ? layOnHandsPicks(c, a.name)
                 : {}),
-              ...(abilityBaseName(a.name) === 'Songweaver’s Inspiration' && allies.value.length
+              ...(abilityBaseName(a.name) === 'Songweaver’s Inspiration' && c.left > 0
+                ? allyUse(c, a.name, (ally) => ({
+                    gifts: inspirationGifts(sheet.value),
+                    line: `Songweaver’s Inspiration: ${ally.name} may reroll a single die of an attack or save (keeping either result); it shows on their sheet and in their dice tray.`,
+                  }))
+                : {}),
+              ...(abilityBaseName(a.name) === 'Courage!' && c.left > 0
+                ? allyUse(c, a.name, (ally) => ({
+                    gifts: [{ name: 'Courage', to: 'ally' }],
+                    line: `Courage!: if ${ally.name} would drop to 0 HP this encounter, they stay at 1 HP instead (on their sheet).`,
+                  }))
+                : {}),
+              ...(abilityBaseName(a.name) === 'Hold the Line!' && c.left > 0
+                ? allyUse(c, a.name, (ally) => ({
+                    gifts: [
+                      { name: 'Hold the Line', value: 3 * draft.value.level, to: 'ally' },
+                      ...(/\btemp HP\b/.test(
+                        orderUpgrade(sheet.value, 'Hold the Line!')?.text ?? '',
+                      )
+                        ? [{ name: 'Temp HP', value: 3 * draft.value.level, to: 'ally' as const }]
+                        : []),
+                    ],
+                    line: `Hold the Line!: ${ally.name} is set to ${3 * draft.value.level} HP.`,
+                  }))
+                : {}),
+              ...(abilityBaseName(a.name) === 'Coordinated Strike!' && c.left > 0
+                ? allyUse(c, a.name, (ally) => ({
+                    gifts: coordinatedGifts(sheet.value, rallies()),
+                    line: `Coordinated Strike!: ${ally.name} attacks or casts a cantrip for free too (on their sheet).`,
+                  }))
+                : {}),
+              ...(abilityBaseName(a.name) === 'Chorus of Champions' &&
+              c.left > 0 &&
+              allies.value.length
                 ? {
-                    choices: allies.value.map((ally) => ({
-                      key: ally.id,
-                      label: ally.name,
-                      unavailable: '',
-                      use: () => {
-                        nimble.spend(c, a.name, 1)
-                        onResult(
-                          `Songweaver’s Inspiration: ${ally.name} may reroll a single die of an attack or save (keeping either result).`,
-                        )
-                      },
-                    })),
+                    use: () => {
+                      nimble.spend(c, a.name, 1)
+                      giveAllies(
+                        '',
+                        [{ name: 'Action', value: 1, to: 'all' }],
+                        'Chorus of Champions',
+                      )
+                      onResult('Chorus of Champions: every seated ally gains 1 action.')
+                    },
                   }
                 : {}),
               ...(rollsEither(sheet.value, abilityBaseName(a.name))

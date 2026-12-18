@@ -79,6 +79,7 @@ beforeEach(() => {
     ref,
     watch,
     useSheet: () => editor,
+    useState: (_key: string, init: () => unknown) => ref(init()),
     onMounted: (fn: () => void) => fn(),
     onBeforeUnmount: vi.fn(),
   }

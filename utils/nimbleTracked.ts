@@ -446,14 +446,21 @@ export function shiningMandate(
   return { die, why }
 }
 
+/**
+ * Gives the Judgment Die: to a seated `ally`, whose sheet rolls it on their next attack
+ * (`hero_effects`), else rolled here for the table.
+ */
 export function giveShiningMandate(
   sheet: NimbleSheet,
   level: number,
   rng: () => number = Math.random,
+  ally = '',
 ): string {
   const m = shiningMandate(sheet, level)
   if (!m || m.why) return `Shining Mandate: ${m?.why.toLowerCase() ?? 'not yours'}.`
   mark(sheet, MANDATE_KEY)
+  if (ally)
+    return `Shining Mandate: ${ally} adds a d${m.die} Judgment Die to their next attack (on their sheet).`
   if (sheet.ownDice) return `Shining Mandate: roll a d${m.die} for your ally.`
   return `Shining Mandate: rolled ${Math.floor(rng() * m.die) + 1} (d${m.die}).`
 }

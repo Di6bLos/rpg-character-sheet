@@ -10,6 +10,7 @@ import { exhaustionOf } from '~/utils/dnd5eConditions'
 import { acNow, isDead as dnd5eDead, speedNow } from '~/utils/dnd5ePlay'
 import { slotsLeft } from '~/utils/dnd5eSpells'
 import { armorNow } from '~/utils/nimblePlay'
+import { allyChips } from '~/utils/nimbleAllyEffects'
 import {
   acNow as pf2eAc,
   activeConditions,
@@ -43,10 +44,12 @@ function nimbleStrip(): Strip {
   const { dead } = useNimbleVitals()
   const { active, statuses } = useNimbleConditions()
   const { hasMana, resource, resourceShort } = useNimbleResource()
+  const given = computed(() => allyChips(nimble.value).filter((c) => c.effect.key !== 'status'))
   return {
     dead,
     chips: computed(() =>
       [
+        ...given.value.map((c) => ({ name: `${c.label} (${c.from})`, tone: 'ally' })),
         ...active.value
           .filter((c) => !c.fromEffect)
           .map((c) => ({ name: c.name, tone: c.automatic ? '' : 'set' })),
@@ -54,7 +57,11 @@ function nimbleStrip(): Strip {
       ].slice(0, 2),
     ),
     more: computed(
-      () => active.value.filter((c) => !c.fromEffect).length + statuses.value.length - 2,
+      () =>
+        given.value.length +
+        active.value.filter((c) => !c.fromEffect).length +
+        statuses.value.length -
+        2,
     ),
     armor: computed(() => ({
       label: 'Armor',
@@ -318,6 +325,13 @@ const label = computed(
   border-color: var(--secondary);
   background: color-mix(in srgb, var(--secondary) 16%, transparent);
   color: var(--page-text);
+}
+
+.hs__chip--ally {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
 }
 
 .hs__stats {

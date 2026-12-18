@@ -47,6 +47,15 @@ import {
   stompThunderously,
   thunderousSteps,
 } from '~/utils/nimbleTracked'
+import {
+  ALLY_EFFECT_NAMES,
+  OPTIMISTIC_USED,
+  moveItGift,
+  optimistic,
+  standFastGift,
+  type AllyGift,
+} from '~/utils/nimbleAllyEffects'
+import { orderUpgrade } from '~/utils/nimblePlay'
 
 const BASE = { tier: null, actions: 0, mana: 0, dice: '', school: null } as const
 
@@ -65,6 +74,7 @@ export function useTrackedTiles(
   nimble: ReturnType<typeof useNimbleActions>,
   allies: { readonly value: { id: string; name: string }[] } = { value: [] },
   spells?: ReturnType<typeof useNimbleSpells>,
+  giveAllies: (allyId: string, gifts: AllyGift[], label: string) => void = () => {},
 ) {
   const { draft, canEdit } = useSheet<NimbleSheet>()
   const sheet = computed(() => draft.value.sheet)
@@ -252,7 +262,18 @@ export function useTrackedTiles(
       })
 
     const wall = shieldWall(s)
-    if (wall)
+    if (wall) {
+      const armor = Number.parseInt(wall.armor, 10) || 0
+      const share = (ids: string[], who: string) =>
+        run('Shield Wall', () => {
+          for (const id of ids)
+            giveAllies(
+              id,
+              [{ name: ALLY_EFFECT_NAMES.shieldWall, value: armor, to: 'ally' }],
+              'Shield Wall',
+            )
+          return `Shield Wall: ${who} gain${ids.length === 1 ? 's' : ''} ALL the benefits of your ${wall.shield} (${wall.armor} armor) while within 2 spaces.`
+        })
       tile({
         key: 'tracked:shield-wall',
         name: 'Shield Wall',
@@ -261,11 +282,108 @@ export function useTrackedTiles(
           ? `Allies within 2: ${wall.shield} (${wall.armor} armor)`
           : 'Equip a shield',
         unavailable: wall.shield ? '' : 'Equip a shield',
+        ...(allies.value.length && wall.shield
+          ? {
+              choices: [
+                ...allies.value.map((a) => ({
+                  key: a.id,
+                  label: a.name,
+                  unavailable: '',
+                  use: share([a.id], a.name),
+                })),
+                ...(allies.value.length > 1
+                  ? [
+                      {
+                        key: 'all',
+                        label: 'Every ally within 2 spaces',
+                        unavailable: '',
+                        use: share(
+                          allies.value.map((a) => a.id),
+                          'every ally within 2 spaces',
+                        ),
+                      },
+                    ]
+                  : []),
+              ],
+            }
+          : {}),
         use: run(
           'Shield Wall',
           () =>
             `Shield Wall: allies within 2 spaces gain ALL the benefits of your ${wall.shield} (${wall.armor} armor).`,
         ),
+      })
+    }
+
+    const once = (key: string) => s.inEncounter && !!s.uses[key]?.used
+    const moveIt = moveItGift(s, /\bfly\b/.test(orderUpgrade(s, 'Move it! Move it!')?.text ?? ''))
+    if (moveIt && allies.value.length)
+      tile({
+        key: 'tracked:move-it',
+        name: 'Move it! Move it!',
+        offTurn: true,
+        detail: 'When you roll Initiative · an ally: advantage, +3 speed',
+        desc: desc('Move it! Move it!'),
+        unavailable: !s.inEncounter
+          ? 'When you roll Initiative'
+          : once('Move it@encounter')
+            ? 'Used this encounter'
+            : '',
+        choices: allies.value.map((a) => ({
+          key: a.id,
+          label: a.name,
+          unavailable: '',
+          use: run('Move it! Move it!', () => {
+            s.uses['Move it@encounter'] = { used: 1 }
+            giveAllies(a.id, [moveIt], 'Move it! Move it!')
+            return `Move it! Move it!: you and ${a.name} have advantage on Initiative and +3 speed for 1 round${moveIt.name === ALLY_EFFECT_NAMES.moveItFly ? ' (and fly)' : ''}.`
+          }),
+        })),
+        use: () => {},
+      })
+
+    const standFast = standFastGift(s)
+    if (standFast && allies.value.length)
+      tile({
+        key: 'tracked:stand-fast',
+        name: 'Stand Fast, Friends!',
+        offTurn: true,
+        detail: `When you roll Initiative · allies gain ${standFast.value} temp HP`,
+        desc: desc('Stand Fast, Friends!'),
+        unavailable: !s.inEncounter
+          ? 'When you roll Initiative'
+          : once('Stand Fast@encounter')
+            ? 'Used this encounter'
+            : '',
+        use: run('Stand Fast, Friends!', () => {
+          s.uses['Stand Fast@encounter'] = { used: 1 }
+          giveAllies('', [standFast], 'Stand Fast, Friends!')
+          return `Stand Fast, Friends!: every ally gains ${standFast.value} temp HP.`
+        }),
+      })
+
+    const lucky = optimistic(s)
+    if (lucky && allies.value.length)
+      tile({
+        key: 'tracked:optimistic',
+        name: 'Optimistic',
+        kind: 'reaction',
+        group: 'react',
+        offTurn: true,
+        detail: 'An ally rerolls any single die · until healed to max HP',
+        desc: desc('Optimistic'),
+        unavailable: lucky.why,
+        choices: allies.value.map((a) => ({
+          key: a.id,
+          label: a.name,
+          unavailable: '',
+          use: run('Optimistic', () => {
+            s.uses[OPTIMISTIC_USED] = { used: 1 }
+            giveAllies(a.id, [{ name: ALLY_EFFECT_NAMES.reroll, to: 'ally' }], 'Optimistic')
+            return `Optimistic: ${a.name} may reroll any single die (keeping either); it shows on their sheet and in their dice tray.`
+          }),
+        })),
+        use: () => {},
       })
 
     if (
@@ -361,8 +479,16 @@ export function useTrackedTiles(
 
     const mandate = shiningMandate(s, draft.value.level)
     if (mandate) {
-      const give = (who: string) =>
+      const give = (who: string, id = '') =>
         run('Shining Mandate', () => {
+          if (id) {
+            giveAllies(
+              id,
+              [{ name: ALLY_EFFECT_NAMES.mandate, value: mandate.die, to: 'ally' }],
+              'Shining Mandate',
+            )
+            return giveShiningMandate(s, draft.value.level, Math.random, who)
+          }
           const out = giveShiningMandate(s, draft.value.level)
           return `${out} ${who} adds it to their next attack.`
         })
@@ -380,7 +506,7 @@ export function useTrackedTiles(
                 key: a.id,
                 label: a.name,
                 unavailable: '',
-                use: give(a.name),
+                use: give(a.name, a.id),
               })),
             }
           : {}),

@@ -5,7 +5,9 @@ import type { Dnd5eSheet, NimbleSheet } from '~/types/sheets'
 import { addEffect } from '~/utils/dnd5eEffects'
 import { costWhy, dnd5eHero, payCost } from '~/utils/dnd5ePlay'
 import { addCondition } from '~/utils/nimbleConditions'
-import { applyAllyEffect, parseAllyEffect } from '~/utils/allyEffects'
+import { applyAllyEffect, parseAllyEffect, receiveNimbleAlly } from '~/utils/allyEffects'
+import { holdAllyEffect } from '~/utils/nimbleAllyEffects'
+import { NO_NEXT_ATTACK } from '~/composables/useNimbleActions'
 
 interface HeroEffect {
   id: string
@@ -62,7 +64,23 @@ export function useHelpAlly(options: { onResult?: (message: string) => void } = 
     }
   }
 
-  return { allies, help }
+  /**
+   * Sends a Nimble ally effect (`nimbleAllyCode`: Inspiration, Shield Wall…) to these seated
+   * heroes through `hero_effects`; their sheets apply it (useHeroEffects). Says so when it
+   * can't reach them. Returns whether the rows went in.
+   */
+  async function send(ids: string[], code: string, label: string): Promise<boolean> {
+    const campaign = campaignId.value
+    const to = allies.value.filter((a) => ids.includes(a.id))
+    if (!canEdit.value || !campaign || !to.length) return false
+    const { error } = await supabase
+      .from('hero_effects')
+      .insert(to.map((a) => ({ campaign_id: campaign, character_id: a.id, effect: code })))
+    if (error) report(`Could not reach ${to.map((a) => a.name).join(', ')}: ${label} wasn’t sent.`)
+    return !error
+  }
+
+  return { allies, help, send }
 }
 
 /**
@@ -156,6 +174,21 @@ export function useDnd5eHelp() {
 export function useHeroEffects() {
   const { draft, canEdit, held, say } = useSheet<NimbleSheet>()
   let channel: RealtimeChannel | null = null
+  const prepaid = useState(`nimble-prepaid-${draft.value.id}`, () => 0)
+  const nextAttack = useState(`nimble-next-attack-${draft.value.id}`, () => ({
+    ...NO_NEXT_ATTACK,
+  }))
+
+  /** Coordinated Strike!: the attack it gives is paid for, with its advantage or clean odds. */
+  function freeAttack(gift: { advantage: boolean; clean: boolean }) {
+    prepaid.value += 1
+    nextAttack.value = {
+      ...nextAttack.value,
+      ...(gift.advantage ? { advantage: nextAttack.value.advantage + 1 } : {}),
+      ...(gift.clean ? { clean: true } : {}),
+      note: [nextAttack.value.note, 'Coordinated Strike!'].filter(Boolean).join(', '),
+    }
+  }
 
   const taken = new Set<string>()
 
@@ -167,6 +200,12 @@ export function useHeroEffects() {
       const from = row.from_name || 'An ally'
       // A spell an ally cast on this hero (Bless, Heroism +2, Warded…).
       const ally = parseAllyEffect(row.effect)
+      if (ally?.system === 'nimble' && draft.value.system === 'nimble') {
+        const got = receiveNimbleAlly(draft.value.sheet, ally, from)
+        if (got.freeAttack) freeAttack(got.freeAttack)
+        if (got.line) say(got.line)
+        continue
+      }
       if (ally) {
         const line = applyAllyEffect(draft.value.system, draft.value.sheet, ally, from)
         if (line) say(line)
@@ -190,7 +229,10 @@ export function useHeroEffects() {
       }
       if (draft.value.system === 'dnd5e')
         addEffect(draft.value.sheet as unknown as Dnd5eSheet, 'helped', { ends: 'encounter' })
-      else addCondition(draft.value.sheet, row.effect)
+      else {
+        addCondition(draft.value.sheet, row.effect)
+        holdAllyEffect(draft.value.sheet, { key: 'status', from, status: row.effect })
+      }
       say(`${from} Helped you: advantage on your next roll.`)
     }
     await supabase

@@ -84,9 +84,132 @@ function typedDie(sides: number, count = 1): number {
   return v
 }
 
+/**
+ * Every die a roll threw, for an ally's reroll (Songweaver's Inspiration): the first Nimble
+ * attack or d20 check's own dice (`main`, with which were dropped and the Primary), a crit's
+ * explosions, and every other die in order (`rest`: riders, Fury, bonus dice).
+ */
+export interface DiceRecord {
+  main: number[] | null
+  sides: number
+  dropped: number[]
+  primary: number
+  explosions: number[]
+  rest: { sides: number; value: number }[]
+}
+
+interface DiceSession {
+  lead: boolean
+  phase: 'main' | 'rest'
+  record: DiceRecord
+  replay: DiceRecord | null
+  restAt: number
+  explodeAt: number
+}
+
+let session: DiceSession | null = null
+
+const emptyRecord = (): DiceRecord => ({
+  main: null,
+  sides: 0,
+  dropped: [],
+  primary: -1,
+  explosions: [],
+  rest: [],
+})
+
+function runSession(replay: DiceRecord | null, run: () => void): DiceRecord {
+  const before = session
+  const now: DiceSession = {
+    lead: false,
+    phase: 'rest',
+    record: emptyRecord(),
+    replay,
+    restAt: 0,
+    explodeAt: 0,
+  }
+  session = now
+  try {
+    run()
+  } finally {
+    session = before
+  }
+  return now.record
+}
+
+/** Runs a roll and keeps every die it threw, so an ally's reroll can play it again. */
+export function recordDice(run: () => void): DiceRecord {
+  return runSession(null, run)
+}
+
+/**
+ * Plays a roll again with `plan`'s dice: the main dice as given (one of them rerolled), the
+ * crit's explosions and other dice as before while they still fit, fresh ones after that.
+ */
+export function replayDice(plan: DiceRecord, run: () => void): DiceRecord {
+  return runSession(plan, run)
+}
+
+/** The roll's own dice (a Nimble attack's, a check's d20s): the first in a recorded roll is kept. */
+export function leadDice(count: number, sides: number, rng: Rng = Math.random): number[] {
+  const s = session
+  const lead = !!s && !s.lead
+  if (s && lead) {
+    s.lead = true
+    s.phase = 'main'
+  }
+  try {
+    const planned = lead ? s!.replay?.main : null
+    const dice = Array.from({ length: count }, (_, i) =>
+      planned && planned[i] !== undefined && s!.replay!.sides === sides
+        ? planned[i]!
+        : rollDie(sides, rng),
+    )
+    if (s && lead) s.record = { ...s.record, main: dice, sides }
+    return dice
+  } finally {
+    if (s && lead) s.phase = 'rest'
+  }
+}
+
+/** Marks which of the lead dice were dropped and which is the Primary. */
+export function leadShape(dropped: number[], primary: number): void {
+  if (session?.record.main) {
+    session.record.dropped = dropped
+    session.record.primary = primary
+  }
+}
+
+/** A crit's explosion: as before on a replay while they last, recorded either way. */
+export function explosionDie(sides: number, rng: Rng = Math.random): number {
+  const s = session
+  const planned = s?.replay?.explosions[s.explodeAt]
+  if (s) s.phase = 'main'
+  try {
+    const value =
+      planned !== undefined && s?.replay?.sides === sides
+        ? (s.explodeAt++, planned)
+        : rollDie(sides, rng)
+    if (s && s.record.main) s.record.explosions.push(value)
+    return value
+  } finally {
+    if (s) s.phase = 'rest'
+  }
+}
+
+function sessionDie(sides: number): number | null {
+  const s = session
+  if (!s || s.phase !== 'rest' || !s.replay) return null
+  const next = s.replay.rest[s.restAt]
+  if (!next || next.sides !== sides) return null
+  s.restAt++
+  return next.value
+}
+
 /** One die. The dice tray is told about it unless a whole roll reports itself (`quietly`). */
 export function rollDie(sides: number, rng: Rng = Math.random): number {
-  const value = typed ? typedDie(sides) : 1 + Math.floor(rng() * sides)
+  const value = typed ? typedDie(sides) : (sessionDie(sides) ?? 1 + Math.floor(rng() * sides))
+  if (session?.phase === 'rest') session.record.rest.push({ sides, value })
   if (!detailed)
     showDice({
       sides,
@@ -371,9 +494,7 @@ function nimbleRoll(
   rules: NimbleRollRules,
 ): NimbleRoll {
   const extra = Math.abs(Math.floor(disadvantage))
-  const rolled = Array.from({ length: Math.max(1, expr.count) + extra }, () =>
-    rollDie(expr.sides, rng),
-  )
+  const rolled = leadDice(Math.max(1, expr.count) + extra, expr.sides, rng)
   const dropped = new Set(
     rolled
       .map((value, index) => ({ value, index }))
@@ -382,6 +503,7 @@ function nimbleRoll(
       .map((d) => d.index),
   )
   const keptAt = rolled.map((_, i) => i).filter((i) => !dropped.has(i))
+  leadShape([...dropped], keptAt[0] ?? -1)
   let bump = Math.max(0, Math.floor(rules.bump ?? 0))
   // A bump can lift the die nearest its max to it, if that's in reach and not a miss already.
   if (rules.critOnAnyMax && bump && rolled[keptAt[0]!] !== 1) {
@@ -417,7 +539,7 @@ function nimbleRoll(
   const wide = first + plus >= expr.sides - Math.max(0, rules.critRange ?? 0) && expr.sides > 1
   let last = anyMax || wide ? expr.sides : first
   while (last === expr.sides && !rules.noCrit) {
-    last = rollDie(expr.sides, rng)
+    last = explosionDie(expr.sides, rng)
     explosions.push(last)
     total += last
   }

@@ -11,6 +11,8 @@ import {
   turnActions,
 } from '../../utils/nimblePlay'
 import { hero, onTurn, play } from './kit'
+import { nimbleAllyCode, parseAllyEffect, receiveNimbleAlly } from '../../utils/allyEffects'
+import { allyRerolls, optimistic } from '../../utils/nimbleAllyEffects'
 
 describe('outside combat', () => {
   it('a multi-action spell takes effect at once and spends nothing', () => {
@@ -56,5 +58,18 @@ describe('outside combat', () => {
     const move = 'Windstep'
     expect(spendResourceMove(sheet, 3, move)).toMatch(/spent 1/)
     expect(spendResourceMove(sheet, 3, move)).toMatch(/spent 1/)
+  })
+})
+
+describe('Gnome: Optimistic, given to an ally', () => {
+  it('the ally may reroll any single die; the gnome can give it again once healed to max HP', () => {
+    const gnome = hero('cheat', 3)
+    gnome.ancestrySlug = 'gnome'
+    expect(optimistic(gnome)).toEqual({ why: '' })
+    gnome.uses['Optimistic~used'] = { used: 1 }
+    expect(optimistic(gnome)?.why).toBe('Used until healed to max HP')
+    const ally = hero('berserker', 3)
+    receiveNimbleAlly(ally, parseAllyEffect(nimbleAllyCode('Optimistic'))!, 'Pip')
+    expect(allyRerolls(ally, 'skill').map((e) => e.from)).toEqual(['Pip'])
   })
 })

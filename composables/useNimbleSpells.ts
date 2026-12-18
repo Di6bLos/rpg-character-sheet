@@ -43,6 +43,7 @@ import {
   spellRollNotes,
 } from '~/utils/nimblePlay'
 import { endEffects } from '~/utils/nimbleEffects'
+import { spendAllyEffect } from '~/utils/nimbleAllyEffects'
 import { rollSpellDamage, spellDamage } from '~/utils/nimbleSpellDamage'
 import {
   chargedActions,
@@ -113,6 +114,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
   const attackOdds = useAttackOdds()
   const critReady = useCritReady()
   const allyOffer = useNimbleAllyOffer()
+  const { rerollable } = useAllyReroll()
+  /** Heroic Ballad: +WIL damage on the attack spell an ally's Inspiration rerolled. */
+  let balladDamage = 0
   let healedNow = 0
   const armorOf = (s: { desc: string }) => ({
     armor: target.value.armor,
@@ -405,7 +409,22 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     upcast.value = { ...upcast.value, [s.name]: Math.max(s.tier, Math.min(maxTier.value, tier)) }
   }
 
+  /** Casts; an attack spell's roll can take an ally's reroll (useAllyReroll). */
   function cast(s: CastableSpell, withWound = false, alt?: AltKey, roll = false) {
+    if (!roll || !spellDamage(sheet.value, draft.value.level, s, s.at))
+      return castNow(s, withWound, alt, roll)
+    rerollable(
+      'attack',
+      () => castNow(s, withWound, alt, roll),
+      (line) => {
+        say(line)
+        options.onResult?.(line)
+      },
+      (n) => (balladDamage = n),
+    )
+  }
+
+  function castNow(s: CastableSpell, withWound = false, alt?: AltKey, roll = false) {
     const free = !!s.alts.find((a) => a.key === alt)?.free
     if (!canEdit.value || (s.busy && !free)) return
     const incapacitated = conditionMods(sheet.value, situation.value).incapacitated
@@ -656,11 +675,15 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
         ? ` If it hits, ${onHit.chips.join(' and ')} on the Target row.`
         : ''
       const strikesYou = backfire ? ' On a miss it strikes you instead: take that damage.' : ''
+      const given = spendAllyEffect(sheet.value, 'mandate')
+      const mandate = given
+        ? ` ${given.from}’s Shining Mandate: roll a d${given.value ?? 6} and add it on a hit.`
+        : ''
       const bump = rules.bump ? ` Upcast: raise any die by ${rules.bump}.` : ''
       const anyMax = rules.critOnAnyMax
         ? ' Any die at its max counts as a crit (the target is Hampered).'
         : ''
-      return `Roll ${damage.text}${type}${rush} yourself${damage.single ? ' (a 1 on the first die misses)' : ''}${mult > 1 ? `, then double the damage` : ''}.${armorRule(armorOf(s))}${anyMax}${bump}${onHit.note}${chips}${strikesYou}`
+      return `Roll ${damage.text}${type}${rush} yourself${damage.single ? ' (a 1 on the first die misses)' : ''}${mult > 1 ? `, then double the damage` : ''}.${armorRule(armorOf(s))}${anyMax}${bump}${onHit.note}${chips}${strikesYou}${mandate}`
     }
     const stormed = s.school === 'wind' && !!sheet.value.uses[STORM_MAX]?.used
     if (stormed) sheet.value.uses[STORM_MAX] = { used: 0 }
@@ -675,6 +698,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
         }
       : rollSpellDamage(damage, Math.random, rushed, rules)
     if (!result) return ''
+    const given = spendAllyEffect(sheet.value, 'mandate')
+    const ballad = result.miss ? 0 : balladDamage
+    balladDamage = 0
     if (result.miss) {
       if (s.name === 'Vicious Mockery') sheet.value.uses[MOCKERY_ROLL] = { used: 0 }
       let back = ''
@@ -695,11 +721,17 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     const crit = isCrit
       ? ` ${critTriggers(sheet.value, draft.value.level, s.name, target.value.maxHp)}`
       : ''
-    const hit = armorHit((result.total + bonus) * mult, (expr?.mod ?? 0) * mult, armorOf(s), isCrit)
+    const judged = given ? rollDie(given.value ?? 6) : 0
+    const hit = armorHit(
+      (result.total + bonus + judged + ballad) * mult,
+      ((expr?.mod ?? 0) + ballad) * mult,
+      armorOf(s),
+      isCrit,
+    )
     const effects = spellOnHit(s, { miss: false, crit: isCrit }, target.value, s.at)
     target.value = { ...target.value, ...effects.target }
     const why = maxCrit ? ' (a max die against a Hampered target)' : ''
-    const extra = `${rules.bump ? `, upcast +${rules.bump} to the dice` : ''}${bonus ? `, +${bonus} on the crit` : ''}${mult > 1 ? `, ×${mult}` : ''}`
+    const extra = `${rules.bump ? `, upcast +${rules.bump} to the dice` : ''}${bonus ? `, +${bonus} on the crit` : ''}${judged ? `, +${judged} Shining Mandate (${given!.from})` : ''}${ballad ? `, +${ballad} Heroic Ballad` : ''}${mult > 1 ? `, ×${mult}` : ''}`
     const chaos = spellRollNotes(sheet.value, { miss: false, crit: isCrit })
     const line = `${hit.damage}${type} damage${hit.note}${isCrit ? ` · critical${why}` : ''}${rush} [${damage.dice}: ${result.detail}${extra}].${effects.note}${crit.trimEnd()}${chaos}`
     // The tray's total: modifiers, crit damage and armor, not just the dice.

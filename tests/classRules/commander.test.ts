@@ -11,6 +11,10 @@ import {
 import { fieldRest } from '../../utils/nimblePlay'
 import { moveSpaces } from '../../utils/nimbleTracked'
 import { faces, hero, onTurn, play } from './kit'
+import { nimbleAllyCode, parseAllyEffect, receiveNimbleAlly } from '../../utils/allyEffects'
+import { coordinatedGifts, moveItGift } from '../../utils/nimbleAllyEffects'
+import { armorNow, beginEncounter, newRound, startTurn } from '../../utils/nimblePlay'
+import { nimbleSpeed } from '../../utils/nimbleTracked'
 
 const strike = (sheet: ReturnType<typeof hero>, level: number) =>
   abilityCounters(sheet, level).find((e) => e.ability.name.startsWith('Coordinated Strike!'))!
@@ -301,5 +305,49 @@ describe('Commander: pass 2, tracked and usable', () => {
       expect(said.at(-1)).toContain(`DC ${10 + sheet.stats.STR}`)
     })
     expect(sheet.actionsSpent).toBe(1)
+  })
+})
+
+describe('Commander: pass 3, effects on allies', () => {
+  const give = (sheet: ReturnType<typeof hero>, name: string, value?: number) =>
+    receiveNimbleAlly(sheet, parseAllyEffect(nimbleAllyCode(name, value))!, 'Bram')
+
+  it('Shield Wall: the ally’s Armor goes up by the shield while they are within 2 spaces', () => {
+    const ally = hero('oathsworn', 3)
+    const before = armorNow(ally, 3).value
+    give(ally, 'Shield Wall', 4)
+    expect(armorNow(ally, 3).value).toBe(before + 4)
+  })
+
+  it('Move it! Move it!: the ally rolls Initiative with advantage and has +3 speed for 1 round', () => {
+    const commander = hero('commander', 3, 0, ['Move it! Move it!'])
+    expect(moveItGift(commander, false)).toEqual({ name: 'Move it', value: 3, to: 'ally' })
+    const ally = hero('oathsworn', 3)
+    const speed = nimbleSpeed(ally)
+    beginEncounter(ally)
+    give(ally, 'Move it', 3)
+    expect(nimbleSpeed(ally)).toBe(speed + 3)
+    newRound(ally, 3)
+    expect(nimbleSpeed(ally)).toBe(speed)
+  })
+
+  it('Coordinated Strike!: the ally’s free attack; As One!: +1 action on their next turn', () => {
+    const vanguard = hero('commander', 15, 'vanguard')
+    const gifts = coordinatedGifts(vanguard, false)
+    expect(gifts.map((g) => g.name)).toContain('Action next turn')
+    const ally = hero('oathsworn', 3)
+    beginEncounter(ally)
+    ally.awaitingInitiative = false
+    for (const g of gifts) give(ally, g.name, g.value)
+    startTurn(ally, 3)
+    expect(ally.actionsSpent).toBe(-1)
+  })
+
+  it('Hold the Line!: a downed ally is set to 3× your LVL HP', () => {
+    const ally = hero('oathsworn', 3)
+    ally.hp = 0
+    ally.dying = true
+    give(ally, 'Hold the Line', 15)
+    expect([ally.hp, ally.dying]).toEqual([15, false])
   })
 })

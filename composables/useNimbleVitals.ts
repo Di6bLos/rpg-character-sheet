@@ -4,6 +4,7 @@ import type { HpTakes } from '~/utils/hpPreview'
 import { hpTone as toneFor } from '~/utils/roster'
 import { conditionMods } from '~/utils/nimbleConditions'
 import { incomingHit } from '~/utils/nimbleTracked'
+import { allyArmor } from '~/utils/nimbleAllyEffects'
 import {
   armorNow,
   dyingAttackSave,
@@ -65,10 +66,14 @@ export function useNimbleVitals() {
   const armor = computed(() => {
     const now = armorNow(sheet.value, draft.value.level)
     const extra = now.notes.length ? `: ${sheet.value.ac} + ${now.notes.join(' + ')}` : ''
+    const wall = allyArmor(sheet.value)
     return {
       value: now.value,
       title: `Defend reduces a hit by your Armor (${now.value}${extra})`,
       changed: now.notes.length > 0,
+      ally: wall.armor ? `+${wall.armor} Shield Wall` : '',
+      /** The same, short enough for the board's narrow Armor tile. */
+      allyShort: wall.armor ? `Wall +${wall.armor}` : '',
     }
   })
 

@@ -91,7 +91,7 @@ export function useHeroCard(characterId: Ref<string | null>, roster: Ref<RosterE
           }))
         : c.system === 'dnd5e'
           ? (s?.ac ?? c.ac)
-          : heroArmor(c.ac, conditions, c.level),
+          : heroArmor(c.ac, conditions, c.level, s?.allyEffects),
       /** PF2e: the shield now and persistent damage; null and [] for other systems. */
       shield,
       persistent: pf2e ? (s?.persistent ?? pf2e.persistent ?? []) : [],

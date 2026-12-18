@@ -13,6 +13,7 @@ import {
 } from '../../utils/nimblePlay'
 import { faces, hero, onTurn, play } from './kit'
 import { incomingHit } from '../../utils/nimbleTracked'
+import { nimbleAllyCode, parseAllyEffect, receiveNimbleAlly } from '../../utils/allyEffects'
 
 const g = globalThis as unknown as Record<string, () => { value: Record<string, unknown> }>
 const useAttackTarget = () => g.useAttackTarget!()
@@ -273,5 +274,31 @@ describe('Oathsworn: pass 2, tracked and usable', () => {
       }
       expect(said.at(-1)).toContain('(+3 Torment, ignoring armor)')
     })
+  })
+})
+
+describe('Oathsworn: pass 3, effects on allies', () => {
+  const give = (sheet: ReturnType<typeof hero>, name: string, value?: number) =>
+    receiveNimbleAlly(sheet, parseAllyEffect(nimbleAllyCode(name, value))!, 'Wren')
+
+  it('Courage! on an ally: their fall to 0 HP leaves them at 1 HP, once', () => {
+    const ally = hero('berserker', 4)
+    give(ally, 'Courage')
+    takeDamage(ally, ally.hp + 5, 4)
+    expect(ally.hp).toBe(1)
+    takeDamage(ally, 5, 4)
+    expect(ally.hp).toBe(0)
+  })
+
+  it('Shining Mandate on an ally: their next attack adds the Judgment Die, then it is spent', () => {
+    const ally = onTurn(hero('berserker', 4), 4)
+    give(ally, 'Shining Mandate', 8)
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    play(ally, 4, ({ actions, said }) => {
+      actions.attacks.value[0]!.roll()
+      expect(said.at(-1)).toContain('Shining Mandate')
+    })
+    expect(ally.allyEffects).toEqual([])
+    vi.restoreAllMocks()
   })
 })

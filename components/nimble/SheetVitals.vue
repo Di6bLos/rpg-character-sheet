@@ -157,6 +157,7 @@ function confirmRest() {
           }}</span>
         </span>
         <span class="armor__label">Armor</span>
+        <small v-if="armor.ally" class="armor__ally">{{ armor.ally }}</small>
       </div>
     </div>
 

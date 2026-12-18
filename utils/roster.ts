@@ -183,5 +183,5 @@ export function rosterAc(entry: RosterEntry | null | undefined): number | undefi
   const s = entry?.summary
   if (entry?.character_system === 'pf2e') return s?.acNow ?? acFromParts(s ?? {})
   if (entry?.character_system === 'dnd5e') return s?.ac
-  return heroArmor(s?.ac, s?.conditions, entry?.character_level)
+  return heroArmor(s?.ac, s?.conditions, entry?.character_level, s?.allyEffects)
 }

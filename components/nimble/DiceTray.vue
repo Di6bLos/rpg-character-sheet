@@ -24,6 +24,9 @@ import { TRAY_SIDES, compactRolls, mergeOutcome } from '~/utils/diceTray'
 
 const auth = useAuthStore()
 const prefs = useDiceAnimation()
+const rerolls = useRerollOffers()
+/** The panel each set of reroll offers belongs to: the roll that made them. */
+const rerollPanel = ref<{ id: number; stamp: number } | null>(null)
 const tray = ref<HTMLDialogElement | null>(null)
 const grid = ref<HTMLElement | null>(null)
 const shown = shallowRef<readonly StackRoll[]>([])
@@ -41,6 +44,17 @@ const short = ref(false)
 const phone = computed(() => classifyLayout(width.value, short.value) === 'phone')
 const many = computed(() => shown.value.length > 1)
 const layout = computed(() => gridFor(shown.value.length, height.value > width.value))
+/** An ally's rerolls the roll in panel `id` can take, while they are still on offer. */
+function offersFor(id: number) {
+  const at = rerollPanel.value
+  return at && at.id === id && at.stamp === rerolls.value.stamp ? rerolls.value.list : []
+}
+
+function useReroll(id: number, use: () => void) {
+  stack.close(id)
+  use()
+}
+
 /** The panel in view on a phone, where they sit in a row one screen wide. */
 const current = ref(0)
 
@@ -68,6 +82,8 @@ function throwPending() {
   pendingOutcome = null
   if (!rolls.length) return
   const id = stack.add({ from: '', rolls, outcome })
+  if (rerolls.value.list.length && rerolls.value.stamp !== rerollPanel.value?.stamp)
+    rerollPanel.value = { id, stamp: rerolls.value.stamp }
   if (phone.value) void nextTick(() => showPanel(stack.shown.findIndex((r) => r.id === id)))
 }
 
@@ -190,6 +206,8 @@ const primaryColor = computed(
         :roll="r"
         :solo="!many"
         :newest="i === shown.length - 1"
+        :rerolls="offersFor(r.id)"
+        @reroll="(use: () => void) => useReroll(r.id, use)"
         @click.stop
         @settled="stack.settle(r.id)"
         @close="stack.close(r.id)"
