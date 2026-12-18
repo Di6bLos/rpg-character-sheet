@@ -1,5 +1,7 @@
 import { noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
 import { ABILITY_ROLLS, SELF_EFFECTS } from '~/data/nimble/effects'
+import { AUTO_CONDITIONS, CONDITIONS } from '~/data/nimble/core'
+import { INCAPACITATED, removeCondition } from '~/utils/nimbleConditions'
 import type { EffectEnd, Mishap, SelfEffectDef } from '~/data/nimble/types'
 import type { NimbleAttack, NimbleSheet } from '~/types/sheets'
 import { rollDie, type Rng } from '~/utils/dice'
@@ -19,7 +21,14 @@ import {
 } from '~/utils/nimbleBuild'
 
 const DIE_STEPS = [4, 6, 8, 10, 12, 20]
-const POSITIVE = ['Invisible', 'Riding', 'Bloodied', 'Dying', 'Wounded']
+const NEGATIVE = new Set([
+  ...CONDITIONS.map((c) => c.name).filter(
+    (n) => !['Invisible', 'Riding'].includes(n) && !AUTO_CONDITIONS.includes(n),
+  ),
+  ...INCAPACITATED,
+  'Smoldering',
+  'Silenced',
+])
 
 function has(sheet: NimbleSheet, name: string): boolean {
   return sheet.abilities.some((a) => abilityBaseName(a.name) === name || a.name === name)
@@ -116,7 +125,8 @@ function apply(
   const temp =
     effect.tempHp && !noTempHp ? Math.max(0, value(sheet, level, effect.tempHp) + per * upcast) : 0
   if (temp) sheet.tempHp = Math.max(sheet.tempHp, temp)
-  if (effect.clearNegative) sheet.conditions = sheet.conditions.filter((c) => POSITIVE.includes(c))
+  if (effect.clearNegative)
+    for (const c of sheet.conditions.filter((n) => NEGATIVE.has(n))) removeCondition(sheet, c)
   if (!sheet.conditions.includes(effect.condition))
     sheet.conditions = [...sheet.conditions, effect.condition]
   if (effect.transform) sheet.portraitOverride = sheet.formPortraits[effect.source] ?? ''

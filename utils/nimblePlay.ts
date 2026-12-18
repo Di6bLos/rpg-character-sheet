@@ -1203,6 +1203,7 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
     fury = ' Enduring Rage: you Rage for free; roll your Fury Dice and add them.'
   } else if (enduring) fury = ` Enduring Rage: ${rage(sheet, level, true)}`
   const dazed = dazedAtTurnStart(sheet)
+  sheet.actionsSpent = Math.min(sheet.actionsSpent, turnActions(sheet))
   const casting = continueCasting(sheet, level)
   const charge = refillResource(sheet, level, 'turn')
   const ended =

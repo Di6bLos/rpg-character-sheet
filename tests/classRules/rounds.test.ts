@@ -21,10 +21,12 @@ import { character, withSheet } from '../helpers/board'
 import { hero } from './kit'
 
 const LEVELS = [1, 3, 6, 10, 14, 20]
-const CASES = NIMBLE_CLASSES.flatMap((cls) =>
-  cls.subclasses.flatMap((sub, i) =>
-    LEVELS.filter((level) => i === 0 || level >= 3).map(
-      (level) => [cls.slug, sub.slug, level] as const,
+const CASES = [false, true].flatMap((ownDice) =>
+  NIMBLE_CLASSES.flatMap((cls) =>
+    cls.subclasses.flatMap((sub, i) =>
+      LEVELS.filter((level) => i === 0 || level >= 3).map(
+        (level) => [cls.slug, sub.slug, level, ownDice ? 'Manual dice' : 'app dice'] as const,
+      ),
     ),
   ),
 )
@@ -67,12 +69,13 @@ const stolen = (sheet: NimbleSheet) =>
 afterEach(() => vi.restoreAllMocks())
 
 describe('Scripted rounds: the turn economy adds up', () => {
-  it.each(CASES)('%s (%s) level %i', (slug, sub, level) => {
+  it.each(CASES)('%s (%s) level %i, %s', (slug, sub, level, dice) => {
     vi.spyOn(Math, 'random').mockImplementation(seeded(level * 31 + sub.length))
     const sheet = hero(slug, level, sub)
+    sheet.ownDice = dice === 'Manual dice'
     sheet.mana.current = sheet.mana.max
     beginEncounter(sheet)
-    rollInitiative(sheet, level)
+    rollInitiative(sheet, level, Math.random, sheet.ownDice ? 14 : undefined)
     for (let round = 1; round <= 3; round++) {
       startTurn(sheet, level)
       const tried = new Set<string>()
@@ -91,7 +94,10 @@ describe('Scripted rounds: the turn economy adds up', () => {
         const spreads = t.kind === 'spell' && left > 0
         if (!riding && !spreads)
           expect(t.actions, `${t.name} is Ready with ${left} left`).toBeLessThanOrEqual(left)
+        const pool = sheet.mana.current + sheet.mana.temp
         const said = use(sheet, level, t.name) ?? []
+        if (t.mana)
+          expect(pool - sheet.mana.current - sheet.mana.temp, `${t.name} mana`).toBe(t.mana)
         for (const line of said) expect(line, t.name).not.toMatch(/undefined|NaN|\[object/)
         expect(sheet.mana.current, t.name).toBeGreaterThanOrEqual(0)
         expect(sheet.mana.temp, t.name).toBeGreaterThanOrEqual(0)

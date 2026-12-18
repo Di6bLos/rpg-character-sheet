@@ -6,8 +6,16 @@ import { applyNimbleLevel } from '../../utils/nimbleBuild'
 import { pickLevel } from '../../utils/nimbleAutoBuild'
 import { holdAllyEffect } from '../../utils/nimbleAllyEffects'
 import { addCondition } from '../../utils/nimbleConditions'
-import { applyCastEffect } from '../../utils/nimbleEffects'
-import { beginEncounter, endEncounter, endTurn, rage } from '../../utils/nimblePlay'
+import { applyCastEffect, applyEffect } from '../../utils/nimbleEffects'
+import {
+  actionsLeft,
+  beginEncounter,
+  endEncounter,
+  endTurn,
+  gainAction,
+  rage,
+  startTurn,
+} from '../../utils/nimblePlay'
 import { moveAction } from '../../utils/nimbleTracked'
 import { faces, hero, onTurn, play } from './kit'
 
@@ -80,6 +88,34 @@ describe('Shared: going back a level keeps play state', () => {
     sheet.allyEffects = [{ key: 'mandate', from: 'Thorne', value: 8 }]
     restoreLevel(sheet, 5)
     expect(sheet.allyEffects).toEqual([{ key: 'mandate', from: 'Thorne', value: 8 }])
+  })
+})
+
+describe('Shared: Dazed after reactions', () => {
+  it('takes an action that is there: a turn already spent on reactions stays at 0, and a gift still lands', () => {
+    const sheet = onTurn(hero('berserker', 3), 3)
+    endTurn(sheet, 3)
+    sheet.actionsSpent = 3
+    addCondition(sheet, 'Dazed')
+    startTurn(sheet, 3)
+    expect(actionsLeft(sheet)).toBe(0)
+    gainAction(sheet)
+    expect(actionsLeft(sheet)).toBe(1)
+  })
+})
+
+describe('Shadowmancer: Glacial Resilience', () => {
+  it('ends the negative conditions only: helpful statuses and the forms behind them stay', () => {
+    const sheet = onTurn(hero('shadowmancer', 11, 'abyssal-depths'), 11)
+    for (const c of ['Prone', 'Dazed', 'Poisoned', 'Grappled', 'Helped', 'Electrocharge'])
+      addCondition(sheet, c)
+    applyEffect(sheet, 11, 'Glacial Resilience')
+    expect(sheet.conditions).toEqual(
+      expect.arrayContaining(['Helped', 'Electrocharge', 'Charged', 'Glacial Resilience']),
+    )
+    for (const c of ['Prone', 'Dazed', 'Poisoned', 'Grappled'])
+      expect(sheet.conditions).not.toContain(c)
+    expect(Object.keys(sheet.conditionEnds)).not.toContain('Dazed')
   })
 })
 
