@@ -3,6 +3,7 @@ import { nextTick, ref } from 'vue'
 import { character, withSheet } from '../helpers/board'
 import type { NimbleSheet } from '../../types/sheets'
 import { holdAllyEffect } from '../../utils/nimbleAllyEffects'
+import { applyEffect } from '../../utils/nimbleEffects'
 import {
   abilityCounters,
   actionsLeft,
@@ -189,4 +190,24 @@ describe('Oathsworn: Glorious Reprieve or Courage! first', () => {
     expect(takeDamage(sheet, sheet.hp + 10, 11)).toMatch(/^Courage! \(Lark\)/)
     expect(sheet.wounds).toBe(0)
   })
+})
+
+describe('Stormshifter: no weapons in a beast form', () => {
+  it.each(['Fearsome Beast', 'Harmless beast'])(
+    '%s: the Staff is out, the form’s attack is in',
+    (form) => {
+      const sheet = onTurn(hero('stormshifter', 10, 'sky-storm'), 10)
+      applyEffect(sheet, 10, form)
+      play(sheet, 10, ({ tile, actions, said }) => {
+        const staff = actions.attacks.value[0]!
+        expect(staff.why).toBe(`No weapons in ${form} form`)
+        expect(tile(staff.name)!.unavailable).toBe(`No weapons in ${form} form`)
+        const spent = sheet.actionsSpent
+        staff.roll()
+        expect(sheet.actionsSpent).toBe(spent)
+        expect(said.at(-1)).toContain('No weapons')
+        if (form === 'Fearsome Beast') expect(tile('Gore')!.unavailable).toBe('')
+      })
+    },
+  )
 })
