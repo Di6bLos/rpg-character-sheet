@@ -39,6 +39,9 @@ import {
   INSIST,
   STRETCHED,
   ECHO,
+  METHODICAL,
+  echoMana,
+  methodicalMana,
   spendNullify,
   spellRollNotes,
 } from '~/utils/nimblePlay'
@@ -339,7 +342,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
         const discount = !!archmage.value && s.tier > 0 && !usesPact && !usesMinions
         const actions =
           chargedActions(sheet.value, s) ?? Math.max(0, spellActions(s.cast) - (discount ? 1 : 0))
-        const mana = Math.max(0, (discount ? at - 5 : at) - dyingDiscount(sheet.value, s))
+        const full = Math.max(0, (discount ? at - 5 : at) - dyingDiscount(sheet.value, s))
+        const mana = usesPact || usesMinions ? full : methodicalMana(sheet.value, full)
+        const methodical = mana < full
         const left = actionsLeft(sheet.value)
         const spread = actions > left && left > 0
         const acts = spread ? ` · ${left} of ${actions} act` : actions ? ` · ${actions} act` : ''
@@ -394,7 +399,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
                 ? `${verb} at tier ${at} · ${n} minion${n === 1 ? '' : 's'}${acts}`
                 : usesPact
                   ? `${verb} at tier ${at} · 1 use${acts}`
-                  : `${verb} · ${mana} mana${discount ? ' (Archmage)' : ''}${acts}`,
+                  : `${verb} · ${mana} mana${discount ? ' (Archmage)' : ''}${methodical ? ' (Methodical)' : ''}${acts}`,
         }
       }),
     }))
@@ -478,10 +483,13 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       notes.push(
         `Cast ${s.name}${s.at > s.tier ? ` upcast to tier ${s.at}` : ''} · ${s.mana} mana${s.discount ? ' (Archmage: 1 action and 5 mana less)' : ''}.`,
       )
+      notes.push(primordial(s, s.mana))
+    }
+    if (s.tier > 0 && !s.usesPact && !s.usesMinions && (!alt || alt === 'chaos')) {
       const counter = s.discount ? archmage.value : null
       if (counter)
         sheet.value.uses[counter.id] = { ...sheet.value.uses[counter.id], used: counter.used + 1 }
-      notes.push(primordial(s, s.mana))
+      if (sheet.value.uses[METHODICAL]?.used) sheet.value.uses[METHODICAL] = { used: 0 }
     }
     notes.push(spellSelfEffects(sheet.value, s).trim())
     notes.push(freeDefend(s, s.at, armorNow(sheet.value, draft.value.level).value).trim())
@@ -547,7 +555,12 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     const single = !!spellDamage(sheet.value, draft.value.level, s, s.at)?.single
     if (roll && echo && single) {
       sheet.value.uses[ECHO] = { used: 0 }
-      notes.push(`Echo Casting, 2nd target: ${damageNote(s)}`)
+      const price = echoMana(sheet.value, s.mana)
+      notes.push(
+        spendMana(sheet.value, price)
+          ? `Echo Casting, 2nd target (${price} mana): ${damageNote(s)}`
+          : `Echo Casting needs ${price} mana for the copy; you have ${manaPool(sheet.value)}.`,
+      )
     }
     if (sheet.value.ownDice && spellDamage(sheet.value, draft.value.level, s, s.at))
       critReady.value = { ...critReady.value, [`spell:${s.name}`]: 1 }

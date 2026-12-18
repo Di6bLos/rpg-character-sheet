@@ -771,7 +771,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     return sheet.value.abilities.flatMap((a) => {
       const cost = spellshapeCost(a.desc)
       if (!cost) return []
-      const why = spent ? 'Used this turn' : cost.min > pool ? `Needs ${cost.min} mana` : ''
+      const upFront = cost.refund || cost.perSpell ? 0 : cost.min
+      const why = spent ? 'Used this turn' : upFront > pool ? `Needs ${upFront} mana` : ''
       const most = spellshapeMax(sheet.value, a.desc)
       const pick: Partial<Pick<BattleTile, 'amount' | 'use'>> =
         most > cost.min && cost.more
@@ -786,8 +787,12 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           ...base,
           key: `shape:${a.name}`,
           name: a.name,
-          mana: cost.refund ? 0 : (pick.amount?.at ?? cost.min),
-          detail: cost.refund ? `−${cost.refund} mana · +1 action` : 'Spellshaper · 1/turn',
+          mana: pick.amount?.at ?? upFront,
+          detail: cost.refund
+            ? `−${cost.refund} mana · +1 action`
+            : cost.perSpell
+              ? `${cost.perSpell}× the spell’s mana · 1/turn`
+              : 'Spellshaper · 1/turn',
           desc: a.desc.replace(/^\([^)]*\)\s*/, ''),
           unavailable: why,
           use: shape(a.name, cost.min),

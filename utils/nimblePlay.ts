@@ -943,6 +943,7 @@ export function selfGains(sheet: NimbleSheet, level: number, text: string): stri
   }
   if (NULLIFY.test(text)) {
     sheet.uses[NULLIFIED] = { used: 1 }
+    oweDemand(sheet)
     notes.push('Your next action this turn ignores all disadvantage; then Demand Control.')
   }
   if (PREDATOR.test(text)) {
@@ -968,19 +969,42 @@ export interface SpellshapeCost {
   refund: number
   actions: number
   faster: boolean
+  /** Echo Casting's "2×mana": paid with the spell, this many times its mana (min `min`). */
+  perSpell: number
 }
 
 export function spellshapeCost(desc: string): SpellshapeCost | null {
   const m = /^\((–|-)?(\d+)(\+| or more)?(?:×mana, min\. (\d+))? mana\)/.exec(desc)
   if (!m) return null
   const refund = m[1] ? Number(m[2]) : 0
+  const perSpell = m[4] ? Number(m[2]) : 0
   return {
     min: refund ? 0 : Number(m[4] ?? m[2]),
-    more: !!m[3] || !!m[4],
+    more: !!m[3],
     refund,
     actions: /\bSpend 1 additional action\b/.test(desc) ? 1 : 0,
     faster: /\bReduce the action cost of a spell by 1\b/.test(desc),
+    perSpell,
   }
+}
+
+/**
+ * Methodical Spellweaver's pending discount: the next tiered spell costs this much less mana
+ * (min 1). Heroes p. 34: the action buys a cheaper spell, not mana back.
+ */
+export const METHODICAL = 'Methodical Spellweaver~next@turn'
+
+/** A spell's mana after a pending Methodical Spellweaver (min 1; a free spell stays free). */
+export function methodicalMana(sheet: NimbleSheet, mana: number): number {
+  const off = sheet.uses[METHODICAL]?.used ?? 0
+  return off && mana > 0 ? Math.max(1, mana - off) : mana
+}
+
+/** Echo Casting's price for a copy of a spell that cost `mana`: 2×mana, min. 1 (Heroes p. 34). */
+export function echoMana(sheet: NimbleSheet, mana: number): number {
+  const desc = sheet.abilities.find((a) => abilityBaseName(a.name) === 'Echo Casting')?.desc ?? ''
+  const cost = spellshapeCost(desc)
+  return cost?.perSpell ? Math.max(cost.min, cost.perSpell * mana) : 0
 }
 
 /** The most mana an option takes: what you have, capped where its text says "up to your WIL". */
@@ -998,7 +1022,7 @@ export function spellshape(sheet: NimbleSheet, level: number, name: string, amou
   )?.counters[0]
   if (counter && counter.used >= counter.max)
     return `${name}: you already used Spellshaper this turn.`
-  const mana = cost.refund ? 0 : Math.max(cost.min, amount)
+  const mana = cost.refund || cost.perSpell ? 0 : Math.max(cost.min, amount)
   if (mana > manaPool(sheet)) return `${name} needs ${mana} mana; you have ${manaPool(sheet)}.`
   if (mana > spellshapeMax(sheet, desc))
     return `${name} takes at most ${spellshapeMax(sheet, desc)} mana.`
@@ -1014,8 +1038,8 @@ export function spellshape(sheet: NimbleSheet, level: number, name: string, amou
     notes.push(`spent ${cost.actions} action`)
   }
   if (cost.refund) {
-    sheet.mana.current = Math.min(sheet.mana.max, sheet.mana.current + cost.refund)
-    notes.push(`the spell costs ${cost.refund} less mana (min 1)`)
+    sheet.uses[METHODICAL] = { used: cost.refund }
+    notes.push(`your next spell costs ${cost.refund} less mana (min 1)`)
   }
   if (cost.faster) {
     sheet.uses[STRETCHED] = { used: 1 }
@@ -1023,7 +1047,9 @@ export function spellshape(sheet: NimbleSheet, level: number, name: string, amou
   }
   if (/\bcast a copy of that spell on a 2nd target for free\b/.test(desc)) {
     sheet.uses[ECHO] = { used: 1 }
-    notes.push('your next tiered single-target spell also hits a 2nd target')
+    notes.push(
+      'your next tiered single-target spell also hits a 2nd target, for 2× its mana (min. 1)',
+    )
   }
   if (counter) sheet.uses[counter.id] = { ...sheet.uses[counter.id], used: counter.used + 1 }
   return `${name}: ${notes.join(', ')}.`
@@ -2861,6 +2887,16 @@ const NULLIFY =
   /\bIgnore all disadvantage and other negative effects on your next action this turn\b/
 const NULLIFIED = 'Nullify~next@turn'
 
+/**
+ * Demand Control that Deny Fate or Nullify makes you take (Heroes p. 35): it isn't Force of
+ * Will's 1/round choice, so it doesn't wait for your turn or spend that use.
+ */
+export const DEMAND_OWED = 'Demand Control~owed@encounter'
+
+function oweDemand(sheet: NimbleSheet): void {
+  sheet.uses[DEMAND_OWED] = { used: (sheet.uses[DEMAND_OWED]?.used ?? 0) + 1 }
+}
+
 /** Nullify: the next attack or spell this turn ignores all disadvantage. */
 export function nullified(sheet: NimbleSheet): boolean {
   return !!sheet.uses[NULLIFIED]?.used
@@ -2876,8 +2912,10 @@ export function spellRollNotes(sheet: NimbleSheet, out: { miss: boolean; crit: b
   if (
     out.miss &&
     hasText(sheet, /\bWhenever you miss with a spell\b[^.]*\byou MUST Demand Control\b/)
-  )
+  ) {
+    oweDemand(sheet)
     notes.push('Deny Fate: you must Demand Control.')
+  }
   if (out.crit && hasText(sheet, /\bwhenever you crit, Invoke Chaos\b/))
     notes.push('Force of Chaos: Invoke Chaos (roll on the Chaos Table).')
   return notes.length ? ` ${notes.join(' ')}` : ''

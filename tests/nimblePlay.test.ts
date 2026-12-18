@@ -1575,7 +1575,11 @@ describe('class wiring', () => {
 
   it('spends Spellshaper mana once per turn', () => {
     expect(spellshapeCost('(1 or more mana) +4 range.')).toMatchObject({ min: 1, more: true })
-    expect(spellshapeCost('(2×mana, min. 1 mana) Copy it.')).toMatchObject({ min: 1, more: true })
+    expect(spellshapeCost('(2×mana, min. 1 mana) Copy it.')).toMatchObject({
+      min: 1,
+      more: false,
+      perSpell: 2,
+    })
     expect(
       spellshapeCost('(–2 mana) Spend 1 additional action to reduce the mana cost by 2.'),
     ).toMatchObject({

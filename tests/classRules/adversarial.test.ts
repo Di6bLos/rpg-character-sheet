@@ -8,6 +8,7 @@ import {
   endTurn,
   newRound,
   rage,
+  spellshape,
   startTurn,
   stateNeeded,
   usableOffTurn,
@@ -210,5 +211,64 @@ describe('Hunter (Heroes pp. 26–29)', () => {
       actions.useMove('Sharpshooter')
     })
     expect(sheet.resource.count).toBe(2)
+  })
+})
+
+describe('Mage (Heroes pp. 32–35)', () => {
+  const spell = (spells: Parameters<Parameters<typeof play>[2]>[0]['spells'], name: string) =>
+    spells.tiers.value.flatMap((t) => t.spells).find((x) => x.name === name)!
+
+  it('Methodical Spellweaver (p. 34) makes the next spell 2 mana cheaper (min 1), it gives no mana back', () => {
+    const sheet = onTurn(hero('mage', 4, 0, ['Methodical Spellweaver']), 4)
+    sheet.mana.current = 3
+    spellshape(sheet, 4, 'Methodical Spellweaver')
+    expect(sheet.mana.current).toBe(3)
+    play(sheet, 4, ({ spells }) => {
+      expect(spell(spells, 'Shatter').mana).toBe(1)
+      spells.cast(spell(spells, 'Shatter'))
+      expect(sheet.mana.current).toBe(2)
+      expect(spell(spells, 'Shatter').mana).toBe(2)
+    })
+  })
+
+  it('Echo Casting (p. 34) costs 2× the spell’s mana for the copy, not a mana amount picked up front', () => {
+    const sheet = onTurn(hero('mage', 4, 0, ['Echo Casting']), 4)
+    sheet.mana.current = 10
+    spellshape(sheet, 4, 'Echo Casting', 1)
+    expect(sheet.mana.current).toBe(10)
+    play(sheet, 4, ({ spells, said }) =>
+      rolling(0.5, () => {
+        spells.cast(spell(spells, 'Shatter'), false, undefined, true)
+        expect(said.at(-1)).toContain('Echo Casting, 2nd target (4 mana)')
+      }),
+    )
+    expect(sheet.mana.current).toBe(10 - 2 - 4)
+  })
+
+  it('Archmage (p. 33) is the first tiered spell each encounter, also when Force of Chaos pays for it', () => {
+    const sheet = onTurn(hero('mage', 20, 'chaos'), 20)
+    play(sheet, 20, ({ spells }) => {
+      const s = spells.tiers.value.flatMap((t) => t.spells).find((x) => x.tier === 7)!
+      expect(s.discount).toBe(true)
+      spells.cast(s, false, 'chaos')
+      const again = spells.tiers.value.flatMap((t) => t.spells).find((x) => x.name === s.name)!
+      expect([again.discount, again.mana]).toEqual([false, 7])
+    })
+  })
+
+  it('Deny Fate (p. 35): a missed spell’s Demand Control is owed even after Force of Will this round, and spends no use', () => {
+    const sheet = onTurn(hero('mage', 3, 'control'), 3)
+    play(sheet, 3, ({ spells, tile }) => {
+      tile('Force of Will')!
+        .choices!.find((c) => c.key === 'no')!
+        .use()
+      expect(tile('Force of Will')!.unavailable).toBe('Used this round')
+      rolling(0.01, () => spells.cast(spell(spells, 'Flame Dart'), false, undefined, true))
+      expect(tile('Force of Will')!.unavailable).toBe('')
+      tile('Force of Will')!
+        .choices!.find((c) => c.key === 'insist')!
+        .use()
+      expect(tile('Force of Will')!.unavailable).toBe('Used this round')
+    })
   })
 })
