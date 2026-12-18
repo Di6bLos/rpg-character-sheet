@@ -5,6 +5,7 @@
 // them (Core p. 14).
 import type { NimbleSheet } from '~/types/sheets'
 import { knownSpells } from '~/utils/nimbleBuild'
+import { canSunder } from '~/utils/nimblePlay'
 import { TARGET_ARMORS } from '~/utils/nimbleTargetArmor'
 
 const { draft, canEdit } = useSheet<NimbleSheet>()
@@ -40,10 +41,8 @@ const canCondemn = computed(
     ),
 )
 
-const canSunder = computed(() =>
-  draft.value.sheet.abilities.some((a) =>
-    /\bALL melee attacks against that target ignore its armor\b/.test(a.desc),
-  ),
+const sunderable = computed(
+  () => target.value.sundered || canSunder(draft.value.sheet, target.value.armor),
 )
 
 const canExploit = computed(() =>
@@ -130,7 +129,7 @@ function set(patch: Partial<typeof target.value>) {
         Vulnerable to this damage
       </button>
       <button
-        v-if="canSunder && target.armor !== 'none'"
+        v-if="sunderable"
         type="button"
         class="chip"
         :class="{ 'chip--on': target.sundered }"

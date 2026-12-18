@@ -1,6 +1,16 @@
 // Adversarial pass: rules the earlier passes got wrong, each checked against the book's page.
 import { describe, expect, it } from 'vitest'
-import { endTurn, newRound, rage, startTurn } from '../../utils/nimblePlay'
+import {
+  actionsLeft,
+  canSunder,
+  counterCost,
+  endTurn,
+  newRound,
+  rage,
+  startTurn,
+  stateNeeded,
+  usableOffTurn,
+} from '../../utils/nimblePlay'
 import { faces, hero, onTurn, play } from './kit'
 
 describe('Berserker (Heroes pp. 8–11)', () => {
@@ -52,5 +62,77 @@ describe('Berserker (Heroes pp. 8–11)', () => {
       expect(said.at(-1)).toContain('A Fury Die set to 4')
     })
     expect(sheet.resource.rolls).toEqual([4, 3])
+  })
+})
+
+describe('The Cheat (Heroes pp. 14–17)', () => {
+  it('THAT’S Not What Happened! (p. 15) answers an enemy’s attack, so it works on their turn', () => {
+    const text =
+      '(1/Safe Rest) Action: After a Distracted enemy attacks you, you may change the Primary Die roll to whatever you like.'
+    expect(usableOffTurn(counterCost(text), text)).toBe(true)
+    const sheet = onTurn(hero('cheat', 6), 6)
+    endTurn(sheet, 6)
+    play(sheet, 6, ({ tile }) => expect(tile('THAT’S Not What Happened!')!.unavailable).toBe(''))
+  })
+
+  it('Twist the Blade (p. 15) and Low Blow (p. 17) need a Sneak Attack landed this turn', () => {
+    const sheet = onTurn(hero('cheat', 5, 'scoundrel'), 5)
+    play(sheet, 5, ({ tile }) => {
+      expect(tile('Twist the Blade')!.unavailable).toBe('Land a Sneak Attack first')
+      expect(tile('Low Blow')!.unavailable).toBe('Land a Sneak Attack first')
+    })
+    sheet.resource.count = 1
+    play(sheet, 5, ({ tile }) => {
+      expect(tile('Twist the Blade')!.unavailable).toBe('')
+      expect(tile('Low Blow')!.unavailable).toBe('')
+    })
+    expect(
+      stateNeeded(
+        { ...sheet, inEncounter: false, resource: { ...sheet.resource, count: 0 } },
+        'When you Sneak Attack, you may spend 2 additional actions',
+      ),
+    ).toBe('')
+  })
+
+  it('Sunder Armor (p. 16): medium armor only, heavy with Sunder Armor (Heavy)', () => {
+    const medium = hero('cheat', 4, 0, ['Sunder Armor (Medium)'])
+    expect(canSunder(medium, 'medium')).toBe(true)
+    expect(canSunder(medium, 'heavy')).toBe(false)
+    expect(canSunder(medium, 'none')).toBe(false)
+    const heavy = hero('cheat', 6, 0, ['Sunder Armor (Medium)', 'Sunder Armor (Heavy)'])
+    expect(canSunder(heavy, 'heavy')).toBe(true)
+  })
+
+  it('Sunder Armor (p. 16): a sundered heavy-armored target keeps its armor without the Heavy option; the action sunders medium', () => {
+    const sheet = onTurn(hero('cheat', 4, 0, ['Sunder Armor (Medium)']), 4)
+    play(sheet, 4, ({ actions, tile, said }) => {
+      const target = useAttackTarget()
+      target.value = { ...target.value, armor: 'heavy', sundered: true }
+      expect(actions.attacks.value.find((a) => a.name === 'Dagger')!.armorDmg).toContain('½')
+      target.value = { ...target.value, armor: 'medium', sundered: false }
+      tile('Sunder Armor (Medium)')!.use()
+      expect(target.value.sundered).toBe(true)
+      expect(said.at(-1)).toContain('ignore its armor')
+      target.value = { ...target.value, armor: 'heavy', sundered: false }
+      tile('Sunder Armor (Medium)')!.use()
+      expect(target.value.sundered).toBe(false)
+    })
+  })
+
+  it('“Creative” Accounting (p. 16) steals up to INT actions, not always all of them', () => {
+    const sheet = onTurn(hero('cheat', 4, 0, ['“Creative” Accounting']), 4)
+    sheet.stats.INT = 3
+    play(sheet, 4, ({ tile }) => {
+      const t = tile('“Creative” Accounting')!
+      expect(t.choices!.map((c) => c.label)).toEqual([
+        'Steal 1 action',
+        'Steal 2 actions',
+        'Steal 3 actions',
+      ])
+      t.choices![0]!.use()
+    })
+    expect(actionsLeft(sheet)).toBe(4)
+    endTurn(sheet, 4)
+    expect(sheet.actionsSpent).toBe(1)
   })
 })

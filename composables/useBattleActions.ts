@@ -885,6 +885,16 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         desc: a.desc,
         unavailable: a.why,
         use: a.use,
+        ...(a.amounts && a.amounts.length > 1
+          ? {
+              choices: a.amounts.map((n) => ({
+                key: String(n),
+                label: `Steal ${n} action${n === 1 ? '' : 's'}`,
+                unavailable: '',
+                use: () => a.useAmount?.(n),
+              })),
+            }
+          : {}),
         ...up({ target: a.name }),
       }))
     // The Actions panel's limited-use abilities (SheetActions `mine`), one tile per counter.

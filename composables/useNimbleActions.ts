@@ -54,6 +54,7 @@ import {
   type CounterCost,
   usableOffTurn,
   stateNeeded,
+  canSunder,
   dyingAttackSave,
   endTurn,
   expendJudgment,
@@ -190,6 +191,20 @@ function withMoreDice(dmg: string, extra: RegExpExecArray): string {
   const m = /^(\d+)d(\d+)(.*)$/.exec(dmg.trim())
   if (m && m[2] === sides) return `${Number(m[1]) + Number(count)}d${sides}${m[3]}`
   return `${dmg} +${count}d${sides}`
+}
+
+/** An ability used for its action cost; `amounts` lets the player pick how many (“Creative” Accounting). */
+interface AbilityAction {
+  name: string
+  key: string
+  desc: string
+  attack: boolean
+  costText: string
+  short: boolean
+  why: string
+  use: () => void
+  amounts?: number[]
+  useAmount?: (n: number) => void
 }
 
 /** The next attack roll's carried changes (a free attack's odds, Rampage's roll…), none set. */
@@ -363,7 +378,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const ignore =
       opts.ignore ||
       (opts.text && ignoresArmor(opts.text) ? 'ignores armor' : '') ||
-      (opts.melee && t.sundered ? 'Sunder Armor' : '')
+      (opts.melee && t.sundered && canSunder(sheet.value, t.armor) ? 'Sunder Armor' : '')
     return { armor: t.armor, vulnerable: t.vulnerable, ignore, lighter: opts.lighter }
   }
 
@@ -1383,6 +1398,12 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     }
     if (base === 'Into the Fray') return intoTheFray(sheet.value)
     if (base === 'Exploit Weakness') return exploitWeakness(sheet.value)
+    if (base === 'Sunder Armor (Medium)') {
+      if (!canSunder(sheet.value, target.value.armor))
+        return ` Its ${target.value.armor === 'none' ? 'lack of' : target.value.armor} armor can't be sundered (Target row).`
+      target.value = { ...target.value, sundered: true }
+      return ' Until the start of your next turn, ALL melee attacks against it ignore its armor.'
+    }
     if (base === 'Advance!') {
       nextAttack.value = {
         ...nextAttack.value,
@@ -1704,7 +1725,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   const abilityActions = computed(() => {
     const moves = new Set((resource.value?.moves ?? []).map((m) => m.name))
     const inventionNames = new Set(heldInventions(sheet.value).map((i) => i.name))
-    return sheet.value.abilities.flatMap((a) => {
+    return sheet.value.abilities.flatMap((a): AbilityAction[] => {
       const key = abilityBaseName(a.name)
       if (limitedNames.value.has(key) || moves.has(a.name) || inventionNames.has(key)) return []
       if (key === resourceKey.value || summonBySource(key)) return []
@@ -1721,11 +1742,15 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             key,
             desc: a.desc,
             attack: false,
-            costText: `Gain ${steal?.max ?? 0} actions`,
+            costText: `Gain up to ${steal?.max ?? 0} actions`,
             short: !!why,
             why,
             use: () => {
               if (canEdit.value) report(stealActions(sheet.value))
+            },
+            amounts: Array.from({ length: steal?.max ?? 0 }, (_, i) => i + 1),
+            useAmount: (n: number) => {
+              if (canEdit.value) report(stealActions(sheet.value, n))
             },
           },
         ]

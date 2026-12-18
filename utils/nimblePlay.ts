@@ -38,7 +38,7 @@ import {
   statusFromSpell,
   statusStats,
 } from '~/utils/nimbleConditions'
-import { armorHit, armorRule, type ArmorContext } from '~/utils/nimbleTargetArmor'
+import { armorHit, armorRule, type ArmorContext, type TargetArmor } from '~/utils/nimbleTargetArmor'
 import {
   OPTIMISTIC_USED,
   allyInitiativeAdvantage,
@@ -766,15 +766,17 @@ export function stealState(
   }
 }
 
-export function stealActions(sheet: NimbleSheet): string {
+/** "Steal up to INT actions" (Heroes p. 16): `count` of them, the most when not given. */
+export function stealActions(sheet: NimbleSheet, count?: number): string {
   const steal = stealState(sheet)
   if (!steal || steal.max < 1) return ''
   if (steal.pending) return `${steal.key}: already stole from your next turn.`
   if (steal.cooldown) return `${steal.key}: you cannot use this 2 turns in a row.`
-  sheet.uses[`${steal.key}@stolen`] = { used: steal.max }
+  const n = Math.max(1, Math.min(steal.max, Math.floor(count ?? steal.max)))
+  sheet.uses[`${steal.key}@stolen`] = { used: n }
   // Taken while waiting: the turn coming up is the next one, so its start pays it back.
   if (sheet.inEncounter && !sheet.turnActive) sheet.uses[`${steal.key}@offTurn`] = { used: 1 }
-  return `${steal.key}: ${gainAction(sheet, steal.max)} Your next turn starts ${steal.max} short.`
+  return `${steal.key}: ${gainAction(sheet, n)} Your next turn starts ${n} short.`
 }
 
 /** A steal taken off-turn comes out of the turn that starts next (Start turn, not End turn). */
@@ -1587,6 +1589,9 @@ export const MOVED = 'Moved@turn'
 /** Rampage's kept hit: the dice total its next attack this turn reuses (0: none yet). */
 export const RAMPAGE_ROLL = 'Rampage~roll@turn'
 
+/** An action that answers an enemy's attack (THAT'S Not What Happened!, Heroes p. 15) is taken on their turn. */
+const ANSWERS_ATTACK = /\bAction: After an? (?:[\w-]+ )?enemy attacks you\b/
+
 export function stateNeeded(sheet: NimbleSheet, text: string): string {
   const body = text.replace(/^\s*\([^)]*\)\s*/, '')
   if (
@@ -1601,6 +1606,12 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
     !sheet.uses[MOVED]?.used
   )
     return 'Move toward an enemy first'
+  if (
+    (/^When you Sneak Attack\b/.test(body) || TWIST.test(body)) &&
+    sheet.inEncounter &&
+    !sheet.resource.count
+  )
+    return 'Land a Sneak Attack first'
   if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'
   if (/^(?:(?:\d+ )?actions?: )?While Raging\b/i.test(body) && !sheet.resource.active)
     return 'Only while Raging'
@@ -1615,7 +1626,7 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
 
 export function usableOffTurn(cost: CounterCost | undefined, text: string): boolean {
   if (!cost || cost.actions <= 0 || cost.reaction) return true
-  return REACTION_COST.test(text) || /\bAction\/Reaction\b/.test(text)
+  return REACTION_COST.test(text) || /\bAction\/Reaction\b/.test(text) || ANSWERS_ATTACK.test(text)
 }
 
 export function costLabel(cost: CounterCost | undefined): string {
@@ -2724,6 +2735,15 @@ function twistTheBlade(sheet: NimbleSheet, level: number, rolls: number[], die: 
   sheet.uses[free.id] = { ...sheet.uses[free.id], used: free.used + 1 }
   rolls[low] = die
   return ` Twist the Blade: a ${die - gain} set to ${die} (+${gain}).`
+}
+
+const SUNDER = /\bALL melee attacks against that target ignore its armor\b/
+const SUNDER_HEAVY = /\bYour Sunder Armor ability now also applies to enemies wearing heavy armor\b/
+
+/** Sunder Armor breaks medium armor, and heavy armor only with Sunder Armor (Heavy) (Heroes p. 16). */
+export function canSunder(sheet: NimbleSheet, armor: TargetArmor): boolean {
+  if (!hasText(sheet, SUNDER)) return false
+  return armor === 'medium' || (armor === 'heavy' && hasText(sheet, SUNDER_HEAVY))
 }
 
 /** Vicious Opportunist's limit, when this melee hit can use it (Distracted target, or a blade from Supreme Execution). */
