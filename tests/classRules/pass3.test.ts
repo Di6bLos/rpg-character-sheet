@@ -167,3 +167,17 @@ describe('Hunter: Thrill of the Hunt moves with their own limit', () => {
     )
   })
 })
+
+describe('Hunter: a companion’s attack is one tile', () => {
+  it('Go for the Throat! is offered once (the companion’s attack), with its limits', () => {
+    const sheet = onTurn(hero('hunter', 11, 'beastmaster'), 11)
+    sheet.resource.count = 5
+    play(sheet, 11, ({ board, tile }) => {
+      expect(board.filter((t) => /Go for the Throat!/.test(t.name))).toHaveLength(1)
+      tile('Small companion: Go for the Throat!')!.use()
+    })
+    play(sheet, 11, ({ tile }) =>
+      expect(tile('Small companion: Go for the Throat!')!.unavailable).toMatch(/per round/),
+    )
+  })
+})

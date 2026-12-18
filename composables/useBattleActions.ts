@@ -1156,9 +1156,14 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         use: o.use,
         ...up({ target: o.name }),
       })
+    // A companion's option is offered once: as its summon attack when it is one, else on its card.
+    const attacked = (o: { name: string }) =>
+      summons.summonAttacks.value.some((a) => a.name.endsWith(`: ${o.name}`))
+    const companion = new Set(nimble.companionOptions.value.map((o) => o.key))
     for (const o of nimble.linkedOptions.value)
-      if (!TRACKED_COUNTERS.has(abilityBaseName(o.name))) option(o, 'linked')
-    for (const o of nimble.companionOptions.value) option(o, 'companion')
+      if (!TRACKED_COUNTERS.has(abilityBaseName(o.name)) && !companion.has(o.key) && !attacked(o))
+        option(o, 'linked')
+    for (const o of nimble.companionOptions.value) if (!attacked(o)) option(o, 'companion')
     return out.map((t) => ({
       ...t,
       offTurn: t.offTurn || (waiting.value && t.unavailable === ''),
