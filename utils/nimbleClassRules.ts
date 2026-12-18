@@ -41,3 +41,31 @@ export function takeMaxHeal(sheet: {
   sheet.uses[MAX_HEAL_KEY] = { used: 0 }
   return true
 }
+
+/**
+ * A spell an ability lets the hero cast for free right now, no actions and no mana, up to a tier
+ * (`max`): Archdruid as a Beastshift form starts or ends (tier 4, Heroes p. 63), Stormborn (2)
+ * as Beastshift ends and Raging Tempest after a tiered spell's crit (a cantrip, pp. 63–64).
+ * Kept in `sheet.uses` as "Free cast:<ability>~ready@turn", so it lapses with the turn.
+ */
+export const FREE_CAST = /^Free cast:(.+)~ready@turn$/
+
+export function armFreeCast(
+  sheet: { uses: Record<string, { used: number; max?: number }> },
+  ability: string,
+  max: number,
+): void {
+  sheet.uses[`Free cast:${ability}~ready@turn`] = { used: 1, max }
+}
+
+/** The free casts ready now, lowest tier cap first: `{ ability, max, key }`. */
+export function freeCasts(sheet: {
+  uses: Record<string, { used: number; max?: number }>
+}): { ability: string; max: number; key: string }[] {
+  return Object.entries(sheet.uses)
+    .flatMap(([key, u]) => {
+      const ability = FREE_CAST.exec(key)?.[1]
+      return ability && u.used ? [{ ability, max: u.max ?? 0, key }] : []
+    })
+    .sort((a, b) => a.max - b.max)
+}

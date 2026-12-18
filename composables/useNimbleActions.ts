@@ -108,6 +108,7 @@ import {
   weaponMastery,
   resourceMove,
   LAST_MISS,
+  UNLEASH,
   moveNeeds,
   chargedAttack,
   predatorTurn,
@@ -1408,6 +1409,15 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       return ` Your next attack this turn counts as a roll of ${roll}.`
     }
     if (base === 'Into the Fray') return intoTheFray(sheet.value)
+    if (
+      UNLEASH.test(sheet.value.abilities.find((a) => abilityBaseName(a.name) === base)?.desc ?? '')
+    ) {
+      if (sheet.value.ownDice) return ' The missed attack crits: roll its damage as a crit.'
+      sheet.value.uses[LAST_MISS] = { used: 0 }
+      prepaid.value += 1
+      nextAttack.value = { ...nextAttack.value, crit: true, note: `${base}: the miss crits` }
+      return ' Roll that attack again: it crits, no actions.'
+    }
     if (base === 'Exploit Weakness') return exploitWeakness(sheet.value)
     if (base === 'Sunder Armor (Medium)') {
       if (!canSunder(sheet.value, target.value.armor))

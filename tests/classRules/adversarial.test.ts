@@ -14,13 +14,14 @@ import {
   usableOffTurn,
 } from '../../utils/nimblePlay'
 import { moveSpaces } from '../../utils/nimbleTracked'
+import { applyEffect, endEffect } from '../../utils/nimbleEffects'
 import { addSummon, commandMinions, sacrificeMinions } from '../../utils/nimbleSummons'
 import type { NimbleSheet } from '../../types/sheets'
 import { nimbleAllyCode, parseAllyEffect, receiveNimbleAlly } from '../../utils/allyEffects'
 import { inspirationGifts } from '../../utils/nimbleAllyEffects'
 import { character, withSheet } from '../helpers/board'
 import type { BattleTile } from '../../composables/useBattleActions'
-import { faces, hero, onTurn, play } from './kit'
+import { faces, hero, onTurn, play, type Spells } from './kit'
 
 function rolling<T>(value: number, fn: () => T): T {
   vi.spyOn(Math, 'random').mockReturnValue(value)
@@ -468,5 +469,97 @@ describe('Songweaver (Heroes pp. 56–59)', () => {
     expect(said.at(-2)).toContain('the 1 rerolled to 2')
     expect(said.at(-2)).toContain('can’t fail')
     expect(said.at(-1)).not.toContain('miss')
+  })
+})
+
+describe('Stormshifter (Heroes pp. 62–65)', () => {
+  const spell = (sp: Spells, name: string) =>
+    sp.tiers.value.flatMap((t) => t.spells).find((x) => x.name === name)!
+
+  it('Primordial Force (p. 64): a lightning spell for 2+ mana counts the +WIL in its damage total', () => {
+    const sheet = onTurn(hero('stormshifter', 11, 'sky-storm'), 11)
+    const wil = sheet.stats.WIL
+    play(sheet, 11, ({ spells, said }) => {
+      const s = spells.spellAttacks.value.find(
+        (a) => a.spell.school === 'lightning' && a.spell.tier >= 2 && a.why === '',
+      )!
+      rolling(0.6, () => s.run())
+      expect(said.at(-1)).toContain(`+${wil} Primordial Force`)
+    })
+  })
+
+  it('Unleash the Beast (p. 65) waits for a miss, then the attack is rolled again as a free crit', () => {
+    const sheet = onTurn(hero('stormshifter', 7, 'fang-claw'), 7)
+    play(sheet, 7, ({ tile, actions, said }) => {
+      expect(tile('Unleash the Beast')!.unavailable).toBe('Miss an attack first')
+      rolling(0, () => actions.attacks.value[0]!.roll())
+      expect(said.at(-1)).toContain('miss')
+    })
+    const left = actionsLeft(sheet)
+    play(sheet, 7, ({ tile, actions, said }) => {
+      tile('Unleash the Beast')!.use()
+      rolling(0, () => actions.attacks.value[0]!.roll())
+      expect(said.at(-1)).toContain('critical')
+    })
+    expect(actionsLeft(sheet)).toBe(left)
+  })
+
+  it('Archdruid (p. 63): entering a form makes one spell up to tier 4 free, 1/encounter', () => {
+    const sheet = onTurn(hero('stormshifter', 20, 'sky-storm'), 20)
+    play(sheet, 20, ({ tile }) =>
+      expect(tile('Archdruid')!.unavailable).toBe('Enter or leave a Beastshift form first'),
+    )
+    applyEffect(sheet, 20, 'Fearsome Beast')
+    const mana = sheet.mana.current
+    const left = actionsLeft(sheet)
+    play(sheet, 20, ({ spells }) => {
+      const fly = spell(spells, 'Fly')
+      expect(fly.alts.find((a) => a.key === 'gift')?.label).toBe('Cast · free (Archdruid)')
+      spells.cast(fly, false, 'gift')
+    })
+    expect([sheet.mana.current, actionsLeft(sheet)]).toEqual([mana, left])
+    endEffect(sheet, 'Fearsome Beast')
+    play(sheet, 20, ({ spells }) =>
+      expect(spell(spells, 'Fly').alts.find((a) => a.key === 'gift')?.why).toBe(
+        'Used this encounter',
+      ),
+    )
+  })
+
+  it('Stormborn (2) (p. 63): ending Beastshift lets you cast a cantrip for free, once', () => {
+    const sheet = onTurn(hero('stormshifter', 13, 'fang-claw'), 13)
+    applyEffect(sheet, 13, 'Fearsome Beast')
+    endEffect(sheet, 'Fearsome Beast')
+    const left = actionsLeft(sheet)
+    play(sheet, 13, ({ spells, said }) => {
+      const cantrip = spells.tiers.value[0]!.spells[0]!
+      expect(cantrip.alts.map((a) => a.label)).toContain('Cast · free (Stormborn)')
+      spells.cast(cantrip, false, 'gift')
+      expect(said.at(-1)).toContain('free, no actions or mana (Stormborn)')
+      expect(spell(spells, cantrip.name).alts.some((a) => a.key === 'gift')).toBe(false)
+    })
+    expect(actionsLeft(sheet)).toBe(left)
+  })
+
+  it('Raging Tempest (p. 64): a tiered spell’s crit readies a free cantrip', () => {
+    const sheet = onTurn(hero('stormshifter', 7, 'sky-storm'), 7)
+    play(sheet, 7, ({ spells, said }) => {
+      const s = spells.spellAttacks.value.find(
+        (a) => a.spell.tier >= 1 && a.why === '' && /Single/.test(a.spell.cast),
+      )!
+      let n = 0
+      vi.spyOn(Math, 'random').mockImplementation(() => (n++ ? 0.3 : 0.99))
+      try {
+        s.run()
+      } finally {
+        vi.restoreAllMocks()
+      }
+      expect(said.at(-1)).toContain('Raging Tempest')
+    })
+    play(sheet, 7, ({ spells }) =>
+      expect(spells.tiers.value[0]!.spells[0]!.alts.map((a) => a.label)).toContain(
+        'Cast · free (Raging Tempest)',
+      ),
+    )
   })
 })

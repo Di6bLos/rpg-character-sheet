@@ -47,6 +47,7 @@ import {
   takeNextTurnActions,
 } from '~/utils/nimbleAllyEffects'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
+import { armFreeCast, freeCasts } from '~/utils/nimbleClassRules'
 import { swiftFeet, wearsBodyArmor } from '~/utils/nimbleWornArmor'
 import {
   applyCastEffect,
@@ -899,6 +900,8 @@ export function critTriggerSources(sheet: NimbleSheet, source: string): string[]
   return sheet.abilities.filter((a) => about.test(a.desc)).map((a) => abilityBaseName(a.name))
 }
 
+const RAGING_TEMPEST = /\bWhenever you crit with a tiered spell, you may cast a cantrip for free\b/
+
 export function critTriggers(
   sheet: NimbleSheet,
   level: number,
@@ -908,6 +911,13 @@ export function critTriggers(
   const notes: string[] = []
   const kill = killNote(sheet, targetMaxHp).trim()
   if (kill) notes.push(kill)
+  const tempest = sheet.abilities.find((a) => RAGING_TEMPEST.test(a.desc))
+  if (tempest && sheet.inEncounter && (spellByName(source)?.tier ?? 0) > 0) {
+    armFreeCast(sheet, abilityBaseName(tempest.name), 0)
+    notes.push(
+      `${abilityBaseName(tempest.name)}: cast a cantrip for free now, from a school you haven’t cast from this turn.`,
+    )
+  }
   for (const a of sheet.abilities) {
     const about = new RegExp(`\\bYour ${source}\\b[^.]*\\bwhenever they would crit\\b`)
     if (!about.test(a.desc)) continue
@@ -1616,8 +1626,15 @@ export const MOVED = 'Moved@turn'
 /** Rampage's kept hit: the dice total its next attack this turn reuses (0: none yet). */
 export const RAMPAGE_ROLL = 'Rampage~roll@turn'
 
-/** The last attack this turn missed (Inerrant Strike rerolls it). */
+/** The last attack this turn missed (Inerrant Strike rerolls it, Unleash the Beast crits it). */
 export const LAST_MISS = 'Missed~last@turn'
+
+/** Archdruid (Heroes p. 63) is spent by the free spell it casts, not on its own. */
+const ARCHDRUID_USE =
+  /\bCast a spell up to tier \d+ for free when you enter or leave a Beastshift form\b/
+
+/** Unleash the Beast (Heroes p. 65): a miss becomes a crit, so it waits for one. */
+export const UNLEASH = /\bWhen you miss, you can crit instead\b/
 
 /**
  * Why a resource move can't be used yet: Inerrant Strike rerolls a missed attack, so it waits for
@@ -1655,6 +1672,12 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
     !sheet.resource.count
   )
     return 'Land a Sneak Attack first'
+  if (ARCHDRUID_USE.test(body))
+    return freeCasts(sheet).some((g) => g.max > 0)
+      ? 'Pick the spell: its Cast · free (Archdruid)'
+      : 'Enter or leave a Beastshift form first'
+  if (UNLEASH.test(body) && !sheet.ownDice && !sheet.uses[LAST_MISS]?.used)
+    return 'Miss an attack first'
   if (/\b[Ee]xpend your Judgment Dice\b/.test(body) && !sheet.resource.rolls.length)
     return 'No Judgment Dice held'
   if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'

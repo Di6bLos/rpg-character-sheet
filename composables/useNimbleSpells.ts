@@ -15,6 +15,7 @@ import {
 } from '~/utils/nimbleBuild'
 import {
   abilityCounters,
+  usedUpLabel,
   actionsLeft,
   spendActions,
   armorNow,
@@ -77,7 +78,7 @@ import {
   ignoresArmor,
 } from '~/utils/nimbleTargetArmor'
 import { HUNGERING_FREE, sacrificeMinions, VENGEFUL_READY } from '~/utils/nimbleSummons'
-import { noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
+import { freeCasts, noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
 import { MOCKERY_ROLL, OWN_MOCKERY, STORM_MAX } from '~/utils/nimbleTracked'
 import type { NimbleResultOptions } from './useNimbleActions'
 
@@ -123,6 +124,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
   const { rerollable } = useAllyReroll()
   /** Heroic Ballad: +WIL damage on the attack spell an ally's Inspiration rerolled. */
   let balladDamage = 0
+  let primordialDamage = 0
   let healedNow = 0
   const armorOf = (s: { desc: string }) => ({
     armor: target.value.armor,
@@ -186,7 +188,16 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     has(/\bWhenever you cast a spell, you can choose to spend 1 less mana\b/),
   )
 
-  type AltKey = 'chaos' | 'self' | 'temp' | 'hp' | 'free' | 'wounds' | 'initiative' | 'reaction'
+  type AltKey =
+    | 'chaos'
+    | 'self'
+    | 'temp'
+    | 'hp'
+    | 'free'
+    | 'wounds'
+    | 'initiative'
+    | 'reaction'
+    | 'gift'
   interface SpellAlt {
     key: AltKey
     label: string
@@ -217,6 +228,16 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
           },
         ]
       : []
+    const gift = freeCasts(sheet.value).find((g) => castTier(s) <= g.max)
+    if (gift) {
+      const counter = giftCounter(gift.ability)
+      asReaction.push({
+        key: 'gift',
+        label: `Cast · free (${gift.ability})`,
+        why: counter && counter.used >= counter.max ? usedUpLabel(counter) : '',
+        free: true,
+      })
+    }
     if (s.tier === 0) return asReaction
     const alts: SpellAlt[] = [...asReaction]
     const pool = manaPool(sheet.value)
@@ -276,6 +297,13 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     return alts
   }
 
+  /** The limit on a free cast's ability (Archdruid, 1/encounter), when it has one. */
+  function giftCounter(name: string) {
+    return abilityCounters(sheet.value, draft.value.level).find(
+      (e) => abilityBaseName(e.ability.name) === name,
+    )?.counters[0]
+  }
+
   function freeCounter(name: string) {
     return abilityCounters(sheet.value, draft.value.level)
       .find((e) => abilityBaseName(e.ability.name) === name)
@@ -289,6 +317,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       sheet.value.tempHp = Math.max(sheet.value.tempHp, wil)
       return `Primordial Force: ${wil} temp HP.`
     }
+    if (s.school === 'lightning') primordialDamage = wil
     const effect: Record<string, string> = {
       lightning: `deal ${wil} more damage`,
       radiant: `you may heal a creature within 6 spaces ${wil} HP`,
@@ -462,7 +491,8 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     let patronHurt = 0
     const option = alt ? s.alts.find((a) => a.key === alt) : undefined
     if (alt && (!option || option.why)) return option?.why && say(`${s.name}: ${option.why}.`)
-    if (alt === 'reaction') notes.push(`Cast ${s.name} · ${payAlt(s, alt)}`)
+    if (alt === 'reaction' || (alt === 'gift' && s.tier === 0))
+      notes.push(`Cast ${s.name} · ${payAlt(s, alt)}`)
     else if (s.tier === 0) notes.push(`Cast ${s.name} (cantrip).`)
     else if (alt) {
       const paid = payAlt(s, alt)
@@ -652,6 +682,14 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       if (counter) v.uses[counter.id] = { ...v.uses[counter.id], used: counter.used + 1 }
       return `0 mana (${owner}).`
     }
+    if (alt === 'gift') {
+      const gift = freeCasts(v).find((g) => s.at <= g.max)
+      if (!gift) return ''
+      delete v.uses[gift.key]
+      const counter = giftCounter(gift.ability)
+      if (counter) v.uses[counter.id] = { ...v.uses[counter.id], used: counter.used + 1 }
+      return `free, no actions or mana (${gift.ability}).`
+    }
     if (alt === 'initiative') {
       const extra = s.at - s.tier
       if (extra && !spendMana(v, extra)) return ''
@@ -703,6 +741,8 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
 
   function damageNote(s: CastableSpell, mult = 1): string {
     const damage = spellDamage(sheet.value, draft.value.level, s, s.at)
+    const primal = primordialDamage
+    primordialDamage = 0
     if (!damage) return ''
     const type = damage.type ? ` ${damage.type}` : ''
     const odds = conditionMods(sheet.value, situation.value, {
@@ -738,7 +778,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
         abilitySlows(sheet.value, s),
       )
       target.value = { ...target.value, ...effects.target }
-      const hit = armorHit(fixed * mult, fixed * mult, armorOf(s))
+      const hit = armorHit((fixed + primal) * mult, (fixed + primal) * mult, armorOf(s))
       const line = `${hit.damage}${type} damage, no roll${hit.note}.${effects.note}`
       showOutcome({ label: s.name, total: hit.damage, detail: line })
       return line
@@ -804,8 +844,8 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       : ''
     const judged = given ? rollDie(given.value ?? 6) : 0
     const hit = armorHit(
-      (result.total + bonus + judged + ballad) * mult,
-      ((expr?.mod ?? 0) + ballad) * mult,
+      (result.total + bonus + judged + ballad + primal) * mult,
+      ((expr?.mod ?? 0) + ballad + primal) * mult,
       armorOf(s),
       isCrit,
     )
@@ -818,7 +858,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     )
     target.value = { ...target.value, ...effects.target }
     const why = maxCrit ? ' (a max die against a Hampered target)' : ''
-    const extra = `${rules.bump ? `, upcast +${rules.bump} to the dice` : ''}${bonus ? `, +${bonus} on the crit` : ''}${judged ? `, +${judged} Shining Mandate (${given!.from})` : ''}${ballad ? `, +${ballad} Heroic Ballad` : ''}${mult > 1 ? `, ×${mult}` : ''}`
+    const extra = `${rules.bump ? `, upcast +${rules.bump} to the dice` : ''}${bonus ? `, +${bonus} on the crit` : ''}${judged ? `, +${judged} Shining Mandate (${given!.from})` : ''}${ballad ? `, +${ballad} Heroic Ballad` : ''}${primal ? `, +${primal} Primordial Force` : ''}${mult > 1 ? `, ×${mult}` : ''}`
     const chaos = spellRollNotes(sheet.value, { miss: false, crit: isCrit })
     const line = `${hit.damage}${type} damage${hit.note}${isCrit ? ` · critical${why}` : ''}${rush} [${damage.dice}: ${result.detail}${extra}].${effects.note}${crit.trimEnd()}${chaos}`
     // The tray's total: modifiers, crit damage and armor, not just the dice.
