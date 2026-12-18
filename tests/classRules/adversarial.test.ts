@@ -14,6 +14,7 @@ import {
   usableOffTurn,
 } from '../../utils/nimblePlay'
 import { moveSpaces } from '../../utils/nimbleTracked'
+import { addSummon, commandMinions, sacrificeMinions } from '../../utils/nimbleSummons'
 import { faces, hero, onTurn, play } from './kit'
 
 function rolling<T>(value: number, fn: () => T): T {
@@ -334,5 +335,45 @@ describe('Oathsworn (Heroes pp. 38–41, 75)', () => {
     expect(actionsLeft(sheet)).toBe(3)
     sheet.resource.rolls = [5, 6]
     play(sheet, 3, ({ tile }) => expect(tile('Explosive Judgment')!.unavailable).toBe(''))
+  })
+})
+
+describe('Shadowmancer (Heroes pp. 44–47)', () => {
+  const spell = (spells: Parameters<Parameters<typeof play>[2]>[0]['spells'], name: string) =>
+    spells.tiers.value.flatMap((t) => t.spells).find((x) => x.name === name)!
+
+  it('Hungering Shadows (p. 46): after a shadow’s crit, the next tiered spell costs no Pilfered Power', () => {
+    const sheet = onTurn(hero('shadowmancer', 4, 0, ['Hungering Shadows']), 4)
+    addSummon(sheet, 4, 'shadow-minion')
+    commandMinions(sheet, 4, () => 0.99)
+    play(sheet, 4, ({ spells, said }) => {
+      expect(spell(spells, 'Shadow Trap').cost).toBe('free')
+      spells.cast(spell(spells, 'Shadow Trap'))
+      expect(said.at(-1)).toContain('Hungering Shadows')
+      expect(spell(spells, 'Shadow Trap').cost).toBe('1 use')
+    })
+    expect(sheet.resource.count).toBe(0)
+  })
+
+  it('Shadowfrost (p. 47): a Shadow Blast hit Slows the target (Hampered on the Target row)', () => {
+    const sheet = onTurn(hero('shadowmancer', 7, 'abyssal-depths'), 7)
+    play(sheet, 7, ({ spells }) => {
+      rolling(0.5, () => spells.cast(spell(spells, 'Shadow Blast'), false, undefined, true))
+      expect(useAttackTarget().value.hampered).toBe(true)
+    })
+  })
+
+  it('Vengeful Blast (p. 46) is a reaction: once a round, however many minions die (Core p. 14)', () => {
+    const sheet = onTurn(hero('shadowmancer', 4, 0, ['Vengeful Blast']), 4)
+    addSummon(sheet, 4, 'shadow-minion')
+    addSummon(sheet, 4, 'shadow-minion')
+    endTurn(sheet, 4)
+    play(sheet, 4, ({ spells }) => {
+      sacrificeMinions(sheet, 1, 4)
+      expect(spells.vengeful.value!.why).toBe('')
+      rolling(0.5, () => spells.vengefulBlast())
+      sacrificeMinions(sheet, 1, 4)
+      expect(spells.vengeful.value!.why).toBe('Used this round')
+    })
   })
 })

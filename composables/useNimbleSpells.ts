@@ -64,6 +64,7 @@ import {
   wardNote,
   upcastAdvantage,
   cowardlyTarget,
+  abilitySlows,
 } from '~/utils/nimbleSpellRules'
 import { conditionMods, oddsReasons, spendHelp, statusFromSpell } from '~/utils/nimbleConditions'
 import { type AllyEffect, nimbleAllyEffect } from '~/utils/allyEffects'
@@ -75,7 +76,7 @@ import {
   armorRule,
   ignoresArmor,
 } from '~/utils/nimbleTargetArmor'
-import { sacrificeMinions, VENGEFUL_READY } from '~/utils/nimbleSummons'
+import { HUNGERING_FREE, sacrificeMinions, VENGEFUL_READY } from '~/utils/nimbleSummons'
 import { noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
 import { MOCKERY_ROLL, OWN_MOCKERY, STORM_MAX } from '~/utils/nimbleTracked'
 import type { NimbleResultOptions } from './useNimbleActions'
@@ -153,6 +154,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     const r = sheetResource(sheet.value, draft.value.level)
     return r?.kind === 'uses' && sheet.value.mana.max === 0 ? r : null
   })
+  const hungering = computed(() => !!sheet.value.uses[HUNGERING_FREE]?.used)
   const pactLimit = computed(() => {
     const stat = pact.value?.stat
     return stat ? Math.max(0, sheet.value.stats[stat]) : 0
@@ -392,7 +394,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
               : usesMinions
                 ? `${n} minion${n === 1 ? '' : 's'}`
                 : usesPact
-                  ? '1 use'
+                  ? hungering.value
+                    ? 'free'
+                    : '1 use'
                   : `${mana} mana`,
           label:
             s.tier === 0
@@ -400,7 +404,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
               : usesMinions
                 ? `${verb} at tier ${at} · ${n} minion${n === 1 ? '' : 's'}${acts}`
                 : usesPact
-                  ? `${verb} at tier ${at} · 1 use${acts}`
+                  ? `${verb} at tier ${at} · ${hungering.value ? 'free (Hungering Shadows)' : '1 use'}${acts}`
                   : `${verb} · ${mana} mana${discount ? ' (Archmage)' : ''}${methodical ? ' (Methodical)' : ''}${acts}`,
         }
       }),
@@ -472,6 +476,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       notes.push(
         `Cast ${s.name} at tier ${s.at} · sacrifice ${n} shadow minion${n === 1 ? '' : 's'}.${sacrificeMinions(sheet.value, n, draft.value.level)}`,
       )
+    } else if (s.usesPact && sheet.value.uses[HUNGERING_FREE]?.used) {
+      sheet.value.uses[HUNGERING_FREE] = { used: 0 }
+      notes.push(`Cast ${s.name} at tier ${s.at} · no Pilfered Power (Hungering Shadows).`)
     } else if (s.usesPact) {
       const res = sheet.value.resource
       res.count += 1
@@ -723,7 +730,13 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     const backfire = missHitsCaster(s)
     const fixed = /^\d+$/.test(damage.text) ? Number(damage.text) : 0
     if (fixed) {
-      const effects = spellOnHit(s, { miss: false, crit: false }, target.value, s.at)
+      const effects = spellOnHit(
+        s,
+        { miss: false, crit: false },
+        target.value,
+        s.at,
+        abilitySlows(sheet.value, s),
+      )
       target.value = { ...target.value, ...effects.target }
       const hit = armorHit(fixed * mult, fixed * mult, armorOf(s))
       const line = `${hit.damage}${type} damage, no roll${hit.note}.${effects.note}`
@@ -732,7 +745,13 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     }
     if (s.name === 'Vicious Mockery') sheet.value.uses[MOCKERY_ROLL] = { used: OWN_MOCKERY }
     if (sheet.value.ownDice || !damage.rollable) {
-      const onHit = spellOnHit(s, { miss: false, crit: false }, target.value, s.at)
+      const onHit = spellOnHit(
+        s,
+        { miss: false, crit: false },
+        target.value,
+        s.at,
+        abilitySlows(sheet.value, s),
+      )
       const chips = onHit.chips.length
         ? ` If it hits, ${onHit.chips.join(' and ')} on the Target row.`
         : ''
@@ -790,7 +809,13 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       armorOf(s),
       isCrit,
     )
-    const effects = spellOnHit(s, { miss: false, crit: isCrit }, target.value, s.at)
+    const effects = spellOnHit(
+      s,
+      { miss: false, crit: isCrit },
+      target.value,
+      s.at,
+      abilitySlows(sheet.value, s),
+    )
     target.value = { ...target.value, ...effects.target }
     const why = maxCrit ? ' (a max die against a Hampered target)' : ''
     const extra = `${rules.bump ? `, upcast +${rules.bump} to the dice` : ''}${bonus ? `, +${bonus} on the crit` : ''}${judged ? `, +${judged} Shining Mandate (${given!.from})` : ''}${ballad ? `, +${ballad} Heroic Ballad` : ''}${mult > 1 ? `, ×${mult}` : ''}`
@@ -1007,11 +1032,14 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     if (!has(/\bWhenever a minion dies, you may cast Shadow Blast as a reaction\b/)) return null
     const blast = tiers.value.flatMap((t) => t.spells).find((x) => x.name === 'Shadow Blast')
     if (!blast) return null
+    // A reaction, so 1/round like every reaction (Core p. 14), however many minions die.
     const why = !sheet.value.uses[VENGEFUL_READY]?.used
       ? 'When a minion dies'
-      : sheet.value.inEncounter && actionsLeft(sheet.value) < 1
-        ? 'No actions left'
-        : ''
+      : sheet.value.reactionsUsed.includes('Vengeful Blast')
+        ? 'Used this round'
+        : sheet.value.inEncounter && actionsLeft(sheet.value) < 1
+          ? 'No actions left'
+          : ''
     return { spell: blast, why }
   })
 

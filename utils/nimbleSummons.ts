@@ -518,6 +518,12 @@ export function sacrificeSummon(sheet: NimbleSheet, level: number, id: string): 
   return `${summon.name} sacrificed.${effect ? ` ${effect}${rounds}` : ''}${minionDeathNotes(sheet, level, summon.def)}`
 }
 
+/**
+ * Hungering Shadows (Heroes p. 46): a shadow's crit makes the next tiered spell this encounter
+ * cost no use of Pilfered Power.
+ */
+export const HUNGERING_FREE = 'Hungering Shadows~free@encounter'
+
 /** A shadow minion died this round: Vengeful Blast can answer it. */
 export const VENGEFUL_READY = 'Vengeful Blast~ready@round'
 
@@ -589,6 +595,7 @@ export function minionCrits(sheet: NimbleSheet, level: number, crits = 1): strin
   const def = summonById('shadow-minion')!
   const stats = summonStats(sheet, level, def)
   const after: string[] = []
+  if (hasAbility(sheet, 'Hungering Shadows')) sheet.uses[HUNGERING_FREE] = { used: 1 }
   if (stats.swarm) {
     const before = minionCount(sheet)
     for (let i = 0; i < crits; i++) addSummon(sheet, level, def.id, { ignoreCap: true })

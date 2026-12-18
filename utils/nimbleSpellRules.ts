@@ -207,17 +207,26 @@ export function spellOnCrit(
  * from Ice Lance's Slowed, until your next turn), and the Target row chips that
  * changed, for players who roll their own dice to set by hand.
  */
+/** Shadowfrost (Heroes p. 47): "Your Shadow Blast also Slows". */
+const ALSO_SLOWS = /\bYour ([A-Z][\w ]+?) also Slows\b/
+
+/** Whether one of the hero's abilities makes `spell` Slow what it hits. */
+export function abilitySlows(sheet: NimbleSheet, spell: SpellDef): boolean {
+  return sheet.abilities.some((a) => ALSO_SLOWS.exec(a.desc)?.[1] === spell.name)
+}
+
 export function spellOnHit(
   spell: SpellDef,
   out: { miss: boolean; crit: boolean },
   target: SpellTarget,
   at = spell.tier,
+  slows = false,
 ): { note: string; target: SpellTarget; chips: string[] } {
   if (out.miss) return { note: '', target, chips: [] }
   let next = { ...target }
   const notes: string[] = []
   const chips: string[] = []
-  const hit = ON_HIT.exec(spell.desc)?.[1]
+  const hit = ON_HIT.exec(spell.desc)?.[1] ?? (slows ? 'Slowed' : undefined)
   if (hit) {
     notes.push(`On hit: ${hit}.`)
     if (HAMPERING.test(hit) && !target.hampered) {
