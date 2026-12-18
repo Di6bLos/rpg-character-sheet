@@ -166,6 +166,19 @@ export function spellRollRules(spell: SpellDef, at: number, target: SpellTarget)
   }
 }
 
+const UPCAST_ROLLS_ADVANTAGE = /\bUpcast:[^.]*\broll with advantage\b/
+const COWARDLY = /\b2× damage against undead or cowardly \(those Frightened or behind cover\)/
+
+/** Vengeance (Core p. 51): cast upcast, its damage rolls with advantage. */
+export function upcastAdvantage(spell: SpellDef, at: number): number {
+  return at > spell.tier && UPCAST_ROLLS_ADVANTAGE.test(spell.desc) ? 1 : 0
+}
+
+/** Rebuke (Core p. 50): 2× damage against a target behind cover (the Target row's Covered). */
+export function cowardlyTarget(spell: SpellDef, covered: boolean): boolean {
+  return covered && COWARDLY.test(spell.desc)
+}
+
 /** Extra damage a crit adds (Shatter: +20, +5 per upcast tier). */
 export function critBonus(spell: SpellDef, at: number): number {
   const base = Number(CRIT_BONUS.exec(spell.desc)?.[1] ?? 0)

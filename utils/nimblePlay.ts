@@ -1655,6 +1655,8 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
     !sheet.resource.count
   )
     return 'Land a Sneak Attack first'
+  if (/\b[Ee]xpend your Judgment Dice\b/.test(body) && !sheet.resource.rolls.length)
+    return 'No Judgment Dice held'
   if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'
   if (/^(?:(?:\d+ )?actions?: )?While Raging\b/i.test(body) && !sheet.resource.active)
     return 'Only while Raging'

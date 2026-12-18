@@ -532,6 +532,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const bonus = attackBonus(sheet.value, draft.value.level, w, held.value)
       const enchant = weaponEnchantment(sheet.value)
       const zealous = w.melee && zealMax.value > 0
+      const zealSpent = zealous ? zealot.value : 0
       const zealDamage = zealous ? (zealot.value - blessedAim.value) * 5 : 0
       const aimed = zealous ? blessedAim.value : 0
       const quarryFlat =
@@ -573,7 +574,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const burning = has(/\bDouble any fire damage you deal\b/) ? 'fire' : ''
       const charged = !!next.charged
       const finish = (miss: boolean, crit: boolean) => {
-        nextAttack.value = { ...NO_NEXT_ATTACK }
+        // Torment's points go into damage dealt (Heroes p. 75): a miss keeps them for the next hit.
+        nextAttack.value = { ...NO_NEXT_ATTACK, pure: miss ? (next.pure ?? 0) : 0 }
         spendNullify(sheet.value)
         if (has(/\bGain advantage on the first attack you make each encounter\b/))
           sheet.value.uses['Ambusher@encounter'] = { used: 1 }
@@ -733,13 +735,13 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                 if (fury) notes.push(`add ${fury} Fury`)
                 if (flat) notes.push(`add ${flat}`)
                 if (situational.length) notes.push(situational.join(', '))
-                if (zealDamage) {
+                if (zealSpent) {
                   const n = zealot.value
                   spendMana(sheet.value, n)
                   zeal.value = 0
                   aim.value = 0
                   notes.push(
-                    `Zealot: spent ${n} mana; on a hit add +${zealDamage} radiant${aimed ? `; Blessed Aim: treat its armor ${aimed} step${aimed === 1 ? '' : 's'} lighter` : ''}`,
+                    `Zealot: spent ${n} mana${zealDamage ? `; on a hit add +${zealDamage} radiant` : ''}${aimed ? `; Blessed Aim: treat its armor ${aimed} step${aimed === 1 ? '' : 's'} lighter` : ''}`,
                   )
                 }
                 if (thrown) {
@@ -754,6 +756,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                   sheet.value.uses['Assist Me@round'] = { used: 1 }
                 assistOn.value = false
                 if (w.onHit?.length) notes.push(`on a hit, add ${w.onHit.join(' + ')}`)
+                if (next.pure) notes.push(`on a hit, add ${next.pure} Torment (after armor)`)
                 const mandate = spendAllyEffect(sheet.value, 'mandate')
                 if (mandate)
                   notes.push(
@@ -875,7 +878,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                   )
               result.total += riders.total
               let zealNote = ''
-              if (zealDamage) {
+              if (zealSpent) {
                 const n = zealot.value
                 spendMana(sheet.value, n)
                 zeal.value = 0

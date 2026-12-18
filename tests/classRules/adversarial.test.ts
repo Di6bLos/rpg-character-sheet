@@ -272,3 +272,67 @@ describe('Mage (Heroes pp. 32–35)', () => {
     })
   })
 })
+
+describe('Oathsworn (Heroes pp. 38–41, 75)', () => {
+  const melee = (actions: Parameters<Parameters<typeof play>[2]>[0]['actions']) =>
+    actions.attacks.value.find((a) => a.melee)!
+
+  it('Zealot (p. 38): mana put all into Blessed Aim is still spent, and the aim ends with the attack', () => {
+    const sheet = onTurn(hero('oathsworn', 5), 5)
+    sheet.mana.current = 5
+    play(sheet, 5, ({ actions }) => {
+      useAttackTarget().value = { ...useAttackTarget().value, armor: 'medium' }
+      actions.cycleAim()
+      expect(actions.blessedAim.value).toBe(1)
+      rolling(0.5, () => melee(actions).roll())
+      expect(sheet.mana.current).toBe(4)
+      expect(actions.blessedAim.value).toBe(0)
+    })
+  })
+
+  it('Torment (p. 75) adds Lay on Hands points to damage dealt: a miss keeps them for the next hit', () => {
+    const sheet = onTurn(hero('oathsworn', 7, 'oathbreaker'), 7)
+    play(sheet, 7, ({ tile, actions, said }) => {
+      tile('Lay on Hands')!.amount!.set(3)
+      tile('Lay on Hands')!
+        .choices!.find((c) => c.key === 'harm')!
+        .use()
+      rolling(0.01, () => melee(actions).roll())
+      expect(said.at(-1)).toMatch(/miss/)
+      rolling(0.6, () => melee(actions).roll())
+      expect(said.at(-1)).toContain('(+3 Torment, ignoring armor)')
+    })
+  })
+
+  it('Rebuke (Core p. 50) deals 2× damage to a target behind cover', () => {
+    const sheet = onTurn(hero('oathsworn', 2), 2)
+    play(sheet, 2, ({ spells, said }) => {
+      useAttackTarget().value = { ...useAttackTarget().value, covered: true }
+      const rebuke = spells.tiers.value.flatMap((t) => t.spells).find((x) => x.name === 'Rebuke')!
+      rolling(0.5, () => spells.cast(rebuke, false, undefined, true))
+      expect(said.at(-1)).toContain('8 radiant damage')
+    })
+  })
+
+  it('Vengeance (Core p. 50) upcast rolls with advantage', () => {
+    const sheet = onTurn(hero('oathsworn', 13), 13)
+    play(sheet, 13, ({ spells, said }) => {
+      const find = () =>
+        spells.tiers.value.flatMap((t) => t.spells).find((x) => x.name === 'Vengeance')!
+      spells.setUpcast(find(), 6)
+      rolling(0.5, () => spells.cast(find(), false, undefined, true))
+      expect(said.at(-1)).toContain('with 1× advantage')
+    })
+  })
+
+  it('Explosive Judgment (p. 40) expends held Judgment Dice: with none held it waits', () => {
+    const sheet = onTurn(hero('oathsworn', 3, 0, ['Explosive Judgment']), 3)
+    play(sheet, 3, ({ tile }) => {
+      expect(tile('Explosive Judgment')!.unavailable).toBe('No Judgment Dice held')
+      tile('Explosive Judgment')!.use()
+    })
+    expect(actionsLeft(sheet)).toBe(3)
+    sheet.resource.rolls = [5, 6]
+    play(sheet, 3, ({ tile }) => expect(tile('Explosive Judgment')!.unavailable).toBe(''))
+  })
+})

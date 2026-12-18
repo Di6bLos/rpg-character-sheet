@@ -62,6 +62,8 @@ import {
   healDice,
   lifeDrain,
   wardNote,
+  upcastAdvantage,
+  cowardlyTarget,
 } from '~/utils/nimbleSpellRules'
 import { conditionMods, oddsReasons, spendHelp, statusFromSpell } from '~/utils/nimbleConditions'
 import { type AllyEffect, nimbleAllyEffect } from '~/utils/allyEffects'
@@ -536,7 +538,12 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     if (waits && spellDamage(sheet.value, draft.value.level, s, s.at)) {
       deferred.value = { spell: s.name, at: boosted.at, roll }
       notes.push('Its damage comes when it takes effect.')
-    } else notes.push(strike(boosted, roll, alt === 'reaction' && reactionCast(s)?.double ? 2 : 1))
+    } else {
+      const double =
+        (alt === 'reaction' && !!reactionCast(s)?.double) ||
+        cowardlyTarget(s, !!target.value.covered)
+      notes.push(strike(boosted, roll, double ? 2 : 1))
+    }
     insisting = false
     if (sheet.value.dying) notes.push('Dying: DC 10 STR save or take 1 Wound.')
     // A Defend-for-free reaction that burns melee attackers isn't you attacking (Invisible stays).
@@ -698,7 +705,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       restrained: !!target.value.restrained,
     })
     const rushed =
-      nullified(sheet.value) || insisting ? -odds.advantage : sheet.value.rushed + odds.disadvantage
+      (nullified(sheet.value) || insisting
+        ? -odds.advantage
+        : sheet.value.rushed + odds.disadvantage) - upcastAdvantage(s, s.at)
     spendNullify(sheet.value)
     const rush =
       rushed > 0 ? ` with ${rushed}× disadvantage` : rushed < 0 ? ` with ${-rushed}× advantage` : ''
@@ -805,9 +814,9 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
           covered: !!target.value.covered,
           restrained: !!target.value.restrained,
         })
-        const odds = nullified(sheet.value)
-          ? -cond.advantage
-          : sheet.value.rushed + cond.disadvantage
+        const odds =
+          (nullified(sheet.value) ? -cond.advantage : sheet.value.rushed + cond.disadvantage) -
+          upcastAdvantage(s, s.at)
         const why = castReason(s, {
           turnActive: !sheet.value.inEncounter || sheet.value.turnActive,
           incapacitated: cond.incapacitated,
