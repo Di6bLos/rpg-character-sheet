@@ -2458,11 +2458,19 @@ export function resourceMove(
   const turnKey = `${abilityBaseName(r.ability)}@turn`
   if (maneuver && turnUsed(sheet, turnKey))
     return said(`${name}: you already used a maneuver this turn.`)
+  const own = moveCounter(sheet, level, name)
+  if (own && own.used >= own.max) return said(`${name}: ${usedUpLabel(own).toLowerCase()}.`)
+  const countOwn = () => {
+    if (own) sheet.uses[own.id] = { ...sheet.uses[own.id], used: own.used + 1 }
+  }
   if (res.count < 1) {
-    return said(freeMove(desc) ? `${name}: no charges, so it costs none.` : '')
+    if (!freeMove(desc)) return said('')
+    countOwn()
+    return said(`${name}: no charges, so it costs none.`)
   }
   const cost = counterCost(desc)
   if (cost && costShort(sheet, cost)) return said(shortMessage(sheet, name, cost))
+  countOwn()
   res.count -= 1
   if (maneuver) {
     sheet.uses[turnKey] = { ...sheet.uses[turnKey], used: 1 }
@@ -2484,6 +2492,12 @@ export function resourceMove(
     `${name}: ${r.diceName} Die rolled ${shown} (d${r.die}). ${res.count} left.${paid}`,
     /\bextra damage\b/.test(desc) ? value * times : 0,
   )
+}
+
+/** A resource move's own limit ("(1/encounter) Reaction…": Grease Trap, Wild Instinct). */
+export function moveCounter(sheet: NimbleSheet, level: number, name: string) {
+  return abilityCounters(sheet, level).find((e) => abilityBaseName(e.ability.name) === name)
+    ?.counters[0]
 }
 
 export function freeMove(desc: string): boolean {

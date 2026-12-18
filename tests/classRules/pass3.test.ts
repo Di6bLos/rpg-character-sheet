@@ -137,3 +137,33 @@ describe('Shadowmancer: Pilfered Power over the limit', () => {
     expect(sheet.effects.map((e) => e.source)).toContain('Flame Barrier')
   })
 })
+
+describe('Hunter: Thrill of the Hunt moves with their own limit', () => {
+  it.each(['Grease Trap', 'Snare Trap'])(
+    '%s: one tile, in Reactions, a charge and its 1/encounter both spent',
+    (name) => {
+      const sheet = onTurn(hero('hunter', 10, 'shadowpath', [name]), 10)
+      sheet.resource.count = 2
+      play(sheet, 10, ({ tile, board }) => {
+        expect(board.filter((x) => x.name === name)).toHaveLength(1)
+        const t = tile(name)!
+        expect(t.group).toBe('react')
+        t.use()
+      })
+      play(sheet, 10, ({ tile }) => {
+        expect(tile(name)!.unavailable).toBe('Used this encounter')
+      })
+      expect(sheet.resource.count).toBe(1)
+      expect(sheet.actionsSpent).toBe(1)
+    },
+  )
+
+  it('Wild Instinct (1/round, free with no charges): once a round even with no charges', () => {
+    const sheet = onTurn(hero('hunter', 10, 'shadowpath', ['Wild Instinct']), 10)
+    sheet.resource.count = 0
+    play(sheet, 10, ({ tile }) => tile('Wild Instinct')!.use())
+    play(sheet, 10, ({ tile }) =>
+      expect(tile('Wild Instinct')!.unavailable).toBe('Used this round'),
+    )
+  })
+})

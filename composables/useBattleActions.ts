@@ -30,6 +30,7 @@ import {
   spellshapeCost,
   spellshapeMax,
   usedUpLabel,
+  moveCounter,
   usableOffTurn,
   addDiceWhy,
   furyMax,
@@ -1114,22 +1115,31 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     for (const m of (r?.moves ?? []).filter((x) => !attackMoves.has(x.name))) {
       const cost = counterCost(m.desc)
       const short = costShort(sheet.value, cost)
+      const own = moveCounter(sheet.value, draft.value.level, m.name)
       tile({
         key: `move:${m.name}`,
         name: m.name,
+        ...(/^(?:\([^)]*\)\s*)?Reaction\b/.test(m.desc) ? { group: 'react' as const } : {}),
         actions: cost?.actions ?? 0,
-        detail: costLabel(cost) || r!.name,
+        detail: [
+          costLabel(cost) || r!.name,
+          own ? `${own.max - own.used}/${own.max} ${own.label}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
         desc: m.desc,
         unavailable:
-          waiting.value && !usableOffTurn(cost, m.desc)
-            ? 'Not your turn'
-            : m.src === 'Maneuver' && turnUsed(sheet.value, `${abilityBaseName(r!.ability)}@turn`)
-              ? 'A maneuver already this turn'
-              : short
-                ? 'Not enough actions left'
-                : res.count === 0 && !freeMove(m.desc)
-                  ? `No ${r!.name} left`
-                  : '',
+          own && own.used >= own.max
+            ? usedUpLabel(own)
+            : waiting.value && !usableOffTurn(cost, m.desc)
+              ? 'Not your turn'
+              : m.src === 'Maneuver' && turnUsed(sheet.value, `${abilityBaseName(r!.ability)}@turn`)
+                ? 'A maneuver already this turn'
+                : short
+                  ? 'Not enough actions left'
+                  : res.count === 0 && !freeMove(m.desc)
+                    ? `No ${r!.name} left`
+                    : '',
         pool: resourceLeft.value,
         use: () => nimble.useMove(m.name),
         ...up({ target: m.name }),
