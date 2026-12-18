@@ -113,11 +113,13 @@ function resetMax(id: string, rule: number) {
             <button
               type="button"
               class="btn btn--ghost btn--sm"
-              :disabled="!canEdit || c.left === 0 || (!countOnly && (c.short || !!c.notNow))"
+              :disabled="
+                !canEdit || c.left === 0 || (!countOnly && (c.short || !!c.notNow || !!c.needs))
+              "
               :title="
                 countOnly
                   ? undefined
-                  : c.notNow || (c.short ? 'Not enough actions left' : undefined)
+                  : c.notNow || c.needs || (c.short ? 'Not enough actions left' : undefined)
               "
               :aria-label="`Use ${c.name || a.name} (${c.label})`"
               @click="spend(c, a.name, c.pips ? 1 : amounts[c.id] || 1)"

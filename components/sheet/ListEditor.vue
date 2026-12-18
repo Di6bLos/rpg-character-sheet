@@ -15,6 +15,8 @@ const props = defineProps<{
   columns: ListColumn[]
   blank: () => T
   fixed?: boolean
+  /** Why a row can't be removed ('' when it can): its × is disabled with that as the tooltip. */
+  locked?: (row: T) => string
 }>()
 
 const rows = defineModel<T[]>({ required: true })
@@ -92,6 +94,8 @@ const template = computed(() =>
             type="button"
             class="step"
             :aria-label="`Remove row ${index + 1} from ${title}`"
+            :title="locked?.(row) || undefined"
+            :disabled="!!locked?.(row)"
             @click="rows.splice(index, 1)"
           >
             ×

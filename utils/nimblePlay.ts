@@ -31,6 +31,7 @@ import {
   statusStats,
 } from '~/utils/nimbleConditions'
 import { armorHit, armorRule, type ArmorContext } from '~/utils/nimbleTargetArmor'
+import { armorNeeded, classInvention } from '~/utils/nimbleWornArmor'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
 import {
   applyCastEffect,
@@ -351,7 +352,7 @@ function critTaken(sheet: NimbleSheet, level: number): string {
       notes.push(
         `${abilityBaseName(a.name)}: halve the crit's damage; the attacker takes the same amount.`,
       )
-    if (/^\(1\/encounter\) When crit, gain 1 action\b/.test(a.desc))
+    if (/^\(1\/encounter\) When crit, gain 1 action\b/.test(a.desc) && !armorNeeded(sheet, a.name))
       notes.push(`${abilityBaseName(a.name)}: you may gain 1 action (Use it in Actions).`)
   }
   return notes.length ? ` ${notes.join(' ')}` : ''
@@ -677,6 +678,8 @@ export function abilityTrigger(
  * get a 20 or more, gain 1 action back") only comes while that invention is being repaired.
  */
 export function triggerWhy(sheet: NimbleSheet, name: string, text: string): string {
+  const unworn = armorNeeded(sheet, name)
+  if (unworn) return unworn
   if (!/\brepair DC\b/.test(text)) return ''
   const item = repairedItem(name)
   return sheet.malfunctions.includes(item) ? '' : `Only while repairing ${item}`
@@ -1961,6 +1964,8 @@ export function operateInvention(
   const invention = INVENTIONS.find((i) => i.name === name)
   if (r?.kind !== 'power' || !invention) return ''
   if (sheet.malfunctions.includes(name)) return `${name} is inoperable: repair it first.`
+  const unworn = armorNeeded(sheet, name)
+  if (unworn) return `${name}: ${unworn} first.`
   const res = sheet.resource
   const n = Math.min(Math.max(0, Math.floor(count)), res.count)
   if (n < invention.min) return `${name} needs at least ${invention.min} ${r.diceName} Die.`
@@ -2203,12 +2208,14 @@ function quantity(item: InventoryItem): number {
 /**
  * Inventory slots in use and the limit (10 + STR). Small items all share one slot,
  * potions stack two to a slot, each weapon takes its own slots, other stacks take
- * their slots once, and every 500 gp fills a slot.
+ * their slots once, and every 500 gp fills a slot. Class inventions (the Artificer's)
+ * are class features, not carried gear, and take none.
  */
 export function inventorySlots(sheet: NimbleSheet): { used: number; max: number } {
   let used = 0
   let small = false
   for (const item of sheet.inventory) {
+    if (classInvention(sheet, item)) continue
     const slots = itemSlots(item)
     const qty = quantity(item)
     if (qty === 0) continue

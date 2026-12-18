@@ -12,9 +12,17 @@ import type {
 import { parsePrice } from '~/utils/coins'
 import { parseDice, rollDie, sign, type Rng } from '~/utils/dice'
 import { classMeleeDamage, weaponAttack } from '~/utils/nimbleBuild'
-import { adoptStartingWorn, armorPiece, armorValue, wornArmor } from '~/utils/nimbleWornArmor'
+import {
+  adoptStartingWorn,
+  armorPiece,
+  armorValue,
+  classInvention,
+  syncWornPerks,
+  wornArmor,
+  wornPerks,
+} from '~/utils/nimbleWornArmor'
 
-export { armorPiece, armorValue, wornArmor }
+export { armorPiece, armorValue, classInvention, wornArmor }
 export type { ArmorPiece } from '~/utils/nimbleWornArmor'
 
 export const SPELL_SCROLL = 'Spell Scroll'
@@ -266,7 +274,7 @@ export function itemStat(sheet: NimbleSheet, item: InventoryItem, level: number)
   const magic = magicItemByName(item.name)
   const custom =
     item.custom?.kind === 'armor' || item.custom?.kind === 'shield' ? item.custom : null
-  const formula = book?.armor ?? custom?.armor ?? magic?.armor
+  const formula = book?.armor ?? custom?.armor ?? magic?.armor ?? armorPiece(sheet, item)?.formula
   if (!formula) return ''
   const shield = book?.kind === 'Shield' || custom?.kind === 'shield' || magic?.kind === 'shield'
   if (shield) return `+${formula.replace(/^\+/, '')} Armor`
@@ -294,14 +302,57 @@ export function wearItem(sheet: NimbleSheet, item: InventoryItem, level: number)
   })
   const armor = wornArmor(sheet, level)
   sheet.ac = armor.value
+  syncWornPerks(sheet)
+  const perks = wornPerks(sheet)
+  const extra = [
+    perks.speed ? `${sign(perks.speed)} Speed` : '',
+    perks.initiative ? `${sign(perks.initiative)} Initiative` : '',
+  ].filter(Boolean)
+  const also = extra.length ? `, ${extra.join(', ')}` : ''
   const notes = armor.notes.length ? ` ${armor.notes.join(' ')}` : ''
-  return `${on ? 'Wearing' : 'Took off'} ${item.name}: Armor ${armor.value} (${armor.parts.join(', ')}).${notes}`
+  return `${on ? 'Wearing' : 'Took off'} ${item.name}: Armor ${armor.value} (${armor.parts.join(', ')})${also}.${notes}`
 }
 
-/** Removes one inventory row and what came with it (see `itemsRemoved`). */
-export function removeItem(sheet: NimbleSheet, item: InventoryItem, level: number): void {
+/** Why a row can't be dropped: a class invention comes from the hero's class features. */
+export function inventionLock(sheet: NimbleSheet, item: InventoryItem): string {
+  const cls = classInvention(sheet, item)
+  return cls ? `Class invention — comes from your ${cls} features` : ''
+}
+
+/**
+ * Removes one inventory row and what came with it (see `itemsRemoved`). A class
+ * invention stays: only losing the feature that made it takes it away.
+ */
+export function removeItem(sheet: NimbleSheet, item: InventoryItem, level: number): boolean {
+  if (inventionLock(sheet, item)) return false
   sheet.inventory = sheet.inventory.filter((i) => i !== item)
   itemsRemoved(sheet, [item], level)
+  return true
+}
+
+/** The Inventory panel's − and +: one fewer at 1 drops the row, but never a class invention's. */
+export function adjustItem(sheet: NimbleSheet, item: InventoryItem, delta: number, level: number) {
+  const next = (Number.parseInt(item.qty, 10) || 0) + delta
+  if (next > 0) item.qty = String(next)
+  else removeItem(sheet, item, level)
+}
+
+/**
+ * After rows were deleted by hand (the Edit sheet's list): class inventions are put back
+ * where they were, and the rest go as `itemsRemoved` says. Returns whether any came back.
+ */
+export function inventoryDeleted(
+  sheet: NimbleSheet,
+  before: InventoryItem[],
+  level: number,
+): boolean {
+  const removed = before.filter((i) => !sheet.inventory.includes(i))
+  const kept = removed.filter((i) => inventionLock(sheet, i))
+  if (kept.length)
+    sheet.inventory = before.filter((i) => sheet.inventory.includes(i) || kept.includes(i))
+  const gone = removed.filter((i) => !kept.includes(i))
+  if (gone.length) itemsRemoved(sheet, gone, level)
+  return kept.length > 0
 }
 
 /**
@@ -313,7 +364,10 @@ export function itemsRemoved(sheet: NimbleSheet, removed: InventoryItem[], level
   const gone = new Set(removed.map((i) => i.name).filter((name) => !carried.has(name)))
   if (gone.size) sheet.attacks = sheet.attacks.filter((a) => !gone.has(a.name))
   if (removed.some((i) => i.worn !== undefined)) sheet.wornTracked = true
-  if (removed.some((i) => i.worn)) sheet.ac = wornArmor(sheet, level).value
+  if (removed.some((i) => i.worn)) {
+    sheet.ac = wornArmor(sheet, level).value
+    syncWornPerks(sheet)
+  }
 }
 
 export function isWeapon(item: InventoryItem): boolean {

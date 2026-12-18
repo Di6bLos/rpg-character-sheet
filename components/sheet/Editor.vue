@@ -4,6 +4,7 @@
 import type {
   Dnd5eAbility,
   Dnd5eSheet,
+  InventoryItem,
   NimbleSheet,
   NimbleStat,
   Pf2eAttr,
@@ -12,7 +13,7 @@ import type {
 } from '~/types/sheets'
 import { canRestore, restoreLevel } from '~/utils/levelHistory'
 import { syncCompanions } from '~/utils/nimbleBuild'
-import { itemsRemoved } from '~/utils/nimbleItems'
+import { inventionLock, inventoryDeleted } from '~/utils/nimbleItems'
 
 const { draft, saveNow } = useSheet()
 const snackbar = useSnackbarStore()
@@ -23,20 +24,20 @@ const pf = computed(() => draft.value.sheet as Pf2eSheet)
 const nb = computed(() => draft.value.sheet as NimbleSheet)
 
 // Deleting inventory rows takes off what they carried, as the Inventory panel's − does:
-// an equipped weapon's attack and worn armor or shields. Only a pure deletion counts
-// (every row left was there before), not a level restore swapping the list.
+// an equipped weapon's attack and worn armor or shields; a class invention comes back.
+// Only a pure deletion counts (every row left was there before), not a level restore
+// swapping the list.
 watch(
   () => (system.value === 'nimble' ? [...nb.value.inventory] : []),
   (now, before) => {
     if (system.value !== 'nimble' || now.length >= before.length) return
     if (!now.every((i) => before.includes(i))) return
-    itemsRemoved(
-      nb.value,
-      before.filter((i) => !now.includes(i)),
-      draft.value.level,
-    )
+    inventoryDeleted(nb.value, before, draft.value.level)
   },
 )
+
+const lockedRow = (row: InventoryItem) =>
+  system.value === 'nimble' ? inventionLock(nb.value, row) : ''
 
 const ABILITIES: Dnd5eAbility[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']
 const ATTRS: Pf2eAttr[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']
@@ -833,6 +834,7 @@ const inventoryCols = computed(() => [
       add-label="Add item"
       :blank="() => ({ name: '', qty: '1' })"
       :columns="inventoryCols"
+      :locked="lockedRow"
     />
 
     <UiDialog

@@ -3,11 +3,18 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { NIMBLE_CLASSES } from '../data/nimble/classes'
 import { SPELLS } from '../data/nimble/spells'
+import {
+  INVENTION_ARMOR,
+  WORN_ARMOR_PLUS,
+  WORN_INITIATIVE,
+  WORN_SPEED,
+} from '../utils/nimbleWornArmor'
 
 const SOURCES = [
   '../utils/nimblePlay.ts',
   '../utils/nimbleBuild.ts',
   '../utils/nimbleArmor.ts',
+  '../utils/nimbleWornArmor.ts',
   '../composables/useNimbleActions.ts',
   '../composables/useNimbleSpells.ts',
   '../utils/nimbleSpellDamage.ts',
@@ -63,4 +70,17 @@ describe('rules text', () => {
       expect(texts.some((t) => regex.test(t))).toBe(true)
     },
   )
+
+  it.each([
+    ['INVENTION_ARMOR', INVENTION_ARMOR, 'Aethertuned Jerkin', '1+INT+DEX'],
+    ['INVENTION_ARMOR', INVENTION_ARMOR, 'Manaforged Plate', '8+STR'],
+    ['WORN_SPEED', WORN_SPEED, 'Aethertuned Jerkin', '1'],
+    ['WORN_INITIATIVE', WORN_INITIATIVE, 'Aethertuned Jerkin', '1'],
+    ['WORN_INITIATIVE', WORN_INITIATIVE, 'Aethertuned Jerkin: Passive Sensors', 'INT'],
+    ['WORN_ARMOR_PLUS', WORN_ARMOR_PLUS, 'Manaforged Plate: Angled Deflectors', '2'],
+  ] as const)('armor invention rule %s reads %s', (_label, regex, name, value) => {
+    const artificer = NIMBLE_CLASSES.find((c) => c.slug === 'artificer')!
+    const option = artificer.pools.flatMap((p) => p.options).find((o) => o.name === name)
+    expect(regex.exec(option?.desc ?? '')?.[1]).toBe(value)
+  })
 })

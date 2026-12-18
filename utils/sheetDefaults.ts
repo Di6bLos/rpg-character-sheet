@@ -1,6 +1,7 @@
 import { classBySlug, poolOptionByName, poolOptionWounds } from '~/data/nimble/classes'
 import { BASE_SPEED } from '~/data/nimble/core'
 import { abilityArmor } from '~/utils/nimbleArmor'
+import { stockArmorInventions, syncWornPerks, wornArmor } from '~/utils/nimbleWornArmor'
 import type { GameSystem } from '~/types'
 import type {
   AnySheet,
@@ -16,7 +17,7 @@ import type {
  * Bump when a class-data change has to be applied to existing saves, and add the
  * upgrade to `upgradeRules`.
  */
-export const NIMBLE_RULES_VERSION = 4
+export const NIMBLE_RULES_VERSION = 5
 
 export const PF2E_SKILLS: [string, Pf2eAttr][] = [
   ['Acrobatics', 'DEX'],
@@ -316,7 +317,17 @@ function migrateNimble(sheet: NimbleSheet, stored: unknown) {
   const loose = sheet as unknown as Record<string, unknown>
   // mergeDefaults filled in the current version; the save's own version decides.
   loose.rulesVersion = saved.rulesVersion
-  upgradeRules(loose, Number.parseInt(String(saved.level), 10) || 0)
+  const level = Number.parseInt(String(saved.level), 10) || 0
+  upgradeRules(loose, level)
+  // v5: armor inventions (Aethertuned Jerkin, Manaforged Plate) are inventory rows the
+  // hero can wear, with their Speed and Initiative; the best one is put on.
+  if (
+    !(typeof saved.rulesVersion === 'number' && saved.rulesVersion >= 5) &&
+    stockArmorInventions(sheet)
+  ) {
+    sheet.ac = wornArmor(sheet, level).value
+    syncWornPerks(sheet)
+  }
   if (Array.isArray(sheet.levelHistory))
     sheet.levelHistory = sheet.levelHistory.map((entry) => {
       if (!isPlainObject(entry?.before)) return entry
