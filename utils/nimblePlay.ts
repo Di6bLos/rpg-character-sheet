@@ -657,6 +657,16 @@ export function critTriggerNames(
   ]
 }
 
+/** Blood Frenzy: the lowest Fury Die goes to its max (a crit sets it off, or a kill from its tile). */
+function maxLowestFury(sheet: NimbleSheet, level: number): string {
+  const die = sheetResource(sheet, level)?.die
+  const rolls = sheet.resource.rolls
+  if (!sheet.resource.active || !die || !rolls.length) return 'No Fury Die to change.'
+  const low = rolls.indexOf(Math.min(...rolls))
+  sheet.resource.rolls = rolls.map((v, i) => (i === low ? die : v))
+  return `A Fury Die set to ${die} (Fury ${total(sheet.resource.rolls)}).`
+}
+
 export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcome): string {
   const notes: string[] = []
   const named = (pattern: RegExp) => sheet.abilities.find((a) => pattern.test(a.desc))
@@ -685,15 +695,11 @@ export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcom
     const die = sheetResource(sheet, level)?.die
     const rolls = sheet.resource.rolls
     if (frenzy && die && rolls.length && Math.min(...rolls) < die) {
-      const low = rolls.indexOf(Math.min(...rolls))
-      sheet.resource.rolls = rolls.map((v, i) => (i === low ? die : v))
       sheet.uses[frenzy.counter.id] = {
         ...sheet.uses[frenzy.counter.id],
         used: frenzy.counter.used + 1,
       }
-      notes.push(
-        `${abilityBaseName(frenzy.entry!.ability.name)}: a Fury Die set to ${die} (Fury ${total(sheet.resource.rolls)}).`,
-      )
+      notes.push(`${abilityBaseName(frenzy.entry!.ability.name)}: ${maxLowestFury(sheet, level)}`)
     }
     const tempo = named(SECOND_CRIT)
     if (tempo && bump(sheet, 'Steal Tempo@turn') === 2)
@@ -922,6 +928,7 @@ export function selfGains(sheet: NimbleSheet, level: number, text: string): stri
     /(?:^|[,:)]\s*|\byou )gain (\d+) actions?\b/i.exec(first)?.[1] ??
     /\bGive all party members (\d+) actions?\b/.exec(text)?.[1]
   if (actions) notes.push(gainAction(sheet, Number(actions)))
+  if (FURY_ON_CRIT.test(text)) notes.push(maxLowestFury(sheet, level))
   if (
     /\bReaction \(when you would drop to 0 HP\): drop to 1 HP instead\b/i.test(text) &&
     sheet.hp <= 0
@@ -1249,17 +1256,17 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
   const given = takeNextTurnActions(sheet)
   if (given.actions) gainAction(sheet, given.actions)
   const intensify = sheet.resource.active && hasAbility(sheet, 'Intensifying Fury')
-  const enduring = sheet.dying && !sheet.resource.active && hasAbility(sheet, 'Enduring Rage')
+  const enduring = sheet.dying && hasAbility(sheet, 'Enduring Rage')
   let fury = ''
   if (intensify)
     fury = sheet.ownDice
       ? ' Intensifying Fury: roll a free Fury Die and add it.'
       : ` Intensifying Fury: ${addFury(sheet, level, 1)}`
-  else if (enduring && sheet.ownDice) {
+  if (enduring && sheet.ownDice) {
     sheet.resource.active = true
     sheet.uses[RAGE_FED] = { used: 1 }
-    fury = ' Enduring Rage: you Rage for free; roll your Fury Dice and add them.'
-  } else if (enduring) fury = ` Enduring Rage: ${rage(sheet, level, true)}`
+    fury += ' Enduring Rage: you Rage for free; roll your Fury Dice and add them.'
+  } else if (enduring) fury += ` Enduring Rage: ${rage(sheet, level, true)}`
   const dazed = dazedAtTurnStart(sheet)
   settleGained(sheet)
   const casting = continueCasting(sheet, level)
@@ -1425,13 +1432,26 @@ export function rage(
   const count = sheet.abilities.some((a) => /Whenever you Rage, gain 2 Fury Dice/.test(a.desc))
     ? 2
     : 1
-  if (sheet.ownDice && !values?.length)
+  if (sheet.ownDice && !values?.length) {
+    if (free && sheet.resource.active) sheet.uses[RAGE_FED] = { used: 1 }
     return `${r.name}: roll ${count}d${r.die} and enter what you rolled.`
+  }
   const was = sheet.resource.active
   sheet.resource.active = true
   sheet.uses[RAGE_FED] = { used: 1 }
   if (turn) sheet.uses['Rage@turn'] = { ...sheet.uses['Rage@turn'], used: 1 }
   return `${was ? 'Rage again' : r.name}: ${addFury(sheet, level, count, rng, values)}`
+}
+
+/**
+ * Fury Dice the player rolled for something free (Intensifying Fury, Enduring Rage, Titan's
+ * Fury): they start a Rage when none is going, but added to a Rage they are not a Rage, so they
+ * don't keep it from ending (Heroes p. 8).
+ */
+export function addFreeFury(sheet: NimbleSheet, level: number, values: number[]): string {
+  if (!sheet.resource.active) return rage(sheet, level, true, Math.random, values)
+  if (sheetResource(sheet, level)?.kind !== 'rage') return ''
+  return `Free Fury: ${addFury(sheet, level, values.length, Math.random, values)}`
 }
 
 export function endRage(sheet: NimbleSheet): string {

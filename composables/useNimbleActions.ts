@@ -87,6 +87,7 @@ import {
   spendPower,
   startTurn,
   rage,
+  addFreeFury,
   rageWhy,
   feedRage,
   hitDiceToHp,
@@ -2001,7 +2002,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     addFury: (values: number[]) =>
       canEdit.value &&
       values.length > 0 &&
-      act(rage(sheet.value, draft.value.level, true, Math.random, values)),
+      act(addFreeFury(sheet.value, draft.value.level, values)),
     endRage: () => canEdit.value && act(endRage(sheet.value)),
     spendFury: (index: number) => canEdit.value && act(spendFury(sheet.value, index)),
     rollJudgment: (values?: number[]) =>
