@@ -153,6 +153,11 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     return stat ? Math.max(0, sheet.value.stats[stat]) : 0
   })
 
+  /**
+   * Archmage's discount, still to come this encounter. The book makes it the first tiered spell
+   * cast each encounter (Heroes p. 33), reaction spells included, with no choice to save it,
+   * so there is no toggle to skip it.
+   */
   const archmage = computed(() => {
     const counter = abilityCounters(sheet.value, draft.value.level).find(
       (e) =>

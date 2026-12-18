@@ -165,7 +165,12 @@ function missing(sheet: NimbleSheet, level: number, summonAll = false): string[]
     const tiles = (g.useBattleActions!() as never as ReturnType<typeof useBattleActions>).actions
       .value
     const named = (p: Play) =>
-      tiles.filter((t) => t.name === p.name || abilityBaseName(t.name) === abilityBaseName(p.name))
+      tiles.filter(
+        (t) =>
+          t.name === p.name ||
+          t.name.startsWith(`${p.name} (per `) ||
+          abilityBaseName(t.name) === abilityBaseName(p.name),
+      )
     return plays.flatMap((p) => {
       const found = named(p)
       if (!found.length) return [`${p.from}: ${p.name}`]

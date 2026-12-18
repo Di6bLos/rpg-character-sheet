@@ -19,6 +19,7 @@ import {
   endEffects,
   reactionBarredBy,
   setMalfunction,
+  weaponlessForm,
   swiftshiftTo,
   forceReroll,
 } from '~/utils/nimbleEffects'
@@ -404,6 +405,12 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     }),
   )
 
+  const formAttacks = computed(
+    () => new Set(effectAttacks(sheet.value, draft.value.level).map((a) => a.name)),
+  )
+  const beastForm = computed(() => weaponlessForm(sheet.value))
+  const formNoWeapons = computed(() => `No weapons in ${beastForm.value} form`)
+
   function report(message: string) {
     say(message)
     options.onResult?.(message)
@@ -476,6 +483,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             edge -
             uncovered
       const meleeOnly = oa && !w.melee
+      const handless = !!beastForm.value && !formAttacks.value.has(base.name)
       const perRound = /\(1\/round\)/.test(w.props) ? `${w.name}@round` : ''
       const roundUsed = !!perRound && !!sheet.value.uses[perRound]?.used
       const r = resource.value
@@ -641,6 +649,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         zealot: zealous,
         aimed,
         melee: w.melee,
+        handless,
         roundUsed,
         rushed: Math.max(0, odds),
         advantage: Math.max(0, -odds),
@@ -648,22 +657,25 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         mishap: poweredBy(r, w.props) ? WEAPON_MISHAPS[w.name] : undefined,
         blocked:
           !!cond.value.incapacitated ||
+          handless ||
           meleeOnly ||
           roundUsed ||
           ((noActions.value || offTurn.value) && prepaid.value === 0),
         why: cond.value.incapacitated
           ? cond.value.incapacitated
-          : roundUsed
-            ? 'Used this round'
-            : meleeOnly
-              ? 'Opportunity attacks are melee'
-              : prepaid.value > 0
-                ? ''
-                : offTurn.value
-                  ? NOT_TURN
-                  : noActions.value
-                    ? 'No actions left'
-                    : '',
+          : handless
+            ? formNoWeapons.value
+            : roundUsed
+              ? 'Used this round'
+              : meleeOnly
+                ? 'Opportunity attacks are melee'
+                : prepaid.value > 0
+                  ? ''
+                  : offTurn.value
+                    ? NOT_TURN
+                    : noActions.value
+                      ? 'No actions left'
+                      : '',
         roll: () =>
           rerollable(
             'attack',
@@ -672,6 +684,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               const onTurn = sheet.value.turnActive && !oa
               if (cond.value.incapacitated)
                 return report(`${w.name}: you are ${cond.value.incapacitated} and can’t act.`)
+              if (handless) return report(`${w.name}: ${formNoWeapons.value}.`)
               if (meleeOnly)
                 return report(`${w.name}: an opportunity attack has to be a melee attack.`)
               if (roundUsed) return report(`${w.name}: once per round.`)
@@ -917,14 +930,17 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         odds: (frenzyOpportunity.value ? 0 : 1) + cond.value.disadvantage,
         why: cond.value.incapacitated
           ? cond.value.incapacitated
-          : (used && !paid) || w.roundUsed
-            ? 'Used this round'
-            : !paid && left.value === 0
-              ? 'No actions left'
-              : '',
+          : w.handless
+            ? formNoWeapons.value
+            : (used && !paid) || w.roundUsed
+              ? 'Used this round'
+              : !paid && left.value === 0
+                ? 'No actions left'
+                : '',
         roll: () => {
           if (!canEdit.value) return
           if (w.roundUsed) return report(`${w.name}: once per round.`)
+          if (w.handless) return report(`${w.name}: ${formNoWeapons.value}.`)
           if (!paid) {
             if (used || left.value === 0) return report(NO_ACTIONS)
             toggleReaction('Opportunity Attack')

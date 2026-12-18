@@ -194,6 +194,7 @@ function confirmRest() {
             </svg>
           </button>
         </div>
+        <NimbleReprieveChoice />
       </div>
       <div class="vit-col">
         <div class="vit-head">

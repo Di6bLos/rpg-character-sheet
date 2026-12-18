@@ -91,6 +91,15 @@ export function reactionBarredBy(sheet: NimbleSheet, reaction: string): string {
   )
 }
 
+/**
+ * The Beastshift form the hero is in ("Fearsome Beast"), or ''. A beast has no hands, so its
+ * own attack (Gore, Thunderfang, Sting) takes the place of weapons; the book doesn't say so
+ * outright (a judgement call, Heroes p. 44).
+ */
+export function weaponlessForm(sheet: NimbleSheet): string {
+  return sheet.effects.find((e) => effectDef(e.source)?.form)?.source ?? ''
+}
+
 const FORCE_REROLL =
   /\b(\w+) \(whenever you Interpose or Defend, you may spend (\d+) mana to force them to reroll the attack; you choose either result\)/
 const SHIFT_INTO = /\bBeastshift into an? ([A-Z][\w ]+?) \(/
