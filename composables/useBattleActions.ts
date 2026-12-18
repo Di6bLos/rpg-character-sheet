@@ -789,7 +789,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           name: a.name,
           mana: pick.amount?.at ?? upFront,
           detail: cost.refund
-            ? `−${cost.refund} mana · +1 action`
+            ? `next spell −${cost.refund} mana · +1 action`
             : cost.perSpell
               ? `${cost.perSpell}× the spell’s mana · 1/turn`
               : 'Spellshaper · 1/turn',

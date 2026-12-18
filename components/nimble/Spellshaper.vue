@@ -29,7 +29,7 @@ const options = computed(() =>
     const amount = Math.max(cost.min, amounts.value[a.name] ?? cost.min)
     const text = a.desc.replace(/^\([^)]*\)\s*/, '')
     const label = cost.refund
-      ? `−${cost.refund} mana · +1 action`
+      ? `next spell −${cost.refund} mana · +1 action`
       : cost.perSpell
         ? `${cost.perSpell}× the spell’s mana`
         : `${amount} mana`
