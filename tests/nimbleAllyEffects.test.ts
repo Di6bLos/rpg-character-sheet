@@ -24,6 +24,7 @@ import {
   takeDamage,
 } from '~/utils/nimblePlay'
 import { nimbleSpeed } from '~/utils/nimbleTracked'
+import { upgradesFor } from '~/utils/nimbleUpgrades'
 import { build } from '~/utils/nimbleAutoBuild'
 import { faces } from './classRules/kit'
 
@@ -133,6 +134,23 @@ describe('Nimble ally effects: given, applied, spent or expired', () => {
     expect(spendAllyEffect(s, 'inspiration')).toMatchObject({ adv: true, value: 3 })
     safeRest(s, 5)
     expect(s.allyEffects).toEqual([])
+  })
+
+  it('attack cards and Defend list what an ally gave under Upgraded by, with the giver', () => {
+    const s = fresh()
+    give(s, 'Shining Mandate', 8, 'Wren')
+    give(s, 'Inspiration', 2)
+    give(s, 'Shield Wall', 4, 'Bram')
+    const weapon = upgradesFor(s, { target: s.attacks[0]!.name, weapon: '' }).map((u) => u.name)
+    expect(weapon).toEqual(
+      expect.arrayContaining([
+        'Shining Mandate from Wren (+d8)',
+        'Songweaver’s Inspiration from Lark (reroll a die, +2 damage)',
+      ]),
+    )
+    expect(upgradesFor(s, { target: 'Defend' }).map((u) => u.name)).toContain(
+      'Shield Wall from Bram (+4 armor)',
+    )
   })
 
   it('statuses an ally gave show with who gave them while the condition is on', () => {

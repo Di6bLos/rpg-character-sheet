@@ -72,6 +72,8 @@ export function useNimbleVitals() {
       title: `Defend reduces a hit by your Armor (${now.value}${extra})`,
       changed: now.notes.length > 0,
       ally: wall.armor ? `+${wall.armor} Shield Wall` : '',
+      /** The same, short enough for the board's narrow Armor tile. */
+      allyShort: wall.armor ? `Wall +${wall.armor}` : '',
     }
   })
 

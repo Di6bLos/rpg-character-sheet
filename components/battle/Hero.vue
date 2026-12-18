@@ -38,7 +38,7 @@ const tiles = computed(() => [
     value: String(armor.value.value),
     title: armor.value.title,
     changed: armor.value.changed,
-    note: armor.value.ally,
+    note: armor.value.allyShort,
   },
   {
     label: 'Speed',

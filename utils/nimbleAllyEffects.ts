@@ -72,7 +72,7 @@ export const ALLY_EFFECT_RULES: Record<NimbleAllyEffectKey, AllyEffectRule> = {
     ends: ['encounter', 'rest'],
     does: (e) =>
       `+${e.value ?? 0} armor: the benefits of their shield while you are within 2 spaces of them.`,
-    until: 'While within 2 spaces (until the encounter ends)',
+    until: 'Within 2 spaces, this encounter',
   },
   'move-it': {
     name: 'Move it! Move it!',
