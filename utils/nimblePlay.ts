@@ -820,6 +820,11 @@ export function namedTrigger(
   text: string,
 ): { label: string; fire: () => string } | null {
   const trigger = abilityTrigger(sheet, level, text)
+  // A limited use ("(1/encounter) … you gain LVL temp HP") grants it when spent, not for free.
+  const limited =
+    /^\(\d+\/(?:turn|round|encounter|day|Safe Rest)\)/i.test(text) &&
+    abilityCounters(sheet, level).some((e) => e.ability.name === name && e.counters.length === 1)
+  if (limited) return null
   if (!trigger || !/\brepair DC\b/.test(text)) return trigger
   const item = repairedItem(name)
   return {

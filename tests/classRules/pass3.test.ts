@@ -181,3 +181,24 @@ describe('Hunter: a companion’s attack is one tile', () => {
     )
   })
 })
+
+describe('Cheat and Artificer: a limited use grants its gain only when spent', () => {
+  it.each([
+    ['cheat', 'scoundrel', 20, 'Heads I Win, Tails You Lose'],
+    ['artificer', 'inventor', 16, 'Aethertuned Jerkin: Chronoshard Modulator'],
+  ] as const)(
+    '%s: %s has no free Trigger tile beside its 1/encounter use',
+    (slug, sub, level, name) => {
+      const sheet = onTurn(hero(slug, level, sub, slug === 'cheat' ? [name] : []), level)
+      play(sheet, level, ({ board, tile }) => {
+        expect(board.filter((t) => t.name === name)).toHaveLength(1)
+        tile(name)!.use()
+      })
+      const after = { temp: sheet.tempHp, left: actionsLeft(sheet) }
+      play(sheet, level, ({ board }) =>
+        board.filter((t) => t.name === name).forEach((t) => t.unavailable || t.use()),
+      )
+      expect({ temp: sheet.tempHp, left: actionsLeft(sheet) }).toEqual(after)
+    },
+  )
+})

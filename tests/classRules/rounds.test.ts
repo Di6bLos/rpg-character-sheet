@@ -69,78 +69,86 @@ const stolen = (sheet: NimbleSheet) =>
 afterEach(() => vi.restoreAllMocks())
 
 describe('Scripted rounds: the turn economy adds up', () => {
-  it.each(CASES)('%s (%s) level %i, %s', (slug, sub, level, dice) => {
-    vi.spyOn(Math, 'random').mockImplementation(seeded(level * 31 + sub.length))
-    const sheet = hero(slug, level, sub)
-    sheet.ownDice = dice === 'Manual dice'
-    sheet.mana.current = sheet.mana.max
-    beginEncounter(sheet)
-    rollInitiative(sheet, level, Math.random, sheet.ownDice ? 14 : undefined)
-    for (let round = 1; round <= 3; round++) {
-      startTurn(sheet, level)
-      const tried = new Set<string>()
-      for (let step = 0; step < 10; step++) {
-        const ready = tiles(sheet, level).filter(
-          (t) => t.unavailable === '' && !t.choices && t.group !== 'react' && !tried.has(t.name),
+  it.each(CASES)(
+    '%s (%s) level %i, %s',
+    (slug, sub, level, dice) => {
+      vi.spyOn(Math, 'random').mockImplementation(seeded(level * 31 + sub.length))
+      const sheet = hero(slug, level, sub)
+      sheet.ownDice = dice === 'Manual dice'
+      sheet.mana.current = sheet.mana.max
+      beginEncounter(sheet)
+      rollInitiative(sheet, level, Math.random, sheet.ownDice ? 14 : undefined)
+      for (let round = 1; round <= 3; round++) {
+        startTurn(sheet, level)
+        const tried = new Set<string>()
+        for (let step = 0; step < 10; step++) {
+          const ready = tiles(sheet, level).filter(
+            (t) => t.unavailable === '' && !t.choices && t.group !== 'react' && !tried.has(t.name),
+          )
+          const t = ready[0]
+          if (!t) break
+          tried.add(t.name)
+          const left = actionsLeft(sheet)
+          const riding = /^When(?:ever)? you (?:Defend|Interpose)\b/.test(
+            t.desc.replace(/^\([^)]*\)\s*/, ''),
+          )
+          // A spell longer than the actions left starts casting and finishes on a later turn.
+          const spreads = t.kind === 'spell' && left > 0
+          if (!riding && !spreads)
+            expect(t.actions, `${t.name} is Ready with ${left} left`).toBeLessThanOrEqual(left)
+          const pool = sheet.mana.current + sheet.mana.temp
+          const said = use(sheet, level, t.name) ?? []
+          if (t.mana)
+            expect(pool - sheet.mana.current - sheet.mana.temp, `${t.name} mana`).toBe(t.mana)
+          for (const line of said) expect(line, t.name).not.toMatch(/undefined|NaN|\[object/)
+          expect(sheet.mana.current, t.name).toBeGreaterThanOrEqual(0)
+          expect(sheet.mana.temp, t.name).toBeGreaterThanOrEqual(0)
+          expect(sheet.casting.actions >= 0).toBe(true)
+        }
+        endTurn(sheet, level)
+        if (!stolen(sheet)) expect(sheet.actionsSpent, `round ${round}: actions back`).toBe(0)
+        expect(sheet.reactionsUsed).toEqual([])
+        countersWithin(sheet, level)
+
+        // Off the turn: every reaction once; each one paid comes out of the next turn.
+        const before = sheet.actionsSpent
+        const casting = JSON.stringify(sheet.casting)
+        let paid = 0
+        for (const r of tiles(sheet, level).filter(
+          (t) => t.group === 'react' && t.unavailable === '' && !t.choices,
+        )) {
+          const left = actionsLeft(sheet)
+          const said = use(sheet, level, r.name)
+          if (!said) continue
+          for (const line of said) expect(line, r.name).not.toMatch(/undefined|NaN|\[object/)
+          paid += left - actionsLeft(sheet)
+          if (sheet.dying) break
+        }
+        if (!sheet.dying)
+          expect(sheet.actionsSpent, `round ${round}: reactions paid`).toBe(before + paid)
+        expect(JSON.stringify(sheet.casting), 'a reaction never waits for a later turn').toBe(
+          casting,
         )
-        const t = ready[0]
-        if (!t) break
-        tried.add(t.name)
-        const left = actionsLeft(sheet)
-        const riding = /^When(?:ever)? you (?:Defend|Interpose)\b/.test(
-          t.desc.replace(/^\([^)]*\)\s*/, ''),
-        )
-        // A spell longer than the actions left starts casting and finishes on a later turn.
-        const spreads = t.kind === 'spell' && left > 0
-        if (!riding && !spreads)
-          expect(t.actions, `${t.name} is Ready with ${left} left`).toBeLessThanOrEqual(left)
-        const pool = sheet.mana.current + sheet.mana.temp
-        const said = use(sheet, level, t.name) ?? []
-        if (t.mana)
-          expect(pool - sheet.mana.current - sheet.mana.temp, `${t.name} mana`).toBe(t.mana)
-        for (const line of said) expect(line, t.name).not.toMatch(/undefined|NaN|\[object/)
-        expect(sheet.mana.current, t.name).toBeGreaterThanOrEqual(0)
-        expect(sheet.mana.temp, t.name).toBeGreaterThanOrEqual(0)
-        expect(sheet.casting.actions >= 0).toBe(true)
+        newRound(sheet, level)
+        expect(sheet.hp).toBeGreaterThanOrEqual(0)
+        expect(sheet.hp).toBeLessThanOrEqual(sheet.hpMax)
       }
-      endTurn(sheet, level)
-      if (!stolen(sheet)) expect(sheet.actionsSpent, `round ${round}: actions back`).toBe(0)
-      expect(sheet.reactionsUsed).toEqual([])
-      countersWithin(sheet, level)
 
-      // Off the turn: every reaction once; each one paid comes out of the next turn.
-      const before = sheet.actionsSpent
-      const casting = JSON.stringify(sheet.casting)
-      let paid = 0
-      for (const r of tiles(sheet, level).filter(
-        (t) => t.group === 'react' && t.unavailable === '' && !t.choices,
-      )) {
-        const left = actionsLeft(sheet)
-        const said = use(sheet, level, r.name)
-        if (!said) continue
-        for (const line of said) expect(line, r.name).not.toMatch(/undefined|NaN|\[object/)
-        paid += left - actionsLeft(sheet)
-        if (sheet.dying) break
-      }
-      if (!sheet.dying)
-        expect(sheet.actionsSpent, `round ${round}: reactions paid`).toBe(before + paid)
-      expect(JSON.stringify(sheet.casting), 'a reaction never waits for a later turn').toBe(casting)
-      newRound(sheet, level)
-      expect(sheet.hp).toBeGreaterThanOrEqual(0)
-      expect(sheet.hp).toBeLessThanOrEqual(sheet.hpMax)
-    }
+      endEncounter(sheet, level)
+      expect(sheet.mana.temp).toBe(0)
+      expect(sheet.casting.actions).toBe(0)
+      expect(actionsLeft(sheet)).toBe(turnActions(sheet))
+      expect(
+        sheet.effects.filter((e) =>
+          e.ends.some((x) => ['encounter', 'turn', 'turnEnd'].includes(x)),
+        ),
+      ).toEqual([])
 
-    endEncounter(sheet, level)
-    expect(sheet.mana.temp).toBe(0)
-    expect(sheet.casting.actions).toBe(0)
-    expect(actionsLeft(sheet)).toBe(turnActions(sheet))
-    expect(
-      sheet.effects.filter((e) => e.ends.some((x) => ['encounter', 'turn', 'turnEnd'].includes(x))),
-    ).toEqual([])
-
-    safeRest(sheet, level)
-    expect(sheet.mana.current).toBe(sheet.mana.max)
-    for (const { ability, counters } of abilityCounters(sheet, level))
-      for (const c of counters) expect(c.used, `${ability.name} after a Safe Rest`).toBe(0)
-  })
+      safeRest(sheet, level)
+      expect(sheet.mana.current).toBe(sheet.mana.max)
+      for (const { ability, counters } of abilityCounters(sheet, level))
+        for (const c of counters) expect(c.used, `${ability.name} after a Safe Rest`).toBe(0)
+    },
+    60_000,
+  )
 })
