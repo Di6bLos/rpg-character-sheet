@@ -1750,7 +1750,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             key,
             desc: a.desc,
             attack: false,
-            costText: `Gain up to ${steal?.max ?? 0} actions`,
+            costText: `Gain ${steal?.max ?? 0} actions (or fewer)`,
             short: !!why,
             why,
             use: () => {
