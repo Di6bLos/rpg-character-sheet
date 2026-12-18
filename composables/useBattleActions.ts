@@ -7,6 +7,7 @@ import type { NimbleSheet, NimbleStat } from '~/types/sheets'
 import {
   castStopped,
   castWays,
+  counterName,
   reactionReason,
   weaponReason,
   type ActionOdds,
@@ -901,9 +902,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
             return {
               ...base,
               key: `counter:${c.id}`,
-              name:
-                c.name ||
-                (a.counters.filter((x) => !x.name).length > 1 ? `${a.name} (${c.label})` : a.name),
+              name: counterName(a, c),
               actions: c.cost?.actions ?? 0,
               mana,
               detail: `${c.left}/${c.max} ${c.label}`,

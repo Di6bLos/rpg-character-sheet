@@ -152,6 +152,19 @@ export function castStopped(s: { needs: string; used?: boolean; incapacitated?: 
   return s.incapacitated || (s.used ? 'Used this turn (1/turn)' : '') || s.needs
 }
 
+/**
+ * A limited use's tile name: its option's name, or the ability's, with the limit added when
+ * the ability has more than one unnamed limit ("Cheat (per round)", "Cheat (per day)").
+ */
+export function counterName(
+  ability: { name: string; counters: { name: string }[] },
+  counter: { name: string; label: string },
+): string {
+  if (counter.name) return counter.name
+  const unnamed = ability.counters.filter((c) => !c.name).length
+  return unnamed > 1 ? `${ability.name} (${counter.label})` : ability.name
+}
+
 /** Runs an action's click only when it is available; a dimmed tile does nothing. */
 export function guarded(a: BattleAction & { use: () => void }): void {
   if (a.unavailable === '') a.use()

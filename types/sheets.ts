@@ -994,6 +994,16 @@ export interface NimbleUses {
   used: number
 }
 
+/**
+ * What an End turn changed, each as [before, after]: the sheet's top-level fields and,
+ * one by one, its uses. `round` is the tracker round the turn ended in, set by the tracker.
+ */
+export interface NimbleTurnUndo {
+  round?: number
+  top: Record<string, [unknown, unknown]>
+  uses: Record<string, [NimbleUses | null, NimbleUses | null]>
+}
+
 export interface NimbleSheet extends SheetCommon {
   /** Set once worn gear was deleted, so the sheet keeps tracking what it wears with no `worn` row left. */
   wornTracked?: boolean
@@ -1071,6 +1081,8 @@ export interface NimbleSheet extends SheetCommon {
   inEncounter: boolean
   /** Your turn is over for this round. */
   turnDone: boolean
+  /** What the last End turn changed, so the GM going back to that turn resumes it. */
+  lastTurn?: NimbleTurnUndo
   /** New encounter was tapped and Initiative not rolled yet. */
   awaitingInitiative?: boolean
   /** This encounter's Initiative total, once rolled. */

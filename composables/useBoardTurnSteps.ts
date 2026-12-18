@@ -6,7 +6,7 @@ import {
   newRound as newDnd5eRound,
   startTurn as startDnd5eTurn,
 } from '~/utils/dnd5ePlay'
-import { endTurn, newRound, startTurn } from '~/utils/nimblePlay'
+import { endTurn, newRound, resumeTurn, startTurn, turnToResume } from '~/utils/nimblePlay'
 import { slaySummon } from '~/utils/nimbleSummons'
 import { endPf2eTurn, startPf2eTurn } from '~/utils/pf2eActions'
 import { trackerTurnStep } from '~/utils/turnSteps'
@@ -14,7 +14,9 @@ import { trackerTurnStep } from '~/utils/turnSteps'
 /**
  * The turn steps the GM's initiative tracker drives on a seated hero's sheet editor:
  * End turn / Start turn / New round as the tracker moves, and a one-time line-up with a
- * tracker already mid-turn. The board runs it through useBoardTurnSteps; the full sheet
+ * tracker already mid-turn. A turn the tracker leaves records its round on the sheet's
+ * `lastTurn`, so the GM going back to it (Previous turn, Make active turn, Undo) resumes
+ * that turn (`resumeTurn`) instead of starting it again. The board runs it through useBoardTurnSteps; the full sheet
  * runs it on its own editor with the tracker read by useCampaignEncounter. Call once
  * per editor.
  */
@@ -35,12 +37,16 @@ export function useTrackerTurnSteps(
       const mine = props.characterId
       const wrapped = round !== null && prevRound !== null && round > prevRound
       const again = wrapped && now === before && now === mine
-      if ((before === mine && now !== mine) || again)
+      if ((before === mine && now !== mine) || again) {
         if (sheet.turnActive) editor.say(endTurn(sheet, level))
+        if (sheet.lastTurn && sheet.lastTurn.round === undefined && prevRound !== null)
+          sheet.lastTurn.round = prevRound
+      }
       if (wrapped && sheet.inEncounter) editor.say(newRound(sheet, level))
       // Roll Initiative first: it sets the starting actions, which Start turn then uses.
       if (now === mine && (now !== before || again) && !sheet.turnActive) {
         if (sheet.awaitingInitiative) editor.say('Your turn: roll Initiative, then Start turn.')
+        else if (!again && turnToResume(sheet, round)) editor.say(resumeTurn(sheet))
         else editor.say(startTurn(sheet, level))
       }
     },
@@ -57,7 +63,8 @@ export function useTrackerTurnSteps(
       const sheet = editor.draft.value.sheet as NimbleSheet
       const level = editor.draft.value.level
       const mine = props.characterId
-      if (
+      if (now === mine && turnToResume(sheet, props.round.value)) editor.say(resumeTurn(sheet))
+      else if (
         now === mine &&
         sheet.inEncounter &&
         !sheet.turnActive &&

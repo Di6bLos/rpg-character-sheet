@@ -3,7 +3,13 @@
 // return the line to show in the roll log.
 import { MAX_SKILL_BONUS, weaponByName } from '~/data/nimble/core'
 import { spellByName } from '~/data/nimble/spells'
-import type { InventoryItem, NimbleAbility, NimbleSheet, NimbleStat } from '~/types/sheets'
+import type {
+  InventoryItem,
+  NimbleAbility,
+  NimbleSheet,
+  NimbleStat,
+  NimbleTurnUndo,
+} from '~/types/sheets'
 import {
   leadDice,
   leadShape,
@@ -135,6 +141,7 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
   sheet.inEncounter = false
   sheet.turnActive = false
   sheet.turnDone = false
+  delete sheet.lastTurn
   sheet.awaitingInitiative = false
   sheet.initiative = null
   sheet.actionsSpent = 0
@@ -1191,6 +1198,7 @@ export function initiativePending(sheet: NimbleSheet): boolean {
 }
 
 export function startTurn(sheet: NimbleSheet, level: number): string {
+  delete sheet.lastTurn
   sheet.turnActive = true
   sheet.inEncounter = true
   sheet.turnDone = false
@@ -1224,7 +1232,80 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
   return `Your turn: ${n} action${n === 1 ? '' : 's'}.${given.note}${stolen}${dazed}${fury}${casting}${charge}${ended}`
 }
 
+type SheetFields = Record<string, unknown>
+const copy = <T>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)))
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+/** What `fn` changes on the sheet, as [before, after] per top-level field and per use. */
+function recordChanges(sheet: NimbleSheet, fn: () => string): [string, NimbleTurnUndo] {
+  const before = copy(sheet) as unknown as SheetFields
+  delete before.lastTurn
+  const said = fn()
+  const after = sheet as unknown as SheetFields
+  const undo: NimbleTurnUndo = { top: {}, uses: {} }
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (key === 'uses' || key === 'lastTurn' || same(before[key], after[key])) continue
+    undo.top[key] = [before[key], copy(after[key])]
+  }
+  const was = before.uses as NimbleSheet['uses']
+  for (const key of new Set([...Object.keys(was), ...Object.keys(sheet.uses)]))
+    if (!same(was[key], sheet.uses[key]))
+      undo.uses[key] = [was[key] ?? null, copy(sheet.uses[key]) ?? null]
+  return [said, undo]
+}
+
+/**
+ * The GM went back to a turn this hero already ended (Previous turn, Make active turn, or
+ * Undo on Next turn): put back what that End turn changed, instead of running Start turn again
+ * (no second refill of per-turn uses, no second Intensifying Fury). A field changed since is
+ * left as it is, except that actions spent since (an off-turn reaction) still count, and so
+ * do reactions used since.
+ */
+export function resumeTurn(sheet: NimbleSheet): string {
+  const undo = sheet.lastTurn
+  delete sheet.lastTurn
+  const fields = sheet as unknown as SheetFields
+  for (const [key, [was, now]] of Object.entries(undo?.top ?? {})) {
+    if (key === 'actionsSpent')
+      sheet.actionsSpent = Math.min(
+        turnActions(sheet),
+        Number(was) + sheet.actionsSpent - Number(now),
+      )
+    else if (key === 'reactionsUsed')
+      sheet.reactionsUsed = [...new Set([...(was as string[]), ...sheet.reactionsUsed])]
+    else if (same(fields[key], now)) fields[key] = copy(was)
+  }
+  for (const [key, [was, now]] of Object.entries(undo?.uses ?? {})) {
+    if (!same(sheet.uses[key], now)) continue
+    if (was) sheet.uses[key] = copy(was)
+    else delete sheet.uses[key]
+  }
+  sheet.turnActive = true
+  sheet.turnDone = false
+  sheet.inEncounter = true
+  const n = actionsLeft(sheet)
+  return `Back to your turn: ${n} action${n === 1 ? '' : 's'} left, as when it ended.`
+}
+
+/** The tracker is back on a turn the hero ended in `round` or later, so it resumes. */
+export function turnToResume(sheet: NimbleSheet, round: number | null): boolean {
+  const ended = sheet.lastTurn?.round
+  return (
+    !sheet.turnActive &&
+    round !== null &&
+    ended !== undefined &&
+    ended >= round &&
+    sheet.inEncounter
+  )
+}
+
 export function endTurn(sheet: NimbleSheet, level: number): string {
+  const [said, undo] = recordChanges(sheet, () => closeTurn(sheet, level))
+  sheet.lastTurn = undo
+  return said
+}
+
+function closeTurn(sheet: NimbleSheet, level: number): string {
   sheet.turnActive = false
   sheet.turnDone = true
   const idle = idleRage(sheet)
@@ -1978,6 +2059,7 @@ export function beginEncounter(sheet: NimbleSheet, level = 0): string {
   const last =
     sheet.inEncounter && level ? endEncounter(sheet, level).replace(/^Encounter over\.\s*/, '') : ''
   endRage(sheet)
+  delete sheet.lastTurn
   sheet.turnActive = false
   sheet.inEncounter = true
   sheet.turnDone = false
