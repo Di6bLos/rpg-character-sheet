@@ -19,6 +19,7 @@ import {
   rollTest,
   saveRows,
   skillRows,
+  testLines,
 } from '~/utils/dnd5ePlay'
 
 const { draft, canEdit, say } = useSheet<Dnd5eSheet>()
@@ -46,14 +47,7 @@ const MARK_NAME = {
   2: 'Expertise',
 } as const
 
-const lines = (r: Dnd5eSkillRow) => [
-  ...r.test.lines,
-  ...r.test.dice.map((d) => `${d.label} ${d.dice}`),
-  ...r.test.adv.map((a) => `Advantage: ${a}`),
-  ...r.test.dis.map((d) => `Disadvantage: ${d}`),
-  ...(r.test.fail ? [`Fails: ${r.test.fail}`] : []),
-  ...(r.test.reliable ? ['Reliable Talent: 9 or lower counts as 10'] : []),
-]
+const lines = (r: Dnd5eSkillRow) => testLines(r.test)
 const sub = (r: Dnd5eSkillRow) => {
   const m = d20Mode(r.test)
   return `${r.ability}${m === 'adv' ? ' · adv.' : m === 'dis' ? ' · dis.' : ''}`

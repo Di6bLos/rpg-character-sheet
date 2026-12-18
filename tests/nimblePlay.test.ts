@@ -8,6 +8,8 @@ import { abilityBaseName, abilityModifiers, sheetResource } from '../utils/nimbl
 import { abilityArmor } from '../utils/nimbleArmor'
 import {
   abilityCounters,
+  checkBreakdownLines,
+  checkConditionOdds,
   actionsLeft,
   turnActionsFor,
   actionPips,
@@ -161,6 +163,64 @@ describe('skill checks (Core p. 8)', () => {
     const scared = () => perception({ conditions: ['Frightened'] })
     expect(skillCheck(scared(), 'Perception', { frightened: true }, faces(20, 15, 4)).total).toBe(7)
     expect(skillCheck(scared(), 'Perception', {}, faces(20, 15, 4)).total).toBe(18)
+  })
+})
+
+describe('skill and save breakdowns for the battle board’s tooltips', () => {
+  const sheet = (patch: Partial<NimbleSheet> = {}) =>
+    hero({
+      stats: { STR: 0, DEX: 1, INT: 0, WIL: 4 },
+      skills: [
+        { name: 'Perception', stat: 'WIL', points: 2 },
+        { name: 'Insight', stat: 'WIL', points: 10 },
+      ],
+      saveAdv: 'DEX',
+      saveDis: 'INT',
+      ...patch,
+    })
+
+  it('lists the stat, the skill points and the +12 cap', () => {
+    expect(checkBreakdownLines(sheet(), 'skill', 'Perception')).toEqual([
+      'WIL +4',
+      'Skill points +2',
+    ])
+    expect(checkBreakdownLines(sheet(), 'skill', 'Insight')).toEqual([
+      'WIL +4',
+      'Skill points +10',
+      'Capped at +12',
+    ])
+    expect(checkBreakdownLines(sheet(), 'skill', 'Stealth')).toEqual([])
+  })
+
+  it('marks a save’s own advantage or disadvantage', () => {
+    expect(checkBreakdownLines(sheet(), 'save', 'DEX')).toEqual([
+      'DEX +1',
+      'Advantage: advantaged save',
+    ])
+    expect(checkBreakdownLines(sheet(), 'save', 'INT')).toEqual([
+      'INT +0',
+      'Disadvantage: disadvantaged save',
+    ])
+  })
+
+  it('adds Poisoned, a nearby fear and Helped, as the roll counts them', () => {
+    const s = sheet({ conditions: ['Poisoned', 'Frightened', 'Helped'] })
+    expect(checkConditionOdds(s)).toEqual({ odds: 0, reasons: ['Poisoned', 'Helped'] })
+    expect(checkConditionOdds(s, true)).toEqual({
+      odds: 1,
+      reasons: ['Poisoned', 'Frightened', 'Helped'],
+    })
+    expect(checkBreakdownLines(s, 'skill', 'Perception', true).slice(2)).toEqual([
+      'Disadvantage: Poisoned',
+      'Disadvantage: Frightened',
+      'Advantage: Helped (spent by the roll)',
+    ])
+  })
+
+  it('says why a check can’t be rolled', () => {
+    expect(checkBreakdownLines(sheet({ conditions: ['Stunned'] }), 'save', 'WIL')).toContain(
+      'Can’t roll: Stunned',
+    )
   })
 })
 

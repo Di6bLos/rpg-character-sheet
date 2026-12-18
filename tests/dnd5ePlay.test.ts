@@ -6,6 +6,7 @@ import { setExhaustion, toggleCondition } from '../utils/dnd5eConditions'
 import { addEffect, hasEffect } from '../utils/dnd5eEffects'
 import {
   acNow,
+  testLines,
   attacksPerAction,
   beginEncounter,
   concentrationDc,
@@ -339,5 +340,31 @@ describe('the turn', () => {
 
   it('rolls a fixed d20 through the injected rng', () => {
     expect(rollD20(saveRow(hand(), 1, 'STR').test, { rng: fixed(11) }).d20).toBe(11)
+  })
+})
+
+describe('a D20 Test’s breakdown for its tooltip', () => {
+  it('lists the bonuses, dice, advantage and what makes it fail', () => {
+    expect(
+      testLines({
+        label: 'Stealth',
+        kind: 'check',
+        bonus: 5,
+        lines: ['Dexterity +3', 'Proficiency +2'],
+        adv: ['Invisible'],
+        dis: ['Poisoned'],
+        dice: [{ dice: '+1d4', label: 'Bless' }],
+        fail: 'Paralyzed',
+        reliable: true,
+      }),
+    ).toEqual([
+      'Dexterity +3',
+      'Proficiency +2',
+      'Bless +1d4',
+      'Advantage: Invisible',
+      'Disadvantage: Poisoned',
+      'Fails: Paralyzed',
+      'Reliable Talent: 9 or lower counts as 10',
+    ])
   })
 })

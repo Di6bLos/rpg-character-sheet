@@ -650,6 +650,18 @@ export interface Dnd5eSkillRow {
   test: Dnd5eD20
 }
 
+/** A save or skill's breakdown for its tooltip, a line each: bonuses, dice, advantage and more. */
+export function testLines(test: Dnd5eD20): string[] {
+  return [
+    ...test.lines,
+    ...test.dice.map((d) => `${d.label} ${d.dice}`),
+    ...test.adv.map((a) => `Advantage: ${a}`),
+    ...test.dis.map((d) => `Disadvantage: ${d}`),
+    ...(test.fail ? [`Fails: ${test.fail}`] : []),
+    ...(test.reliable ? ['Reliable Talent: 9 or lower counts as 10'] : []),
+  ]
+}
+
 const PROF_LABEL: Record<Dnd5eProf, string> = {
   0: '',
   0.5: 'Jack of All Trades (half PB)',

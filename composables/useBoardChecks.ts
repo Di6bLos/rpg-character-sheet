@@ -1,4 +1,4 @@
-import { MAX_SKILL_BONUS } from '~/data/nimble/core'
+import { MAX_SKILL_BONUS, SKILL_USES } from '~/data/nimble/core'
 import type { AnySheet, Dnd5eSheet, NimbleSheet, NimbleStat, Pf2eSheet } from '~/types/sheets'
 import { showOutcome, sign } from '~/utils/dice'
 import {
@@ -8,14 +8,17 @@ import {
   saveRows,
   skillRows,
   type Dnd5eSkillRow,
+  DND5E_SKILL_USES,
+  testLines,
 } from '~/utils/dnd5ePlay'
-import { saveCheck, skillCheck } from '~/utils/nimblePlay'
+import { checkBreakdownLines, saveCheck, skillCheck } from '~/utils/nimblePlay'
 import {
   type Pf2eFortune,
   type Pf2eStatContext,
   SAVE_ATTR,
   checkBreakdown,
   rollPf2eCheck,
+  skillUses,
 } from '~/utils/pf2ePlay'
 import { statusStats } from '~/utils/nimbleConditions'
 
@@ -29,6 +32,12 @@ export interface BoardCheck {
   /** The stat or ability it uses, with the save's mark ("WIL", "DEX · adv."). */
   sub: string
   mode: '' | 'adv' | 'dis'
+  /** The value's breakdown, a line each, as the sheet's tooltip shows it. */
+  breakdown: string[]
+  /** What the skill is for. */
+  help?: string
+  /** Something (a condition, an effect) changes it from the sheet's value. */
+  changed: boolean
 }
 
 const NIMBLE_STATS: NimbleStat[] = ['STR', 'DEX', 'INT', 'WIL']
@@ -56,25 +65,45 @@ export function useBoardChecks() {
 
   // --- Nimble -------------------------------------------------------------------------
   const nimbleSheet = () => draft.value.sheet as NimbleSheet
+  const frightened = () => !!situation?.value.includes('Frightened')
+  const nimbleLines = (kind: BoardCheck['kind'], name: string) =>
+    checkBreakdownLines(nimbleSheet(), kind, name, frightened())
+  const nimbleChanged = (lines: string[]) => lines.some((l) => /^(Advantage|Disadvantage)/.test(l))
   function nimbleSaves(): BoardCheck[] {
     const s = nimbleSheet()
     return NIMBLE_STATS.map((k) => {
       const adv = s.saveAdv === k || statusStats(s).saveAdvantage.includes(k)
       const dis = s.saveDis === k
       const mode = adv && !dis ? 'adv' : dis && !adv ? 'dis' : ''
-      return { key: `save:${k}`, kind: 'save', name: k, value: sign(s.stats[k]), sub: k, mode }
+      const breakdown = nimbleLines('save', k)
+      return {
+        key: `save:${k}`,
+        kind: 'save',
+        name: k,
+        value: sign(s.stats[k]),
+        sub: k,
+        mode,
+        breakdown,
+        changed: nimbleChanged(breakdown),
+      }
     })
   }
   function nimbleSkills(): BoardCheck[] {
     const s = nimbleSheet()
-    return s.skills.map((sk) => ({
-      key: `skill:${sk.name}`,
-      kind: 'skill',
-      name: sk.name,
-      value: sign(Math.min(MAX_SKILL_BONUS, s.stats[sk.stat] + sk.points)),
-      sub: sk.stat,
-      mode: '',
-    }))
+    return s.skills.map((sk) => {
+      const breakdown = nimbleLines('skill', sk.name)
+      return {
+        key: `skill:${sk.name}`,
+        kind: 'skill',
+        name: sk.name,
+        value: sign(Math.min(MAX_SKILL_BONUS, s.stats[sk.stat] + sk.points)),
+        sub: sk.stat,
+        mode: '',
+        breakdown,
+        help: SKILL_USES[sk.name],
+        changed: nimbleChanged(breakdown),
+      }
+    })
   }
 
   // --- 5e -----------------------------------------------------------------------------
@@ -89,6 +118,9 @@ export function useBoardChecks() {
       value: sign(r.test.bonus),
       sub: `${r.ability}${mode === 'adv' ? ' · adv.' : mode === 'dis' ? ' · dis.' : ''}`,
       mode,
+      breakdown: testLines(r.test),
+      help: kind === 'skill' ? DND5E_SKILL_USES[r.name] : undefined,
+      changed: !!r.test.adv.length || !!r.test.dis.length,
     }
   }
   const fiveRows = (kind: BoardCheck['kind']) =>
@@ -124,6 +156,9 @@ export function useBoardChecks() {
           value: sign(b.value),
           sub: short,
           mode: '',
+          breakdown: b.lines,
+          help: skillUses(x.label),
+          changed: b.value !== x.value,
         }
       })
   }
@@ -139,6 +174,9 @@ export function useBoardChecks() {
         value: sign(b.value),
         sub: `${x.attr} · ${RANK[x.rank]}`,
         mode: '',
+        breakdown: b.lines,
+        help: skillUses(x.name),
+        changed: b.value !== x.value,
       }
     })
   }
@@ -155,7 +193,7 @@ export function useBoardChecks() {
     if (!canEdit.value) return
     if (nimble) {
       const s = nimbleSheet()
-      const opts = { odds, frightened: !!situation?.value.includes('Frightened') }
+      const opts = { odds, frightened: frightened() }
       const out =
         check.kind === 'save'
           ? saveCheck(s, check.name as NimbleStat, opts)

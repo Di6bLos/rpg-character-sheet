@@ -1,24 +1,36 @@
+const OPEN_KEY = 'lantern-battle-skills-open'
+
+function readOpen(): boolean {
+  try {
+    return localStorage.getItem(OPEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 /**
- * The battle board's skill checks modal (`BattleSkillDialog`), opened from the dice roller's
- * Skills button. The dialog is mounted once under HeroScope while the viewer plays a hero with
- * the board's editor (Nimble, 5e) and marks itself `available`, so the roller shows the button
- * only then, wherever it is (the desktop Dice bar, the tablet and phone dice popovers).
- * `odds` is the modal's Advantage / Disadvantage (signed, −2 = 2× advantage), which the roller
- * hands over as it opens it.
+ * The skill checks the dice roller lists in its Skills dropdown (`BattleSkillList`). HeroScope
+ * (and the solo screen) mark them `available` while the viewer plays a hero with the board's
+ * editor (every system), so the roller shows the dropdown only then, wherever it is (the
+ * desktop Dice bar, the tablet and phone dice popovers, the phone's Dice tab). `open` stays as
+ * the player left it across rolls, shared by every roller and remembered per browser.
  */
 export function useBattleSkills() {
-  const state = useState('battle-skills', () => ({ available: false, open: false, odds: 0 }))
+  const state = useState('battle-skills', () => ({ available: false, open: readOpen() }))
   return {
     available: computed(() => state.value.available),
     open: computed({
       get: () => state.value.open,
-      set: (v: boolean) => (state.value = { ...state.value, open: v }),
+      set: (v: boolean) => {
+        state.value = { ...state.value, open: v }
+        try {
+          if (v) localStorage.setItem(OPEN_KEY, '1')
+          else localStorage.removeItem(OPEN_KEY)
+        } catch {
+          return
+        }
+      },
     }),
-    odds: computed({
-      get: () => state.value.odds,
-      set: (v: number) => (state.value = { ...state.value, odds: v }),
-    }),
-    setAvailable: (v: boolean) =>
-      (state.value = { ...state.value, available: v, open: v ? state.value.open : false }),
+    setAvailable: (v: boolean) => (state.value = { ...state.value, available: v }),
   }
 }

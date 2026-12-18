@@ -2224,6 +2224,66 @@ export function inventorySlots(sheet: NimbleSheet): { used: number; max: number 
 }
 
 /**
+ * What the hero's conditions do to a skill check or save: Poisoned and a nearby source of fear
+ * add disadvantage, Helped gives advantage. `odds` is signed (positive: disadvantage).
+ */
+export function checkConditionOdds(
+  sheet: NimbleSheet,
+  frightened = false,
+): { odds: number; reasons: string[] } {
+  const reasons: string[] = []
+  let odds = 0
+  if (sheet.conditions.includes('Poisoned')) {
+    odds += 1
+    reasons.push('Poisoned')
+  }
+  if (frightened && sheet.conditions.includes('Frightened')) {
+    odds += 1
+    reasons.push('Frightened')
+  }
+  if (sheet.conditions.includes('Helped')) {
+    odds -= 1
+    reasons.push('Helped')
+  }
+  return { odds, reasons }
+}
+
+/**
+ * The breakdown of a skill check or save for its tooltip, a line each: the stat, the skill
+ * points and the +12 cap (Core p. 8), the save's own advantage or disadvantage, and what the
+ * conditions do (`checkConditionOdds`), or why it can't be rolled.
+ */
+export function checkBreakdownLines(
+  sheet: NimbleSheet,
+  kind: 'skill' | 'save',
+  name: string,
+  frightened = false,
+): string[] {
+  const lines: string[] = []
+  if (kind === 'skill') {
+    const skill = sheet.skills.find((s) => s.name === name)
+    if (!skill) return []
+    const stat = sheet.stats[skill.stat]
+    lines.push(`${skill.stat} ${sign(stat)}`, `Skill points ${sign(skill.points)}`)
+    if (stat + skill.points > MAX_SKILL_BONUS) lines.push(`Capped at ${sign(MAX_SKILL_BONUS)}`)
+  } else {
+    const stat = name as NimbleStat
+    lines.push(`${stat} ${sign(sheet.stats[stat])}`)
+    if (sheet.saveAdv === stat) lines.push('Advantage: advantaged save')
+    else if (statusStats(sheet).saveAdvantage.includes(stat)) lines.push('Advantage: status')
+    if (sheet.saveDis === stat) lines.push('Disadvantage: disadvantaged save')
+  }
+  for (const r of checkConditionOdds(sheet, frightened).reasons)
+    lines.push(r === 'Helped' ? 'Advantage: Helped (spent by the roll)' : `Disadvantage: ${r}`)
+  if (isDead(sheet)) lines.push('Can’t roll: dead')
+  else {
+    const out = INCAPACITATED.find((c) => sheet.conditions.includes(c))
+    if (out) lines.push(`Can’t roll: ${out}`)
+  }
+  return lines
+}
+
+/**
  * A skill check (Core p. 8): d20 plus the skill, at most +12. A 1 always fails and
  * a 20 always succeeds. `odds` is the player's own disadvantage steps for this check
  * (negative: advantage, as the GM calls it); Poisoned and a nearby source of fear
@@ -2287,21 +2347,10 @@ function d20Check(
       total: null,
       blocked: true,
     }
-  const reasons = [...baseReasons]
-  let odds = baseOdds
-  if (sheet.conditions.includes('Poisoned')) {
-    odds += 1
-    reasons.push('Poisoned')
-  }
-  if (opts.frightened && sheet.conditions.includes('Frightened')) {
-    odds += 1
-    reasons.push('Frightened')
-  }
-  const helped = sheet.conditions.includes('Helped')
-  if (helped) {
-    odds -= 1
-    reasons.push('Helped')
-  }
+  const cond = checkConditionOdds(sheet, opts.frightened)
+  const reasons = [...baseReasons, ...cond.reasons]
+  const odds = baseOdds + cond.odds
+  const helped = cond.reasons.includes('Helped')
   // Only Helped: True Strike's advantage is for an attack.
   if (helped) removeCondition(sheet, 'Helped')
   const help = helped ? ' Help used.' : ''
