@@ -519,20 +519,12 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     if (ONCE_PER_TURN.test(s.desc)) sheet.value.uses[`${s.name}@turn`] = { used: 1 }
     const boosted = pactBoost ? { ...s, at: s.at + pactBoost } : s
     pactBoost = 0
-    if (roll) notes.push(damageNote(boosted, alt === 'reaction' && reactionCast(s)?.double ? 2 : 1))
-    const echo = !!sheet.value.uses[ECHO]?.used && s.tier > 0
-    const single = !!spellDamage(sheet.value, draft.value.level, s, s.at)?.single
-    if (roll && echo && single) {
-      sheet.value.uses[ECHO] = { used: 0 }
-      notes.push(`Echo Casting, 2nd target: ${damageNote(s)}`)
-    }
+    const waits = sheet.value.casting.spell === s.name && sheet.value.casting.actions > 0
+    if (waits && spellDamage(sheet.value, draft.value.level, s, s.at)) {
+      deferred.value = { spell: s.name, at: boosted.at, roll }
+      notes.push('Its damage comes when it takes effect.')
+    } else notes.push(strike(boosted, roll, alt === 'reaction' && reactionCast(s)?.double ? 2 : 1))
     insisting = false
-    if (sheet.value.ownDice && spellDamage(sheet.value, draft.value.level, s, s.at))
-      critReady.value = { ...critReady.value, [`spell:${s.name}`]: 1 }
-    if (spellDamage(sheet.value, draft.value.level, s, s.at)) {
-      if (sheet.value.turnActive) sheet.value.rushed += 1
-      notes.push(spendHelp(sheet.value).trim())
-    }
     if (sheet.value.dying) notes.push('Dying: DC 10 STR save or take 1 Wound.')
     // A Defend-for-free reaction that burns melee attackers isn't you attacking (Invisible stays).
     if (/\bdamage\b/i.test(s.desc) && !REACTION.test(s.desc))
@@ -542,6 +534,48 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
     say(message)
     options.onResult?.(message)
   }
+
+  function strike(s: CastableSpell, roll: boolean, mult = 1): string {
+    const notes: string[] = []
+    if (roll) notes.push(damageNote(s, mult))
+    const echo = !!sheet.value.uses[ECHO]?.used && s.tier > 0
+    const single = !!spellDamage(sheet.value, draft.value.level, s, s.at)?.single
+    if (roll && echo && single) {
+      sheet.value.uses[ECHO] = { used: 0 }
+      notes.push(`Echo Casting, 2nd target: ${damageNote(s)}`)
+    }
+    if (sheet.value.ownDice && spellDamage(sheet.value, draft.value.level, s, s.at))
+      critReady.value = { ...critReady.value, [`spell:${s.name}`]: 1 }
+    if (spellDamage(sheet.value, draft.value.level, s, s.at)) {
+      if (sheet.value.turnActive) sheet.value.rushed += 1
+      notes.push(spendHelp(sheet.value).trim())
+    }
+    return notes.filter(Boolean).join(' ')
+  }
+
+  const deferred = useState<{ spell: string; at: number; roll: boolean } | null>(
+    `nimble-deferred-cast-${draft.value.id}`,
+    () => null,
+  )
+  const reporters = useState(`nimble-spell-reporters-${draft.value.id}`, () => 0)
+  if (options.onResult) {
+    reporters.value += 1
+    onScopeDispose(() => (reporters.value -= 1))
+  }
+  watch(
+    () => sheet.value.casting.spell,
+    (now) => {
+      const wait = deferred.value
+      if (now || !wait || !canEdit.value || (!options.onResult && reporters.value > 0)) return
+      deferred.value = null
+      const found = tiers.value.flatMap((g) => g.spells).find((x) => x.name === wait.spell)
+      if (!found) return
+      const line = `${wait.spell} takes effect: ${strike({ ...found, at: wait.at }, wait.roll)}`
+      say(line)
+      options.onResult?.(line)
+    },
+    { flush: 'sync' },
+  )
 
   /** The healing or the status went to an ally (SheetAllyOffer): say it, and it's off offer. */
   function allySent(line: string, what: 'heal' | 'effect') {

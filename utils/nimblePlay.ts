@@ -150,7 +150,12 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
   const expired =
     lapsed.join('') +
     expireGrants(sheet) +
-    clearConditionsAt(sheet, 'encounter') +
+    (['encounter', 'turnStart', 'turnEnd', 'round'] as const)
+      .map((when) => {
+        sheet.conditionHold = []
+        return clearConditionsAt(sheet, when)
+      })
+      .join('') +
     expireAllyEffects(sheet, 'encounter')
   const r = sheetResource(sheet, level)
   const lost = !!r && (r.kind === 'counter' || r.kind === 'dice') && sheet.resource.count > 0
@@ -820,7 +825,6 @@ export function namedTrigger(
   text: string,
 ): { label: string; fire: () => string } | null {
   const trigger = abilityTrigger(sheet, level, text)
-  // A limited use ("(1/encounter) … you gain LVL temp HP") grants it when spent, not for free.
   const limited =
     /^\(\d+\/(?:turn|round|encounter|day|Safe Rest)\)/i.test(text) &&
     abilityCounters(sheet, level).some((e) => e.ability.name === name && e.counters.length === 1)
@@ -2499,7 +2503,6 @@ export function resourceMove(
   )
 }
 
-/** A resource move's own limit ("(1/encounter) Reaction…": Grease Trap, Wild Instinct). */
 export function moveCounter(sheet: NimbleSheet, level: number, name: string) {
   return abilityCounters(sheet, level).find((e) => abilityBaseName(e.ability.name) === name)
     ?.counters[0]

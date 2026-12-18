@@ -72,10 +72,6 @@ export function nimbleAllyEffect(spell: string): (AllyEffect & { label: string }
   return status ? { system: 'nimble', name: status, label: status } : null
 }
 
-/**
- * The code that ends the status a caster gave allies with this spell when their Concentration
- * on it ends ("ally:nimble:Ends Warded"); null for spells that give none.
- */
 export function nimbleAllyEndCode(spell: string): string | null {
   const status = NIMBLE_ALLY_STATUSES[spell.trim()]
   return status ? nimbleAllyCode(`Ends ${status}`) : null

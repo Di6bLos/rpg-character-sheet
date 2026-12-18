@@ -1201,7 +1201,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
 
   const abilities = computed(() =>
     abilityCounters(sheet.value, draft.value.level)
-      // The class resource panel already counts this one, and its moves keep their own limits.
+      // The class resource panel already counts this one.
       .filter(
         ({ ability }) =>
           abilityBaseName(ability.name) !== resourceKey.value &&

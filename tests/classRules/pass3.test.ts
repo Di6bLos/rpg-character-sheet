@@ -1,6 +1,6 @@
-// Class pass 3: how abilities interact, the turn economy over scripted rounds, effects that end
-// mid-chain, level changes during play, and the GM's side. Each claim plays the board's tiles.
 import { describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+import { character, withSheet } from '../helpers/board'
 import { recordLevel, restoreLevel } from '../../utils/levelHistory'
 import { applyNimbleLevel } from '../../utils/nimbleBuild'
 import { pickLevel } from '../../utils/nimbleAutoBuild'
@@ -17,6 +17,7 @@ import {
   rage,
   safeRest,
   startTurn,
+  turnActions,
 } from '../../utils/nimblePlay'
 import { receiveNimbleAlly } from '../../utils/allyEffects'
 import { moveAction } from '../../utils/nimbleTracked'
@@ -211,7 +212,6 @@ describe('Ally play: what a hero is given lasts until the right boundary', () =>
     ...(sheet.allyEffects ?? []).filter((e) => e.key !== 'status').map((e) => e.key),
     ...sheet.conditions.filter((c) => ['Helped', 'Warded', 'Electrocharge', 'Flying'].includes(c)),
   ]
-  /** Given on the hero's own turn; each step, then whether it's still held. */
   it.each([
     ['Inspiration', 'inspiration', ['turnEnd', 'turnStart', 'round'], 'encounter'],
     ['Optimistic', 'reroll', ['turnEnd', 'turnStart', 'round'], 'encounter'],
@@ -256,5 +256,44 @@ describe('Ally play: what a hero is given lasts until the right boundary', () =>
     receiveNimbleAlly(sheet, { system: 'nimble', name: 'Inspiration' }, 'Lark')
     safeRest(sheet, 6)
     expect(sheet.allyEffects).toEqual([])
+  })
+})
+
+describe('Shared: conditions that wait for a turn end with combat', () => {
+  it.each(['Dazed', 'Helped', 'Slowed', 'Taunted', 'True Strike'])(
+    '%s doesn’t carry into the next encounter’s first turn',
+    (condition) => {
+      const sheet = onTurn(hero('berserker', 3), 3)
+      addCondition(sheet, condition)
+      endEncounter(sheet, 3)
+      expect(sheet.conditions).not.toContain(condition)
+      beginEncounter(sheet, 3)
+      startTurn(sheet, 3)
+      expect(actionsLeft(sheet)).toBe(turnActions(sheet) - sheet.actionsSpent)
+      expect(sheet.actionsSpent).toBe(0)
+    },
+  )
+})
+
+describe('Oathsworn: an attack spell cast over two turns', () => {
+  it('Condemn started with 1 action left deals its damage when it takes effect, not before', async () => {
+    const sheet = onTurn(hero('oathsworn', 14, 'refuge'), 14)
+    sheet.mana.current = sheet.mana.max
+    sheet.actionsSpent = 2
+    const g = globalThis as unknown as Record<string, (o?: object) => never>
+    const said: string[] = []
+    await withSheet(character(sheet, 'nimble', 14), async () => {
+      const board = g.useBattleActions!({ onResult: (m: string) => said.push(m) }) as {
+        actions: { value: { name: string; use: () => void }[] }
+      }
+      board.actions.value.find((t) => t.name === 'Condemn')!.use()
+      expect(said.at(-1)).toContain('Its damage comes when it takes effect')
+      expect(said.at(-1)).not.toMatch(/\d+ radiant damage/)
+      const live = (g.useSheet!() as { draft: { value: { sheet: typeof sheet } } }).draft.value
+      endTurn(live.sheet, 14)
+      startTurn(live.sheet, 14)
+      await nextTick()
+      expect(said.at(-1)).toMatch(/^Condemn takes effect: \d+ radiant damage/)
+    })
   })
 })

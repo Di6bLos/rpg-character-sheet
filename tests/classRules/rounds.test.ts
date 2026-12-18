@@ -1,6 +1,3 @@
-// Scripted rounds for every class and subclass at levels 1, 3, 6, 10, 14 and 20: three rounds of
-// play through the board's tiles (everything Ready now on the turn, then every reaction off it),
-// with the turn economy checked at each step and at the end of the encounter and a Safe Rest.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BattleTile } from '../../composables/useBattleActions'
 import { NIMBLE_CLASSES } from '../../data/nimble/classes'
@@ -42,8 +39,6 @@ function seeded(seed: number) {
     return s / 2147483648
   }
 }
-
-/** The board's tiles right now, and what using one said. */
 function tiles(sheet: NimbleSheet, level: number, said: string[] = []): BattleTile[] {
   return withSheet(character(sheet, 'nimble', level), () =>
     g.useBattleActions!({ onResult: (m: string) => said.push(m) }),
@@ -92,7 +87,6 @@ describe('Scripted rounds: the turn economy adds up', () => {
           const riding = /^When(?:ever)? you (?:Defend|Interpose)\b/.test(
             t.desc.replace(/^\([^)]*\)\s*/, ''),
           )
-          // A spell longer than the actions left starts casting and finishes on a later turn.
           const spreads = t.kind === 'spell' && left > 0
           if (!riding && !spreads)
             expect(t.actions, `${t.name} is Ready with ${left} left`).toBeLessThanOrEqual(left)
@@ -109,8 +103,6 @@ describe('Scripted rounds: the turn economy adds up', () => {
         if (!stolen(sheet)) expect(sheet.actionsSpent, `round ${round}: actions back`).toBe(0)
         expect(sheet.reactionsUsed).toEqual([])
         countersWithin(sheet, level)
-
-        // Off the turn: every reaction once; each one paid comes out of the next turn.
         const before = sheet.actionsSpent
         const casting = JSON.stringify(sheet.casting)
         let paid = 0

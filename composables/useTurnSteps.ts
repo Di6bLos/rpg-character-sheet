@@ -74,7 +74,9 @@ export function useTurnSteps(
   }
 
   function cancelCasting() {
-    if (canEdit.value) say(stopCasting(sheet.value))
+    if (!canEdit.value) return
+    useState(`nimble-deferred-cast-${draft.value.id}`).value = null
+    say(stopCasting(sheet.value))
   }
 
   function beginTurn() {

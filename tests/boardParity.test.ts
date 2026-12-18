@@ -86,7 +86,6 @@ function sheetPlays(sheet: NimbleSheet): Play[] {
   for (const a of nimble.attackAbilities.value) add(a.name, 'attack ability')
   for (const a of nimble.abilities.value.filter((x) => !x.linked && !x.companion))
     for (const c of a.counters) add(c.name || a.name, 'limited use')
-  // A companion option that is its summon attack (Go for the Throat!) is that attack's tile.
   const attacked = (name: string) =>
     summons.summonAttacks.value.some((a) => a.name.endsWith(`: ${name}`))
   for (const o of nimble.linkedOptions.value)

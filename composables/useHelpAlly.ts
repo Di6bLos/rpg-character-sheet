@@ -50,8 +50,6 @@ export function useHelpAlly(options: { onResult?: (message: string) => void } = 
     options.onResult?.(message)
   }
 
-  // Concentration on a spell that gave allies a status (Warding Bond, Fly, Electrocharge) ended:
-  // those allies lose it. Shared per hero, so only the first watcher sends.
   const focus = useState(`ally-focus-${draft.value.id}`, () =>
     draft.value.system === 'nimble' ? draft.value.sheet.concentration : '',
   )
