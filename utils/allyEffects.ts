@@ -4,8 +4,8 @@
 import type { GameSystem } from '~/types'
 import type { AnySheet, Dnd5eSheet, NimbleSheet, Pf2eSheet } from '~/types/sheets'
 import { addEffect, DND5E_EFFECTS, SPELL_EFFECTS } from '~/utils/dnd5eEffects'
-import { addCondition } from '~/utils/nimbleConditions'
-import { ALLY_EFFECT_NAMES as N, holdAllyEffect } from '~/utils/nimbleAllyEffects'
+import { addCondition, removeCondition } from '~/utils/nimbleConditions'
+import { ALLY_EFFECT_NAMES as N, dropAllyEffect, holdAllyEffect } from '~/utils/nimbleAllyEffects'
 import { gainAction } from '~/utils/nimblePlay'
 import { GIVEN_EFFECTS, setGiven } from '~/utils/pf2eEffects'
 
@@ -70,6 +70,15 @@ export function nimbleAllyEffect(spell: string): (AllyEffect & { label: string }
     return { system: 'nimble', name: N.action, value: 1, label: 'Alacrity (+1 action)' }
   const status = NIMBLE_ALLY_STATUSES[spell]
   return status ? { system: 'nimble', name: status, label: status } : null
+}
+
+/**
+ * The code that ends the status a caster gave allies with this spell when their Concentration
+ * on it ends ("ally:nimble:Ends Warded"); null for spells that give none.
+ */
+export function nimbleAllyEndCode(spell: string): string | null {
+  const status = NIMBLE_ALLY_STATUSES[spell.trim()]
+  return status ? nimbleAllyCode(`Ends ${status}`) : null
 }
 
 /** A Nimble ally effect's code for `hero_effects` ("ally:nimble:Shield Wall#4"). */
@@ -159,6 +168,17 @@ export function receiveNimbleAlly(
         freeAttack: { advantage, clean },
       }
     }
+  }
+  const ended = /^Ends (.+)$/.exec(e.name)?.[1]
+  if (ended && Object.values(NIMBLE_ALLY_STATUSES).includes(ended)) {
+    const held = (sheet.allyEffects ?? []).find(
+      (x) => x.key === 'status' && x.status === ended && x.from === from,
+    )
+    if (!held) return { line: '' }
+    dropAllyEffect(sheet, held)
+    if (!(sheet.allyEffects ?? []).some((x) => x.key === 'status' && x.status === ended))
+      removeCondition(sheet, ended)
+    return { line: `${from}’s Concentration ended: you are no longer ${ended}.` }
   }
   if (!Object.values(NIMBLE_ALLY_STATUSES).includes(e.name)) return { line: '' }
   addCondition(sheet, e.name)

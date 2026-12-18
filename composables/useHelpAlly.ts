@@ -5,7 +5,12 @@ import type { Dnd5eSheet, NimbleSheet } from '~/types/sheets'
 import { addEffect } from '~/utils/dnd5eEffects'
 import { costWhy, dnd5eHero, payCost } from '~/utils/dnd5ePlay'
 import { addCondition } from '~/utils/nimbleConditions'
-import { applyAllyEffect, parseAllyEffect, receiveNimbleAlly } from '~/utils/allyEffects'
+import {
+  applyAllyEffect,
+  nimbleAllyEndCode,
+  parseAllyEffect,
+  receiveNimbleAlly,
+} from '~/utils/allyEffects'
 import { holdAllyEffect } from '~/utils/nimbleAllyEffects'
 import { NO_NEXT_ATTACK } from '~/composables/useNimbleActions'
 
@@ -44,6 +49,27 @@ export function useHelpAlly(options: { onResult?: (message: string) => void } = 
     say(message)
     options.onResult?.(message)
   }
+
+  // Concentration on a spell that gave allies a status (Warding Bond, Fly, Electrocharge) ended:
+  // those allies lose it. Shared per hero, so only the first watcher sends.
+  const focus = useState(`ally-focus-${draft.value.id}`, () =>
+    draft.value.system === 'nimble' ? draft.value.sheet.concentration : '',
+  )
+  watch(
+    () => (draft.value.system === 'nimble' ? draft.value.sheet.concentration : ''),
+    (now) => {
+      const before = focus.value
+      if (now === before) return
+      focus.value = now
+      const code = nimbleAllyEndCode(before)
+      if (code && canEdit.value && allies.value.length)
+        void send(
+          allies.value.map((a) => a.id),
+          code,
+          `the end of ${before}`,
+        )
+    },
+  )
 
   async function help(characterId: string) {
     const ally = allies.value.find((a) => a.id === characterId)
