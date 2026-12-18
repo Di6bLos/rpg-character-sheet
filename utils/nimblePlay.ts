@@ -127,6 +127,11 @@ export function turnUsed(sheet: NimbleSheet, key: string): boolean {
 
 /** The battle is over: Rage, combat-only charges and minions that abandon you end. */
 export function endEncounter(sheet: NimbleSheet, level: number): string {
+  const { spell, actions, at } = sheet.casting
+  const cast =
+    spell && actions > 0
+      ? ` With no turns left, ${spell} takes effect.${finishCasting(sheet, spell, level, at)}`
+      : ''
   sheet.inEncounter = false
   sheet.turnActive = false
   sheet.turnDone = false
@@ -140,7 +145,10 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
   for (const key of Object.keys(sheet.uses))
     if (/@(?:stolen|cooldown|offTurn)$|~ready$/.test(key)) sheet.uses[key] = { used: 0 }
   expireSoulDice(sheet)
+  for (const e of sheet.effects) delete e.skip
+  const lapsed = (['encounter', 'turn', 'turnEnd'] as const).map((t) => endEffects(sheet, t))
   const expired =
+    lapsed.join('') +
     expireGrants(sheet) +
     clearConditionsAt(sheet, 'encounter') +
     expireAllyEffects(sheet, 'encounter')
@@ -152,7 +160,7 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
     ...endSummons(sheet, 'encounter'),
     ...endCustomSummons(sheet, 'combat'),
   ])
-  return `Encounter over.${lost ? ` Unused ${r.name} lost.` : ''}${rage ? ` ${rage}` : ''}${expired}${gone}`
+  return `Encounter over.${cast}${lost ? ` Unused ${r.name} lost.` : ''}${rage ? ` ${rage}` : ''}${expired}${gone}`
 }
 
 /** A new round: per-round uses come back, and your next turn can start. */
@@ -1956,7 +1964,9 @@ export function encounterMana(sheet: NimbleSheet): number {
  * Combat starts: per-encounter and per-turn uses come back and the turn starts
  * fresh. Initiative is rolled next (`rollInitiative`).
  */
-export function beginEncounter(sheet: NimbleSheet): string {
+export function beginEncounter(sheet: NimbleSheet, level = 0): string {
+  const last =
+    sheet.inEncounter && level ? endEncounter(sheet, level).replace(/^Encounter over\.\s*/, '') : ''
   endRage(sheet)
   sheet.turnActive = false
   sheet.inEncounter = true
@@ -1971,7 +1981,7 @@ export function beginEncounter(sheet: NimbleSheet): string {
   const extra = [summonsGone(endSummons(sheet, 'encounter')), endEffects(sheet, 'encounter')].join(
     '',
   )
-  return `New encounter: per-encounter abilities and reactions ready. Roll Initiative.${extra}`
+  return `${last ? `The last encounter ended: ${last} ` : ''}New encounter: per-encounter abilities and reactions ready. Roll Initiative.${extra}`
 }
 
 /**
@@ -2108,7 +2118,7 @@ export function newEncounter(
   rng: Rng = Math.random,
   initiative?: number,
 ): string {
-  const begun = beginEncounter(sheet).replace(' Roll Initiative.', '')
+  const begun = beginEncounter(sheet, level).replace(' Roll Initiative.', '')
   return `${begun} ${rollInitiative(sheet, level, rng, initiative)}`
 }
 

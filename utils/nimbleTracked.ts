@@ -58,8 +58,14 @@ export function moveSpaces(sheet: NimbleSheet, n: number): string {
 }
 
 /** The Move action (Core p. 12): 1 action, up to your speed. */
+export function moveWhy(sheet: NimbleSheet): string {
+  if (nimbleSpeed(sheet) <= 0) return conditionMods(sheet).speedNote || 'Speed 0'
+  return sheet.inEncounter && actionsLeft(sheet) < 1 ? 'No actions left' : ''
+}
+
 export function moveAction(sheet: NimbleSheet): string {
-  if (sheet.inEncounter && actionsLeft(sheet) < 1) return 'Move: no actions left.'
+  const why = moveWhy(sheet)
+  if (why) return `Move: ${why}.`
   spendActions(sheet)
   return `Move (1 action): ${moveSpaces(sheet, nimbleSpeed(sheet))}`
 }

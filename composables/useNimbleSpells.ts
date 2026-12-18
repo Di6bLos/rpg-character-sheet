@@ -443,6 +443,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       return
     }
     const notes: string[] = []
+    let patronHurt = 0
     const option = alt ? s.alts.find((a) => a.key === alt) : undefined
     if (alt && (!option || option.why)) return option?.why && say(`${s.name}: ${option.why}.`)
     if (alt === 'reaction') notes.push(`Cast ${s.name} · ${payAlt(s, alt)}`)
@@ -464,9 +465,8 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       res.count += 1
       notes.push(`Cast ${s.name} at tier ${s.at}.`)
       if (res.count > pactLimit.value) {
-        const hurt = Math.floor(sheet.value.hpMax / 2)
-        notes.push(`Over your limit: your patron deals ${hurt} damage to you.`)
-        notes.push(greedyPact(hurt))
+        patronHurt = Math.floor(sheet.value.hpMax / 2)
+        notes.push(`Over your limit: your patron deals ${patronHurt} damage to you.`)
       }
     } else {
       if (!spendMana(sheet.value, s.mana)) return
@@ -514,6 +514,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       s.at,
     ).trim()
     if (progress) notes.push(progress)
+    if (patronHurt) notes.push(greedyPact(patronHurt))
     insisting = insist
     if (ONCE_PER_TURN.test(s.desc)) sheet.value.uses[`${s.name}@turn`] = { used: 1 }
     const boosted = pactBoost ? { ...s, at: s.at + pactBoost } : s

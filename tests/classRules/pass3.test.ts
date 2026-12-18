@@ -1,0 +1,103 @@
+// Class pass 3: how abilities interact, the turn economy over scripted rounds, effects that end
+// mid-chain, level changes during play, and the GM's side. Each claim plays the board's tiles.
+import { describe, expect, it, vi } from 'vitest'
+import { recordLevel, restoreLevel } from '../../utils/levelHistory'
+import { applyNimbleLevel } from '../../utils/nimbleBuild'
+import { pickLevel } from '../../utils/nimbleAutoBuild'
+import { holdAllyEffect } from '../../utils/nimbleAllyEffects'
+import { addCondition } from '../../utils/nimbleConditions'
+import { applyCastEffect } from '../../utils/nimbleEffects'
+import { beginEncounter, endEncounter, endTurn, rage } from '../../utils/nimblePlay'
+import { moveAction } from '../../utils/nimbleTracked'
+import { faces, hero, onTurn, play } from './kit'
+
+describe('Shared: the Move tile', () => {
+  it('needs an action left on your turn', () => {
+    const sheet = onTurn(hero('zephyr', 3), 3)
+    sheet.actionsSpent = 4
+    play(sheet, 3, ({ tile }) => expect(tile('Move')!.unavailable).toBe('No actions left'))
+    expect(moveAction(sheet)).toBe('Move: No actions left.')
+  })
+
+  it.each(['Grappled', 'Restrained'])('can’t be used while %s (speed 0)', (condition) => {
+    const sheet = onTurn(hero('berserker', 3), 3)
+    addCondition(sheet, condition)
+    play(sheet, 3, ({ tile }) => expect(tile('Move')!.unavailable).toMatch(/can’t move/))
+    expect(sheet.actionsSpent).toBe(0)
+  })
+})
+
+describe('Shared: a cast in progress when the encounter ends', () => {
+  it('takes effect at once (no turns are left to pay it), so spells can be cast again', () => {
+    const sheet = onTurn(hero('mage', 10, 'control'), 10)
+    sheet.spells.schools = ['fire', 'ice', 'lightning']
+    sheet.spells.learned = ['Pyroclasm', 'Flame Dart']
+    sheet.mana.current = sheet.mana.max
+    sheet.actionsSpent = 2
+    play(sheet, 10, ({ spells }) => {
+      const s = spells.tiers.value.flatMap((g) => g.spells).find((x) => x.name === 'Pyroclasm')!
+      spells.cast(s)
+    })
+    expect(sheet.casting.spell).toBe('Pyroclasm')
+    expect(endEncounter(sheet, 10)).toContain('Pyroclasm takes effect')
+    expect(sheet.casting.actions).toBe(0)
+    play(sheet, 10, ({ tile }) => expect(tile('Flame Dart')!.unavailable).toBe(''))
+  })
+})
+
+describe('Shared: what ends when the encounter does', () => {
+  it.each([
+    ['Alacrity', 'Charged'],
+    ['Flame Barrier', 'Flame Barrier'],
+  ])('%s (%s) ends with combat, not at the next encounter', (spell, condition) => {
+    const sheet = onTurn(hero('mage', 10), 10)
+    applyCastEffect(sheet, 10, spell)
+    expect(sheet.conditions).toContain(condition)
+    endEncounter(sheet, 10)
+    expect(sheet.effects.map((e) => e.source)).not.toContain(spell)
+    expect(sheet.conditions).not.toContain(condition)
+  })
+
+  it('a new seat while still in the last fight ends that fight first (Shield Wall, Rage, encounter mana)', () => {
+    const sheet = onTurn(hero('berserker', 6), 6)
+    rage(sheet, 6)
+    sheet.mana.temp = 3
+    holdAllyEffect(sheet, { key: 'shield-wall', from: 'Thorne', value: 2 })
+    expect(beginEncounter(sheet, 6)).toContain('The last encounter ended')
+    expect(sheet.allyEffects).toEqual([])
+    expect(sheet.mana.temp).toBe(0)
+    expect(sheet.resource.active).toBe(false)
+    expect(sheet.awaitingInitiative).toBe(true)
+  })
+})
+
+describe('Shared: going back a level keeps play state', () => {
+  it('ally effects spent or received after the level-up stay as they are', () => {
+    const sheet = hero('oathsworn', 5)
+    holdAllyEffect(sheet, { key: 'courage', from: 'Thorne' })
+    recordLevel(sheet, 6)
+    applyNimbleLevel(sheet, 6, { hpGain: 5, statBumps: {}, picks: pickLevel(sheet, 6) })
+    sheet.allyEffects = [{ key: 'mandate', from: 'Thorne', value: 8 }]
+    restoreLevel(sheet, 5)
+    expect(sheet.allyEffects).toEqual([{ key: 'mandate', from: 'Thorne', value: 8 }])
+  })
+})
+
+describe('Shadowmancer: Pilfered Power over the limit', () => {
+  it('a reaction spell is paid before the patron’s damage drops you, so it never waits a turn', () => {
+    const sheet = onTurn(hero('shadowmancer', 10, 'red-dragon'), 10)
+    endTurn(sheet, 10)
+    sheet.actionsSpent = 2
+    sheet.resource.count = 99
+    sheet.hp = 1
+    const random = vi.spyOn(Math, 'random').mockImplementation(faces(20, 1))
+    try {
+      play(sheet, 10, ({ tile }) => tile('Flame Barrier')!.use())
+    } finally {
+      random.mockRestore()
+    }
+    expect(sheet.dying).toBe(true)
+    expect(sheet.casting.actions).toBe(0)
+    expect(sheet.effects.map((e) => e.source)).toContain('Flame Barrier')
+  })
+})

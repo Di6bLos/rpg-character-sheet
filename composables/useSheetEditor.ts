@@ -342,7 +342,7 @@ export function provideSheetEditor(
       const sheet = draft.value.sheet as NimbleSheet
       const rolled = initiativePending(sheet) && encounter.hero.value?.rolled === false
       const change = seatChange(before, now, { ...sheet, rolled })
-      if (change === 'begin') lastRoll.value = beginEncounter(sheet)
+      if (change === 'begin') lastRoll.value = beginEncounter(sheet, draft.value.level)
       else if (change === 'end') lastRoll.value = endEncounter(sheet, draft.value.level)
       else if (change === 'join' && now && campaignId.value)
         void joinWithInitiative(campaignId.value, sheet.initiative!)

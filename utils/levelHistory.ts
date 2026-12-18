@@ -56,6 +56,8 @@ const PLAY_STATE = new Set([
   'awaitingInitiative',
   'initiative',
   'gmCombatant',
+  'encounterSnapshot',
+  'allyEffects',
   'effects',
   'used',
   'turn',
