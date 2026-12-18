@@ -352,6 +352,18 @@ export function setConditionEnd(sheet: NimbleSheet, name: string, end: Condition
 
 const GAINS_CONDITION = /\bgains the (\w+) condition\b/g
 
+const AIRSHIFT = /\bYou cannot be Grappled while conscious\b/
+
+/**
+ * Why the hero can't gain `name` now, or '': Airshift (Zephyr, Heroes p. 70) bars Grappled
+ * while conscious.
+ */
+export function conditionBarred(sheet: NimbleSheet, name: string): string {
+  if (name === 'Grappled' && sheet.hp > 0 && sheet.abilities.some((a) => AIRSHIFT.test(a.desc)))
+    return 'Airshift: you can’t be Grappled while conscious'
+  return ''
+}
+
 export function addCondition(sheet: NimbleSheet, name: string) {
   if (sheet.conditions.includes(name)) return
   sheet.conditions = [...sheet.conditions, name]

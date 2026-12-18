@@ -717,7 +717,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         detail: r.costText,
         desc: r.desc,
         offTurn: true,
-        unavailable: reactionReason(r),
+        unavailable:
+          reactionReason(r) ||
+          (choices?.length && choices.every((c) => c.unavailable) ? choices[0]!.unavailable : ''),
         choices,
         use: () => void nimble.toggleReaction(r.name),
         ...up({ target: r.name }),

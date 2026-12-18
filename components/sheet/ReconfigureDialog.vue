@@ -18,7 +18,7 @@ import { isBuiltDnd5e } from '~/utils/dnd5eLevelUp'
 import {
   canRestore,
   holdAndRebuild,
-  keepDamage,
+  keepPlayState,
   restoreBuild,
   restoreLevel,
 } from '~/utils/levelHistory'
@@ -171,7 +171,7 @@ onMounted(async () => {
 
 async function finish() {
   const level = goal.value
-  if (original.value) keepDamage(draft.value.sheet, original.value.sheet)
+  if (original.value) keepPlayState(draft.value.sheet, original.value.sheet)
   goal.value = 0
   original.value = null
   held.value = false

@@ -2,7 +2,7 @@ import type { GameSystem, HeroConditionChange } from '~/types'
 import type { AnySheet, Dnd5eSheet, NimbleSheet, Pf2eSheet } from '~/types/sheets'
 import { toggleCondition as toggleDnd5eCondition } from '~/utils/dnd5eConditions'
 import { endOnIncapacitated } from '~/utils/dnd5ePlay'
-import { addCondition, removeCondition } from '~/utils/nimbleConditions'
+import { addCondition, conditionBarred, removeCondition } from '~/utils/nimbleConditions'
 import { clearEffect } from '~/utils/nimbleEffects'
 import { addPersistent, removePersistent } from '~/utils/pf2eDamage'
 import { endOnUnconscious } from '~/utils/pf2eEffects'
@@ -64,6 +64,11 @@ export function applyConditionChange(sheet: NimbleSheet, change: Change): string
   if (!name) return ''
   const has = sheet.conditions.includes(name)
   if (change.add) {
+    const barred = conditionBarred(sheet, name)
+    if (barred) {
+      if (has) removeCondition(sheet, name)
+      return `GM: ${barred}.`
+    }
     if (has) return ''
     addCondition(sheet, name)
     return `GM: you are ${name}.`

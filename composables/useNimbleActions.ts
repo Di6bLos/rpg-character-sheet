@@ -1597,7 +1597,14 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           notNow: offTurn.value && !usableOffTurn(pays, cost?.text || desc) ? NOT_TURN : '',
         }
       })
-      .map((e) => ({ ...e, endWhy: e.transform && offTurn.value ? NOT_TURN : '' })),
+      .map((e) => ({
+        ...e,
+        // A form that lasts until you drop to 0 HP can't be taken at 0 HP (Core: Beastshift).
+        notNow:
+          e.notNow ||
+          (!e.on && e.ends.includes('zeroHp') && sheet.value.hp <= 0 ? 'Not at 0 HP' : ''),
+        endWhy: e.transform && offTurn.value ? NOT_TURN : '',
+      })),
   )
 
   function useEffect(source: string) {

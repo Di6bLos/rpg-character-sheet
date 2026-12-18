@@ -174,6 +174,9 @@ export function applyShiftInto(sheet: NimbleSheet, level: number, text: string):
     (e) => e.form && new RegExp(`\\bshift into an? ${e.source}\\b`).test(text),
   )
   if (!effect || sheet.effects.some((e) => e.source === effect.source)) return ''
+  // The form lasts until you drop to 0 HP, so at 0 HP it ends as it starts (no temp HP).
+  if (sheet.hp <= 0 && effect.ends.includes('zeroHp'))
+    return `At 0 HP you don't stay in ${effect.source} form.`
   return applyEffect(sheet, level, effect.source)
 }
 
