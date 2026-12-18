@@ -435,4 +435,41 @@ describe('custom item bonuses', () => {
     equipWeapon(sheet, sheet.inventory[0]!, 1)
     expect(sheet.initMod).toBe(1)
   })
+
+  it('saves an edit even after Equip replaced the row, and says when the row is gone', () => {
+    const sheet = hero()
+    sheet.initMod = 2
+    sheet.inventory = [ring()]
+    const opened = sheet.inventory[0]!
+    wearItem(sheet, opened, 1)
+    expect(sheet.inventory[0]).not.toBe(opened)
+    const next = customItem('Ring of Speed', { kind: 'gear', initiative: 4 })!
+    expect(editCustomItem(sheet, opened, next, 1)).toBe(true)
+    expect(sheet.inventory[0]).toMatchObject({ name: 'Ring of Speed', worn: true })
+    expect(sheet.initMod).toBe(6)
+
+    const gone = sheet.inventory[0]!
+    removeItem(sheet, gone, 1)
+    expect(editCustomItem(sheet, gone, next, 1)).toBe(false)
+    expect(sheet.inventory).toEqual([])
+  })
+
+  it('takes off an edited piece that no longer goes where it was worn', () => {
+    const sheet = hero()
+    sheet.inventory = [
+      customItem('Hide', { kind: 'armor', armor: '3+DEX' })!,
+      customItem('Buckler', { kind: 'shield', armor: '1' })!,
+    ]
+    wearItem(sheet, sheet.inventory[0]!, 1)
+    if (!sheet.inventory[1]!.worn) wearItem(sheet, sheet.inventory[1]!, 1)
+    expect(sheet.inventory.every((i) => i.worn)).toBe(true)
+    editCustomItem(
+      sheet,
+      sheet.inventory[0]!,
+      customItem('Hide', { kind: 'shield', armor: '2' })!,
+      1,
+    )
+    expect(sheet.inventory.filter((i) => i.worn).map((i) => i.name)).toEqual(['Buckler'])
+    expect(sheet.ac).toBe(wornArmor(sheet, 1).value)
+  })
 })

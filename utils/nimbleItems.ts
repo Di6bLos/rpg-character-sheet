@@ -367,37 +367,48 @@ export function equipWeapon(sheet: NimbleSheet, item: InventoryItem, level: numb
   syncWornPerks(sheet)
 }
 
+function wearSlot(sheet: NimbleSheet, item: InventoryItem): string {
+  const piece = armorPiece(sheet, item)
+  if (piece) return piece.shield ? 'shield' : 'armor'
+  return hasItemBonus(item.custom) && !isWeapon(item) ? 'charm' : ''
+}
+
 /**
- * Saves an edited custom item over its row: quantity, size and what is worn stay; an
- * equipped weapon's attack is rebuilt, and Armor and Initiative follow the new values.
+ * Saves an edited custom item over its row: quantity, size and what is worn stay (unless
+ * it no longer goes where it was worn); an equipped weapon's attack is rebuilt, and Armor
+ * and Initiative follow the new values. The row is found even if Equip replaced it while
+ * the builder was open; false when it is gone.
  */
 export function editCustomItem(
   sheet: NimbleSheet,
   item: InventoryItem,
   next: InventoryItem,
   level: number,
-): void {
-  const at = sheet.inventory.indexOf(item)
-  if (at < 0) return
-  const attacking = sheet.attacks.some((a) => a.name === item.name)
-  const wearable = armorPiece(sheet, next) || (hasItemBonus(next.custom) && !isWeapon(next))
+): boolean {
+  const same = sheet.inventory.indexOf(item)
+  const at =
+    same >= 0 ? same : sheet.inventory.findIndex((i) => !!i.custom && i.custom === item.custom)
+  const current = sheet.inventory[at]
+  if (!current) return false
+  const attacking = sheet.attacks.some((a) => a.name === current.name)
   const row: InventoryItem = {
-    ...item,
+    ...current,
     name: next.name,
     custom: next.custom,
     ...(next.tag ? { tag: next.tag } : {}),
   }
   if (!next.tag) delete row.tag
-  if (!wearable && row.worn) row.worn = false
+  if (row.worn && wearSlot(sheet, row) !== wearSlot(sheet, current)) row.worn = false
   sheet.inventory = sheet.inventory.map((i, n) => (n === at ? row : i))
   if (attacking) {
     const attack = isWeapon(row) ? itemAttack(sheet, row, level) : null
     sheet.attacks = sheet.attacks.flatMap((a) =>
-      a.name !== item.name ? [a] : attack ? [attack] : [],
+      a.name !== current.name ? [a] : attack ? [attack] : [],
     )
   }
-  if (tracksWorn(sheet) && (item.worn || row.worn)) sheet.ac = wornArmor(sheet, level).value
+  if (tracksWorn(sheet) && (current.worn || row.worn)) sheet.ac = wornArmor(sheet, level).value
   syncWornPerks(sheet)
+  return true
 }
 
 /** Why a row can't be dropped: a class invention comes from the hero's class features. */

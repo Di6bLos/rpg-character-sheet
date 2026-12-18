@@ -40,7 +40,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
 }
 
 .check-menu__field {
-  border-radius: var(--radius-menu);
   display: flex;
   align-items: center;
   padding-right: 36px;

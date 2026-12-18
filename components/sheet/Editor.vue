@@ -14,6 +14,7 @@ import type {
 import { canRestore, restoreLevel } from '~/utils/levelHistory'
 import { syncCompanions } from '~/utils/nimbleBuild'
 import { inventionLock, inventoryDeleted } from '~/utils/nimbleItems'
+import { syncWornPerks } from '~/utils/nimbleWornArmor'
 
 const { draft, saveNow } = useSheet()
 const snackbar = useSnackbarStore()
@@ -33,6 +34,13 @@ watch(
     if (system.value !== 'nimble' || now.length >= before.length) return
     if (!now.every((i) => before.includes(i))) return
     inventoryDeleted(nb.value, before, draft.value.level)
+  },
+)
+
+watch(
+  () => (system.value === 'nimble' ? nb.value.attacks.map((a) => a.name).join('\n') : ''),
+  (now, before) => {
+    if (system.value === 'nimble' && now !== before) syncWornPerks(nb.value)
   },
 )
 

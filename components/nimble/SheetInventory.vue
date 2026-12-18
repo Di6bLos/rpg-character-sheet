@@ -144,7 +144,10 @@ function addCustom() {
   const item = customItem(name, custom)
   if (!item) return
   if (editing.value) {
-    editCustomItem(sheet.value, editing.value, item, draft.value.level)
+    if (!editCustomItem(sheet.value, editing.value, item, draft.value.level)) {
+      say(`${editing.value.name} is no longer in the inventory: nothing saved.`)
+      return
+    }
     say(`Saved ${item.name}.`)
     closeBuilder()
     return
