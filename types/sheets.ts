@@ -910,6 +910,8 @@ export interface NimbleAllyEffect {
   value?: number
   /** Unfailing Courage: the reroll takes the better of two dice. */
   adv?: boolean
+  /** I'm So Famous!: the rerolled attack or save cannot fail. */
+  sure?: boolean
   /** Borne upon the Wind: Move it! Move it! also lets the hero fly. */
   fly?: boolean
   /** The condition a given status is on the sheet as (Helped, Warded, Flying). */

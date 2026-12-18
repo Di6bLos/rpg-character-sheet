@@ -173,7 +173,7 @@ const WOUND_USE = /\byou may (?:gain|suffer) (?:1|a) Wound to (?!gain\b|double\b
 const EXTRA_ACTIONS = /\byou may spend (\d+) additional actions? to\b/
 const STEAL = /\bSteal up to (?:STR|DEX|INT|WIL) actions from your next turn\b/
 const ATTACK_TEXT =
-  /\b(?:[Aa]ttack (?:a target|ALL|your|with a|them|on your turn)|make (?:an?|\d+) (?:melee |ranged |weapon )?attacks?|[Ss]hoot\b|shooting\b|This attack\b)/
+  /\b(?:[Aa]ttack (?:a target|ALL|your|with a|them\b|on your turn)|make (?:an?|\d+) (?:melee |ranged |weapon )?attacks?|[Ss]hoot\b|shooting\b|This attack\b)/
 const SET_HP_LVL = /\bSet their HP to (\d+)× your LVL\b/
 const HIT_DICE_HP = /\bexpend any number of Hit Dice and set your HP to the sum rolled\b/
 const COMBAT_DIE_MAX = /\bequal to the max value of your Combat Die\b/

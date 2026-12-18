@@ -16,6 +16,9 @@ import {
 import { moveSpaces } from '../../utils/nimbleTracked'
 import { addSummon, commandMinions, sacrificeMinions } from '../../utils/nimbleSummons'
 import type { NimbleSheet } from '../../types/sheets'
+import { nimbleAllyCode, parseAllyEffect, receiveNimbleAlly } from '../../utils/allyEffects'
+import { inspirationGifts } from '../../utils/nimbleAllyEffects'
+import { character, withSheet } from '../helpers/board'
 import type { BattleTile } from '../../composables/useBattleActions'
 import { faces, hero, onTurn, play } from './kit'
 
@@ -424,5 +427,46 @@ describe('Shepherd (Heroes pp. 50–53)', () => {
     const sheet = hero('shepherd', 2)
     summonSpirit(sheet, 2)
     play(sheet, 2, ({ board }) => expect(spiritTile(board)!.unavailable).toBe(''))
+  })
+})
+
+describe('Songweaver (Heroes pp. 56–59)', () => {
+  it('Not My Beautiful Faaace! (p. 58) rides on Defend, so it is usable while waiting for your turn', () => {
+    const sheet = onTurn(hero('songweaver', 4, 0, ['Not My Beautiful Faaace!']), 4)
+    endTurn(sheet, 4)
+    play(sheet, 4, ({ tile }) => {
+      const t = tile('Not My Beautiful Faaace!')!
+      expect(t.unavailable).toBe('')
+      expect(t.group).not.toBe('attack')
+    })
+  })
+
+  it('I’m So Famous! (p. 57): the Inspiration sent at level 20 cannot fail; a missed attack rerolls into a hit', () => {
+    const singer = hero('songweaver', 20, 'courage')
+    const [gift] = inspirationGifts(singer)
+    const sheet = onTurn(hero('berserker', 3), 3)
+    receiveNimbleAlly(sheet, parseAllyEffect(nimbleAllyCode(gift!.name, gift!.value))!, 'Lark')
+    expect(sheet.allyEffects?.[0]).toMatchObject({ key: 'inspiration', sure: true })
+    const said: string[] = []
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    try {
+      withSheet(character(sheet, 'nimble', 3), () => {
+        const g = globalThis as unknown as Record<string, (o?: object) => unknown>
+        const actions = g.useNimbleActions!({ onResult: (m: string) => said.push(m) }) as {
+          attacks: { value: { roll: () => void }[] }
+        }
+        const { offers } = g.useAllyReroll!() as {
+          offers: { value: { use: () => void }[] }
+        }
+        actions.attacks.value[0]!.roll()
+        expect(said.at(-1)).toContain('miss')
+        offers.value[0]!.use()
+      })
+    } finally {
+      vi.restoreAllMocks()
+    }
+    expect(said.at(-2)).toContain('the 1 rerolled to 2')
+    expect(said.at(-2)).toContain('can’t fail')
+    expect(said.at(-1)).not.toContain('miss')
   })
 })

@@ -103,14 +103,16 @@ export function receiveNimbleAlly(
   switch (e.name) {
     case N.inspiration:
     case N.inspirationAdvantage:
+    case N.inspirationSure:
       holdAllyEffect(sheet, {
         key: 'inspiration',
         from,
         ...(n ? { value: n } : {}),
         ...(e.name === N.inspirationAdvantage ? { adv: true } : {}),
+        ...(e.name === N.inspirationSure ? { sure: true } : {}),
       })
       return {
-        line: `${from} inspired you: reroll a die of an attack or save (keep either)${e.name === N.inspirationAdvantage ? ' with advantage' : ''}${n ? `, +${n} damage on a rerolled attack` : ''}.`,
+        line: `${from} inspired you: reroll a die of an attack or save (keep either)${e.name === N.inspirationAdvantage ? ' with advantage' : ''}${e.name === N.inspirationSure ? '; it can’t fail' : ''}${n ? `, +${n} damage on a rerolled attack` : ''}.`,
       }
     case N.reroll:
       holdAllyEffect(sheet, { key: 'reroll', from })
