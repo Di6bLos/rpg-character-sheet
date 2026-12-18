@@ -65,6 +65,7 @@ const details = computed(() =>
 
 const { claim, resultIn } = useResultOwner()
 const situation = useAttackSituation()
+const { rerollable } = useAllyReroll()
 /** Advantage (-1) or disadvantage (+1) the GM called for the next check; back to normal after it. */
 const checkOdds = ref<string | number>(0)
 const ODDS = [
@@ -84,12 +85,21 @@ function toggleFear() {
 function rollSkill(name: string) {
   if (!canEdit.value) return
   claim(`skill:${name}`, () => {
-    const { message, blocked } = skillCheck(sheet.value, name, {
+    const opts = {
       odds: Number(checkOdds.value),
       frightened: situation.value.includes('Frightened'),
-    })
-    if (message) say(message)
-    if (!blocked) checkOdds.value = 0
+    }
+    let stopped = false
+    rerollable(
+      'skill',
+      () => {
+        const { message, blocked } = skillCheck(sheet.value, name, opts)
+        if (message) say(message)
+        stopped = !!blocked
+      },
+      say,
+    )
+    if (!stopped) checkOdds.value = 0
   })
 }
 
@@ -97,12 +107,21 @@ function rollSkill(name: string) {
 function rollSave(stat: NimbleStat) {
   if (!canEdit.value) return
   claim(`save:${stat}`, () => {
-    const { message, blocked } = saveCheck(sheet.value, stat, {
+    const opts = {
       odds: Number(checkOdds.value),
       frightened: situation.value.includes('Frightened'),
-    })
-    if (message) say(message)
-    if (!blocked) checkOdds.value = 0
+    }
+    let stopped = false
+    rerollable(
+      'save',
+      () => {
+        const { message, blocked } = saveCheck(sheet.value, stat, opts)
+        if (message) say(message)
+        stopped = !!blocked
+      },
+      say,
+    )
+    if (!stopped) checkOdds.value = 0
   })
 }
 
@@ -172,6 +191,7 @@ const skills = computed(() =>
       </section>
     </template>
     <template #vitals>
+      <NimbleAllyEffects @result="say" />
       <NimbleSheetVitals />
       <NimbleSheetResources />
       <NimbleSheetActions limited-only />

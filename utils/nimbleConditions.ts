@@ -1,6 +1,7 @@
 import { spellByName } from '~/data/nimble/spells'
 import type { ConditionEnd, NimbleSheet, NimbleStat } from '~/types/sheets'
 import { swiftFeet, wearsBodyArmor } from '~/utils/nimbleWornArmor'
+import { allyArmor, allySpeed } from '~/utils/nimbleAllyEffects'
 
 export const SPELL_STATUSES = [
   {
@@ -122,7 +123,7 @@ const BOON_STATS: Record<string, { armor?: number; speed?: number; fly?: boolean
  * max action, speed and DEX saves, Dragonform's LVL Armor and fly speed, Flying.
  */
 export function statusStats(
-  sheet: Pick<NimbleSheet, 'conditions' | 'effects'>,
+  sheet: Pick<NimbleSheet, 'conditions' | 'effects' | 'allyEffects'>,
   level = 0,
 ): StatusStats {
   const out: StatusStats = {
@@ -168,21 +169,33 @@ export function statusStats(
     const save = SAVE_ADVANTAGE.exec(text)?.[1] as NimbleStat | undefined
     if (save && !out.saveAdvantage.includes(save)) out.saveAdvantage.push(save)
   }
+  const wall = allyArmor(sheet)
+  if (wall.armor) {
+    out.armor += wall.armor
+    out.armorNotes.push(wall.note)
+  }
+  const move = allySpeed(sheet)
+  if (move.plus) {
+    out.speedPlus += move.plus
+    out.speedNotes.push(move.note)
+  }
+  if (move.fly && out.fly === null) out.fly = 'speed'
   return out
 }
 
 /**
  * A hero's armor as the party and GM see it (roster, cards, hero stats): the saved
- * base plus their spell statuses' armor (Electrocharge, Dragonform).
+ * base plus their spell statuses' armor (Electrocharge, Dragonform) and an ally's Shield Wall.
  */
 export function heroArmor(
   ac: number | undefined,
   conditions: string[] = [],
   level: number | null = 0,
+  allyEffects: NimbleSheet['allyEffects'] = [],
 ): number | undefined {
   return ac === undefined
     ? undefined
-    : ac + statusStats({ conditions, effects: [] }, level ?? 0).armor
+    : ac + statusStats({ conditions, effects: [], allyEffects }, level ?? 0).armor
 }
 
 export interface ConditionMods {

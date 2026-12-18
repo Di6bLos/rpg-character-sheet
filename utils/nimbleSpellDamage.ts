@@ -1,9 +1,10 @@
 import type { SpellDef } from '~/data/nimble/types'
 import type { NimbleSheet, NimbleStat } from '~/types/sheets'
 import {
+  leadDice,
+  leadShape,
   parseDice,
   quietly,
-  rollDie,
   rollNimble,
   showDice,
   sign,
@@ -119,12 +120,14 @@ export function rollSpellDamage(
     }
   }
   const extra = Math.abs(disadvantage)
-  const rolls = quietly(() =>
-    Array.from({ length: expr.count + extra }, () => rollDie(expr.sides, rng)),
-  )
+  const rolls = quietly(() => leadDice(expr.count + extra, expr.sides, rng))
   const order = rolls
     .map((value, index) => ({ value, index }))
     .sort((a, b) => (disadvantage >= 0 ? a.value - b.value : b.value - a.value))
+  leadShape(
+    order.slice(expr.count).map((d) => d.index),
+    -1,
+  )
   const kept = order.slice(0, expr.count).map((d) => d.value)
   const total = kept.reduce((a, b) => a + b, 0) + expr.mod + Math.max(0, rules.bump ?? 0)
   showDice({

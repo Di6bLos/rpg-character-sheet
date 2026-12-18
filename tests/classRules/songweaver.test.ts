@@ -4,6 +4,10 @@ import { spellByName } from '../../data/nimble/spells'
 import { spellDamage } from '../../utils/nimbleSpellDamage'
 import { abilityCounters, endEncounter, fieldRest, rollInitiative } from '../../utils/nimblePlay'
 import { faces, hero, onTurn, play } from './kit'
+import { nimbleAllyCode, parseAllyEffect, receiveNimbleAlly } from '../../utils/allyEffects'
+import { inspirationGifts } from '../../utils/nimbleAllyEffects'
+import { build } from '../../utils/nimbleAutoBuild'
+import { classBySlug } from '../../data/nimble/classes'
 
 const inspiration = (sheet: ReturnType<typeof hero>, level: number) =>
   abilityCounters(sheet, level).find((e) => e.ability.name === 'Songweaver’s Inspiration')!
@@ -148,5 +152,40 @@ describe('Songweaver: pass 2, tracked and usable', () => {
       expect(said.at(-1)).toMatch(/Influence \d+ .* vs DC 10: .* dealing \d+ damage/)
     })
     expect(sheet.actionsSpent).toBe(3)
+  })
+})
+
+describe('Songweaver: pass 3, effects on allies', () => {
+  const ally = () => build(classBySlug('berserker')!)
+  const land = (sheet: ReturnType<typeof ally>, gifts: ReturnType<typeof inspirationGifts>) =>
+    gifts.map((g) =>
+      receiveNimbleAlly(sheet, parseAllyEffect(nimbleAllyCode(g.name, g.value))!, 'Lark'),
+    )
+
+  it('Songweaver’s Inspiration: the ally’s sheet holds a reroll for an attack or save', () => {
+    const target = ally()
+    land(target, inspirationGifts(hero('songweaver', 1)))
+    expect(target.allyEffects).toEqual([{ key: 'inspiration', from: 'Lark' }])
+  })
+
+  it('Heroic Ballad: +WIL damage on the rerolled attack; Unfailing Courage: the reroll has advantage', () => {
+    const singer = hero('songweaver', 7, 'courage', ['Heroic Ballad'])
+    const target = ally()
+    land(target, inspirationGifts(singer))
+    expect(target.allyEffects?.[0]).toMatchObject({ adv: true, value: singer.stats.WIL })
+  })
+
+  it('Fire in my Bones: the target gains 1 action; Inspiring Presence: every ally WIL temp HP', () => {
+    const singer = hero('songweaver', 11, 'courage')
+    const gifts = inspirationGifts(singer)
+    expect(gifts.map((g) => [g.name, g.to])).toEqual([
+      ['Inspiration (advantage)', 'ally'],
+      ['Action', 'ally'],
+      ['Temp HP', 'all'],
+    ])
+    const target = ally()
+    target.inEncounter = true
+    land(target, gifts)
+    expect([target.actionsSpent, target.tempHp]).toEqual([-1, singer.stats.WIL])
   })
 })

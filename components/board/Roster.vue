@@ -131,7 +131,14 @@ function actions(r: RosterEntry) {
           <BattleDownStatus v-if="down(r)" class="dying" :summary="r.summary" />
           <div class="stats">
             <div>
-              <b>{{ heroArmor(r.summary?.ac, r.summary?.conditions, r.character_level) ?? '—' }}</b
+              <b>{{
+                heroArmor(
+                  r.summary?.ac,
+                  r.summary?.conditions,
+                  r.character_level,
+                  r.summary?.allyEffects,
+                ) ?? '—'
+              }}</b
               ><span>AC</span>
             </div>
             <div>
@@ -240,7 +247,14 @@ function actions(r: RosterEntry) {
               >
                 <path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" />
               </svg>
-              <b>{{ heroArmor(r.summary?.ac, r.summary?.conditions, r.character_level) ?? '—' }}</b>
+              <b>{{
+                heroArmor(
+                  r.summary?.ac,
+                  r.summary?.conditions,
+                  r.character_level,
+                  r.summary?.allyEffects,
+                ) ?? '—'
+              }}</b>
               <span class="caps">Armor</span>
             </div>
             <div

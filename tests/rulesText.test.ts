@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { NIMBLE_CLASSES } from '../data/nimble/classes'
 import { SPELLS } from '../data/nimble/spells'
+import { ANCESTRIES } from '../data/nimble/ancestries'
 
 const SOURCES = [
   '../utils/nimblePlay.ts',
@@ -15,6 +16,7 @@ const SOURCES = [
   '../utils/nimbleConditions.ts',
   '../utils/nimbleSpellRules.ts',
   '../utils/nimbleEffects.ts',
+  '../utils/nimbleAllyEffects.ts',
 ]
 
 const texts = [
@@ -27,6 +29,7 @@ const texts = [
     ...cls.pools.flatMap((p) => p.options),
   ]).map((a) => a.desc),
   ...SPELLS.map((s) => s.desc),
+  ...ANCESTRIES.map((a) => a.trait.desc),
 ]
 
 const MESSAGES = new Set(['already used|enter what you rolled'])

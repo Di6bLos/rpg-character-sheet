@@ -1,6 +1,7 @@
 import type { ThemeId } from '~/utils/themes'
 import type {
   Dnd5eAbility,
+  NimbleAllyEffect,
   NimbleSummon,
   Pf2eAttr,
   Pf2eProficiency,
@@ -189,6 +190,8 @@ export interface RosterEntry {
     /** Nimble's summons, or a 5e hero's (which carry their own `combatant` and `ac`). */
     summons?: (NimbleSummon & { combatant?: boolean; ac?: number })[]
     abilityNames?: string[]
+    /** Nimble effects other heroes gave this one (Shield Wall's armor shows in its Armor). */
+    allyEffects?: NimbleAllyEffect[]
     portraitOverride?: string
     backstory?: string
   } | null

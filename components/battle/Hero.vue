@@ -38,6 +38,7 @@ const tiles = computed(() => [
     value: String(armor.value.value),
     title: armor.value.title,
     changed: armor.value.changed,
+    note: armor.value.ally,
   },
   {
     label: 'Speed',
@@ -71,7 +72,16 @@ function stopConcentrating() {
 }
 
 // --- Actions (compact): the turn bar's +1, from the same turn steps ------------------
-const { leftText: actionsText, extraAction } = useTurnSteps({ onResult: useAnnounce() })
+const announce = useAnnounce()
+const { leftText: actionsText, extraAction } = useTurnSteps({ onResult: announce })
+
+// --- Ally effects: their lines go where the board's results go ------------------------
+const result = useBattleResult()
+function allyResult(line: string) {
+  say(line)
+  result.set(line)
+  announce(line)
+}
 
 // --- Stats: a click rolls the save (result bar and party chat) -----------------------
 const checks = useBoardChecks()
@@ -117,12 +127,15 @@ const stats = computed(() =>
       </div>
     </header>
 
+    <NimbleAllyEffects @result="allyResult" />
+
     <BattleHeroHp />
 
     <div class="hero__tiles">
       <div v-for="t in tiles" :key="t.label" class="hero__tile" :title="t.title">
         <b :class="{ 'is-changed': t.changed }">{{ t.value }}</b>
         <span>{{ t.label }}</span>
+        <small v-if="'note' in t && t.note" class="hero__tile-note">{{ t.note }}</small>
       </div>
     </div>
 

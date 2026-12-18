@@ -14,8 +14,10 @@ const props = defineProps<{
   solo: boolean
   /** The newest panel, the one Esc closes. */
   newest: boolean
+  /** An ally's rerolls this roll can take ("Reroll with Lark's Inspiration"). */
+  rerolls?: readonly { label: string; use: () => void }[]
 }>()
-const emit = defineEmits<{ settled: []; close: [] }>()
+const emit = defineEmits<{ settled: []; close: []; reroll: [use: () => void] }>()
 
 const TAGS: Partial<Record<DieRole, string>> = { dropped: 'Dropped', crit: 'Crit' }
 
@@ -170,6 +172,17 @@ onBeforeUnmount(() => {
             >{{ outcome.degree }}</strong
           >
           <p class="panel-roll__detail">{{ outcome.detail }}</p>
+        </div>
+        <div v-if="rerolls?.length" class="panel-roll__rerolls">
+          <button
+            v-for="o in rerolls"
+            :key="o.label"
+            type="button"
+            class="btn btn--sm panel-roll__reroll"
+            @click.stop="emit('reroll', o.use)"
+          >
+            <span aria-hidden="true">⟳</span> {{ o.label }}
+          </button>
         </div>
         <small v-if="solo" class="panel-roll__hint">{{
           roll.from
@@ -441,6 +454,20 @@ onBeforeUnmount(() => {
   font-size: 13px;
   line-height: 1.45;
   color: color-mix(in srgb, #f3ead6 80%, transparent);
+}
+
+.panel-roll__rerolls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.panel-roll__reroll {
+  min-height: 44px;
+  background: var(--die);
+  color: var(--on-die);
+  border-color: transparent;
+  font-weight: 700;
 }
 
 .panel-roll__odds {

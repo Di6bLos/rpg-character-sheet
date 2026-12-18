@@ -888,6 +888,34 @@ export interface NimbleAttack {
   onCrit?: string[]
 }
 
+export type NimbleAllyEffectKey =
+  | 'inspiration'
+  | 'reroll'
+  | 'mandate'
+  | 'courage'
+  | 'shield-wall'
+  | 'move-it'
+  | 'next-action'
+  | 'status'
+
+/** One effect another hero gave this one (`utils/nimbleAllyEffects.ts`). */
+export interface NimbleAllyEffect {
+  key: NimbleAllyEffectKey
+  /** The giver's hero name. */
+  from: string
+  /**
+   * Heroic Ballad's +WIL damage (Inspiration), the Judgment Die's sides (Shining Mandate),
+   * the shield's armor (Shield Wall), the speed (Move it! Move it!), the actions (next turn).
+   */
+  value?: number
+  /** Unfailing Courage: the reroll takes the better of two dice. */
+  adv?: boolean
+  /** Borne upon the Wind: Move it! Move it! also lets the hero fly. */
+  fly?: boolean
+  /** The condition a given status is on the sheet as (Helped, Warded, Flying). */
+  status?: string
+}
+
 export type ConditionEnd = 'turnStart' | 'turnEnd' | 'round' | 'encounter'
 /** PF2e has no New round step (the reaction comes back with your turn), so no round end. */
 export type Pf2eConditionEnd = 'turnStart' | 'turnEnd' | 'encounter'
@@ -1052,6 +1080,13 @@ export interface NimbleSheet extends SheetCommon {
    * A load compares it with the tracker to tell a new fight, or one that ended, from the same.
    */
   gmCombatant?: string
+  /**
+   * What other heroes gave this one through `hero_effects` and it still holds
+   * (`utils/nimbleAllyEffects.ts`): Inspiration's reroll, Shining Mandate's die, Courage!,
+   * Shield Wall's armor, Move it! Move it!, an action for the next turn, and the statuses
+   * (Helped, Warded) with who gave them. Each ends as its own rule says.
+   */
+  allyEffects?: NimbleAllyEffect[]
   effects: {
     condition: string
     source: string

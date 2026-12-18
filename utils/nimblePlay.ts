@@ -5,6 +5,8 @@ import { MAX_SKILL_BONUS, weaponByName } from '~/data/nimble/core'
 import { spellByName } from '~/data/nimble/spells'
 import type { InventoryItem, NimbleAbility, NimbleSheet, NimbleStat } from '~/types/sheets'
 import {
+  leadDice,
+  leadShape,
   quietly,
   rollDice,
   rollDie,
@@ -31,6 +33,13 @@ import {
   statusStats,
 } from '~/utils/nimbleConditions'
 import { armorHit, armorRule, type ArmorContext } from '~/utils/nimbleTargetArmor'
+import {
+  OPTIMISTIC_USED,
+  allyInitiativeAdvantage,
+  expireAllyEffects,
+  spendAllyEffect,
+  takeNextTurnActions,
+} from '~/utils/nimbleAllyEffects'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
 import { swiftFeet, wearsBodyArmor } from '~/utils/nimbleWornArmor'
 import {
@@ -131,7 +140,10 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
   for (const key of Object.keys(sheet.uses))
     if (/@(?:stolen|cooldown|offTurn)$|~ready$/.test(key)) sheet.uses[key] = { used: 0 }
   expireSoulDice(sheet)
-  const expired = expireGrants(sheet) + clearConditionsAt(sheet, 'encounter')
+  const expired =
+    expireGrants(sheet) +
+    clearConditionsAt(sheet, 'encounter') +
+    expireAllyEffects(sheet, 'encounter')
   const r = sheetResource(sheet, level)
   const lost = !!r && (r.kind === 'counter' || r.kind === 'dice') && sheet.resource.count > 0
   if (lost) sheet.resource.count = 0
@@ -148,7 +160,7 @@ export function newRound(sheet: NimbleSheet, level: number): string {
   sheet.turnDone = false
   for (const id of roundCounters(sheet, level)) if (sheet.uses[id]) sheet.uses[id]!.used = 0
   refill(sheet, ['round'])
-  return `New round: per-round uses are back; start your turn when it comes.${clearConditionsAt(sheet, 'round')}`
+  return `New round: per-round uses are back; start your turn when it comes.${clearConditionsAt(sheet, 'round')}${expireAllyEffects(sheet, 'round')}`
 }
 
 /** Extra actions an ally or ability can grant beyond the turn's (Stim Pack, Chorus of Champions…). */
@@ -389,6 +401,12 @@ export function takeDamage(sheet: NimbleSheet, amount: number, level = 0, crit =
     const saved = reprieve
       ? null
       : (spendSaving(sheet, level, ESCAPE_PLAN) ?? spendSaving(sheet, level, COURAGE))
+    const courage = saved || reprieve ? null : spendAllyEffect(sheet, 'courage')
+    if (courage) {
+      sheet.hp = 1
+      const bloodied = bloodiedCharge(sheet, wasBloodied)
+      return `Courage! (${courage.from}): you don’t drop to 0 HP; you are at 1 HP.${ended}${bloodied}${critNotes}`.trim()
+    }
     if (saved) {
       sheet.hp = 1
       const bloodied = bloodiedCharge(sheet, wasBloodied)
@@ -456,9 +474,12 @@ function downed(sheet: NimbleSheet): string {
   return `${hadFocus ? ' Concentration broken.' : ''}${rageEnds ? ' Your Rage ends.' : ''}${lost}`
 }
 
+/** Healing; back at max HP, the Gnome's Optimistic can be given again. */
 export function heal(sheet: NimbleSheet, amount: number): void {
   sheet.hp = Math.max(0, Math.min(sheet.hpMax, sheet.hp + Math.max(0, Math.floor(amount))))
   if (sheet.hp > 0) sheet.dying = false
+  if (sheet.hp >= sheet.hpMax && sheet.uses[OPTIMISTIC_USED]?.used)
+    sheet.uses[OPTIMISTIC_USED] = { used: 0 }
 }
 
 /** Mana a hero can spend right now, temporary mana included. */
@@ -1039,7 +1060,7 @@ export function fieldRest(
 
 /** A Safe Rest restores HP, Hit Dice, mana and limited uses, and heals 1 Wound. */
 export function safeRest(sheet: NimbleSheet, level: number): string {
-  const ended = endEffects(sheet, 'rest')
+  const ended = endEffects(sheet, 'rest') + expireAllyEffects(sheet, 'rest')
   sheet.turnActive = false
   sheet.inEncounter = false
   sheet.turnDone = false
@@ -1159,6 +1180,8 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
   sheet.uses[TURN_TAKEN] = { used: 1 }
   refillTurn(sheet, level, false)
   const stolen = settleStolenAtStart(sheet)
+  const given = takeNextTurnActions(sheet)
+  if (given.actions) gainAction(sheet, given.actions)
   const intensify = sheet.resource.active && hasAbility(sheet, 'Intensifying Fury')
   const enduring = sheet.dying && !sheet.resource.active && hasAbility(sheet, 'Enduring Rage')
   let fury = ''
@@ -1177,9 +1200,10 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
   const ended =
     endEffects(sheet, 'turn') +
     summonsGone(endSummons(sheet, 'turn')) +
-    clearConditionsAt(sheet, 'turnStart')
+    clearConditionsAt(sheet, 'turnStart') +
+    expireAllyEffects(sheet, 'turnStart')
   const n = actionsLeft(sheet)
-  return `Your turn: ${n} action${n === 1 ? '' : 's'}.${stolen}${dazed}${fury}${casting}${charge}${ended}`
+  return `Your turn: ${n} action${n === 1 ? '' : 's'}.${given.note}${stolen}${dazed}${fury}${casting}${charge}${ended}`
 }
 
 export function endTurn(sheet: NimbleSheet, level: number): string {
@@ -2005,9 +2029,10 @@ export function initiativeRoll(
         a.desc,
       ),
   )
+  const moveIt = allyInitiativeAdvantage(sheet)
   // Poisoned: "Disadvantage on rolls" (Core p. 6), Initiative included; it cancels advantage.
   const poisoned = sheet.conditions.includes('Poisoned')
-  const odds = (advantage ? -1 : 0) + (poisoned ? 1 : 0)
+  const odds = (advantage || moveIt ? -1 : 0) + (poisoned ? 1 : 0)
   const armored = wearsBodyArmor(sheet) ? swiftFeet(sheet, level).initiative : 0
   const mod = sheet.initMod - armored
   const entered = initiative !== undefined && Number.isFinite(initiative)
@@ -2833,9 +2858,13 @@ function d20Check(
       message: `${label}: roll a d20 ${sign(bonus)}${how} yourself. A 1 always fails, a 20 always ${win === 'saves' ? 'saves' : 'succeeds'}.${help}`,
       total: null,
     }
-  const d20s = quietly(() => Array.from({ length: 1 + steps }, () => rollDie(20, rng)))
+  const d20s = quietly(() => leadDice(1 + steps, 20, rng))
   const natural = odds > 0 ? Math.min(...d20s) : Math.max(...d20s)
   const keptAt = d20s.indexOf(natural)
+  leadShape(
+    d20s.map((_, i) => i).filter((i) => i !== keptAt),
+    -1,
+  )
   const total = natural + bonus
   const always =
     natural === 20

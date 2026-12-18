@@ -47,6 +47,7 @@ export function useBoardChecks() {
   const pf2e = draft.value.system === 'pf2e'
   const auth = useAuthStore()
   const situation = nimble ? useAttackSituation() : null
+  const reroll = nimble ? useAllyReroll() : null
 
   function report(message: string) {
     if (!message) return
@@ -154,13 +155,19 @@ export function useBoardChecks() {
   function roll(check: BoardCheck, odds = 0) {
     if (!canEdit.value) return
     if (nimble) {
-      const s = nimbleSheet()
       const opts = { odds, frightened: !!situation?.value.includes('Frightened') }
-      const out =
-        check.kind === 'save'
-          ? saveCheck(s, check.name as NimbleStat, opts)
-          : skillCheck(s, check.name, opts)
-      report(out.message)
+      reroll!.rerollable(
+        check.kind,
+        () => {
+          const s = nimbleSheet()
+          const out =
+            check.kind === 'save'
+              ? saveCheck(s, check.name as NimbleStat, opts)
+              : skillCheck(s, check.name, opts)
+          report(out.message)
+        },
+        report,
+      )
       return
     }
     if (pf2e) {

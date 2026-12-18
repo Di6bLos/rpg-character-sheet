@@ -34,6 +34,7 @@ import {
   armorRule,
   ignoresArmor,
 } from '~/utils/nimbleTargetArmor'
+import { spendAllyEffect } from '~/utils/nimbleAllyEffects'
 import {
   spiritDie,
   summonStats,
@@ -188,6 +189,29 @@ function withMoreDice(dmg: string, extra: RegExpExecArray): string {
   return `${dmg} +${count}d${sides}`
 }
 
+/** The next attack roll's carried changes (a free attack's odds, Rampage's roll…), none set. */
+export const NO_NEXT_ATTACK = {
+  flat: 0,
+  clean: false,
+  note: '',
+  ignoreArmor: '',
+  advantage: 0,
+  primaryPlus: 0,
+  noMiss: false,
+  unrushed: false,
+  crit: false,
+  charged: false,
+  markTimes: 1,
+  times: 1,
+  onHit: [] as string[],
+  /** Rampage: the dice total this attack takes instead of rolling. */
+  reuse: 0,
+  /** A 2nd creature the hit also lands on (Multishot), said with the damage. */
+  alsoHits: '',
+  /** Damage added after armor (Torment's Lay on Hands points). */
+  pure: 0,
+}
+
 export function useNimbleActions(options: NimbleResultOptions = {}) {
   const { draft, canEdit, say } = useSheet<NimbleSheet>()
   const sheet = computed(() => draft.value.sheet)
@@ -202,28 +226,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   const hasMark = computed(() =>
     sheet.value.abilities.some((a) => /\bmarked as your quarry\b.*\+LVL damage/.test(a.desc)),
   )
-  const NO_NEXT = {
-    flat: 0,
-    clean: false,
-    note: '',
-    ignoreArmor: '',
-    advantage: 0,
-    primaryPlus: 0,
-    noMiss: false,
-    unrushed: false,
-    crit: false,
-    charged: false,
-    markTimes: 1,
-    times: 1,
-    onHit: [] as string[],
-    /** Rampage: the dice total this attack takes instead of rolling. */
-    reuse: 0,
-    /** A 2nd creature the hit also lands on (Multishot), said with the damage. */
-    alsoHits: '',
-    /** Damage added after armor (Torment's Lay on Hands points). */
-    pure: 0,
-  }
-  const nextAttack = useState(`nimble-next-attack-${draft.value.id}`, () => ({ ...NO_NEXT }))
+  const nextAttack = useState(`nimble-next-attack-${draft.value.id}`, () => ({ ...NO_NEXT_ATTACK }))
   const zealMax = computed(() => zealotMax(sheet.value))
   const zealot = computed(() => Math.min(zeal.value, zealMax.value))
   /** Blessed Aim: Zealot mana spent on lowering the target's armor a step each (not +5 radiant). */
@@ -235,6 +238,9 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   const situation = useAttackSituation()
   const target = useAttackTarget()
   const attackOdds = useAttackOdds()
+  const { rerollable } = useAllyReroll()
+  /** Heroic Ballad: +WIL damage on the attack an ally's Inspiration rerolled (set before the replay). */
+  let balladDamage = 0
 
   /**
    * An attack takes the target's Condemn advantage; outside combat the Disadvantage
@@ -309,7 +315,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         opportunity.value = false
         situation.value = []
         attackOdds.value = { disadvantage: 0, advantage: 0 }
-        nextAttack.value = { ...NO_NEXT }
+        nextAttack.value = { ...NO_NEXT_ATTACK }
         critReady.value = {}
       }
       // Sunder Armor lasts until your next turn; so does a Hampered set by a spell's Slowed.
@@ -534,7 +540,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const burning = has(/\bDouble any fire damage you deal\b/) ? 'fire' : ''
       const charged = !!next.charged
       const finish = (miss: boolean, crit: boolean) => {
-        nextAttack.value = { ...NO_NEXT }
+        nextAttack.value = { ...NO_NEXT_ATTACK }
         spendNullify(sheet.value)
         if (has(/\bGain advantage on the first attack you make each encounter\b/))
           sheet.value.uses['Ambusher@encounter'] = { used: 1 }
@@ -658,221 +664,244 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                   : noActions.value
                     ? 'No actions left'
                     : '',
-        roll: () => {
-          if (!canEdit.value) return
-          const onTurn = sheet.value.turnActive && !oa
-          if (cond.value.incapacitated)
-            return report(`${w.name}: you are ${cond.value.incapacitated} and can’t act.`)
-          if (meleeOnly) return report(`${w.name}: an opportunity attack has to be a melee attack.`)
-          if (roundUsed) return report(`${w.name}: once per round.`)
-          if (offTurn.value && prepaid.value === 0)
-            return report(
-              `${w.name}: not your turn. Start your turn to attack (reactions still work).`,
-            )
-          if (noActions.value && prepaid.value === 0) return report(NO_ACTIONS)
-          if (perRound) sheet.value.uses[perRound] = { used: 1 }
-          if (sheet.value.ownDice) {
-            const notes: string[] = []
-            if (powered && readied.value > 0) {
-              const n = Math.min(readied.value, res.count)
-              res.count -= n
-              ready.value = 0
-              notes.push(
-                `spent ${n} ${r?.diceName} ${n === 1 ? 'Die' : 'Dice'}, add ${n}d${die}; mishap if any die rolls ${n} or less`,
-              )
-            }
-            if (judged) notes.push(`${expendJudgment(sheet.value)} Add it on a hit`)
-            if (fury) notes.push(`add ${fury} Fury`)
-            if (flat) notes.push(`add ${flat}`)
-            if (situational.length) notes.push(situational.join(', '))
-            if (zealDamage) {
-              const n = zealot.value
-              spendMana(sheet.value, n)
-              zeal.value = 0
-              aim.value = 0
-              notes.push(
-                `Zealot: spent ${n} mana; on a hit add +${zealDamage} radiant${aimed ? `; Blessed Aim: treat its armor ${aimed} step${aimed === 1 ? '' : 's'} lighter` : ''}`,
-              )
-            }
-            if (thrown) {
-              thrownDice.value = { ...thrownDice.value, [base.name]: false }
-              notes.push(
-                'Trickshot: on a hit it ricochets to another creature within 2 spaces for half the damage',
-              )
-            }
-            if (w.melee && assistOn.value && assistDice.value)
-              notes.push(`Assist Me, My Friend!: add your spirit's ${assistDice.value}`)
-            if (w.melee && sheet.value.inEncounter)
-              sheet.value.uses['Assist Me@round'] = { used: 1 }
-            assistOn.value = false
-            if (w.onHit?.length) notes.push(`on a hit, add ${w.onHit.join(' + ')}`)
-            if (w.onCrit?.length) notes.push(`on a crit, add ${w.onCrit.join(' + ')}`)
-            if (enchant?.smoldering)
-              notes.push(`on a crit, press It crit: the target is Smoldering (${enchant.spell})`)
-            if (sneak)
-              notes.push(`on a crit, add ${r?.roll}d${r?.die} Sneak Attack and mark it used`)
-            const vicious = viciousOpportunist(
-              sheet.value,
-              draft.value.level,
-              w,
-              !!target.value.distracted || !!target.value.exploited,
-            )
-            if (vicious) {
-              spendVicious(sheet.value, vicious)
-              notes.push(
-                'on a hit, Vicious Opportunist sets the Primary Die to its max: a crit (press It crit)',
-              )
-            }
-            if (deathbringer(sheet.value, w.melee, !!target.value.bloodied)) {
-              spendDeathbringer(sheet.value)
-              notes.push('Deathbringer’s Touch: this attack is an automatic critical hit')
-            }
-            if (sureHits(sheet.value))
-              notes.push('this round a 1 doesn’t miss and you crit on 1 below the max')
-            if (slash) notes.push('a 1 doesn’t miss this unarmored target (Slashing Mastery)')
-            if (mastery.bludgeoning && target.value.armor === 'heavy')
-              notes.push(
-                'on a Primary Die of 7 or more, ignore its Heavy armor (Bludgeoning Mastery)',
-              )
-            const ended = endEffects(sheet.value, 'attack')
-            finish(false, false)
-            spendAttackAction()
-            if (onTurn) sheet.value.rushed += 1
-            else feedRage(sheet.value)
-            critReady.value = { ...critReady.value, [`w:${w.name}`]: 1 }
-            const rush =
-              odds > 0 ? ` with ${odds}× disadvantage` : odds < 0 ? ` with ${-odds}× advantage` : ''
-            return report(
-              `${w.name}: attack made; roll ${w.flat !== undefined ? `${w.dmg} to hit, ${w.flat} damage` : w.dmg}${rush} yourself.${notes.length ? ` ${notes.join('. ')}.` : ''}${armorRule(armor)}${ended}${extraOn ? ` Each 1 you roll pushes you back 1 space and knocks you Prone.${recoil([])}` : ''}`,
-            )
-          }
-          const expr = parseDice(w.dmg)
-          if (!expr) return say(`${w.name}: “${w.dmg}” isn’t a dice expression like 1d12+3`)
-          const vicious = viciousOpportunist(
-            sheet.value,
-            draft.value.level,
-            w,
-            !!target.value.distracted || !!target.value.exploited,
-          )
-          const sure = sureHits(sheet.value)
-          const doom = deathbringer(sheet.value, w.melee, !!target.value.bloodied)
-          const result: NimbleRoll = next.reuse
-            ? {
-                miss: false,
-                crit: false,
-                total: next.reuse + expr.mod,
-                bonus: 0,
-                dice: [next.reuse],
+        roll: () =>
+          rerollable(
+            'attack',
+            () => {
+              if (!canEdit.value) return
+              const onTurn = sheet.value.turnActive && !oa
+              if (cond.value.incapacitated)
+                return report(`${w.name}: you are ${cond.value.incapacitated} and can’t act.`)
+              if (meleeOnly)
+                return report(`${w.name}: an opportunity attack has to be a melee attack.`)
+              if (roundUsed) return report(`${w.name}: once per round.`)
+              if (offTurn.value && prepaid.value === 0)
+                return report(
+                  `${w.name}: not your turn. Start your turn to attack (reactions still work).`,
+                )
+              if (noActions.value && prepaid.value === 0) return report(NO_ACTIONS)
+              if (perRound) sheet.value.uses[perRound] = { used: 1 }
+              if (sheet.value.ownDice) {
+                const notes: string[] = []
+                if (powered && readied.value > 0) {
+                  const n = Math.min(readied.value, res.count)
+                  res.count -= n
+                  ready.value = 0
+                  notes.push(
+                    `spent ${n} ${r?.diceName} ${n === 1 ? 'Die' : 'Dice'}, add ${n}d${die}; mishap if any die rolls ${n} or less`,
+                  )
+                }
+                if (judged) notes.push(`${expendJudgment(sheet.value)} Add it on a hit`)
+                if (fury) notes.push(`add ${fury} Fury`)
+                if (flat) notes.push(`add ${flat}`)
+                if (situational.length) notes.push(situational.join(', '))
+                if (zealDamage) {
+                  const n = zealot.value
+                  spendMana(sheet.value, n)
+                  zeal.value = 0
+                  aim.value = 0
+                  notes.push(
+                    `Zealot: spent ${n} mana; on a hit add +${zealDamage} radiant${aimed ? `; Blessed Aim: treat its armor ${aimed} step${aimed === 1 ? '' : 's'} lighter` : ''}`,
+                  )
+                }
+                if (thrown) {
+                  thrownDice.value = { ...thrownDice.value, [base.name]: false }
+                  notes.push(
+                    'Trickshot: on a hit it ricochets to another creature within 2 spaces for half the damage',
+                  )
+                }
+                if (w.melee && assistOn.value && assistDice.value)
+                  notes.push(`Assist Me, My Friend!: add your spirit's ${assistDice.value}`)
+                if (w.melee && sheet.value.inEncounter)
+                  sheet.value.uses['Assist Me@round'] = { used: 1 }
+                assistOn.value = false
+                if (w.onHit?.length) notes.push(`on a hit, add ${w.onHit.join(' + ')}`)
+                const mandate = spendAllyEffect(sheet.value, 'mandate')
+                if (mandate)
+                  notes.push(
+                    `${mandate.from}’s Shining Mandate: roll a d${mandate.value ?? 6} and add it on a hit`,
+                  )
+                if (w.onCrit?.length) notes.push(`on a crit, add ${w.onCrit.join(' + ')}`)
+                if (enchant?.smoldering)
+                  notes.push(
+                    `on a crit, press It crit: the target is Smoldering (${enchant.spell})`,
+                  )
+                if (sneak)
+                  notes.push(`on a crit, add ${r?.roll}d${r?.die} Sneak Attack and mark it used`)
+                const vicious = viciousOpportunist(
+                  sheet.value,
+                  draft.value.level,
+                  w,
+                  !!target.value.distracted || !!target.value.exploited,
+                )
+                if (vicious) {
+                  spendVicious(sheet.value, vicious)
+                  notes.push(
+                    'on a hit, Vicious Opportunist sets the Primary Die to its max: a crit (press It crit)',
+                  )
+                }
+                if (deathbringer(sheet.value, w.melee, !!target.value.bloodied)) {
+                  spendDeathbringer(sheet.value)
+                  notes.push('Deathbringer’s Touch: this attack is an automatic critical hit')
+                }
+                if (sureHits(sheet.value))
+                  notes.push('this round a 1 doesn’t miss and you crit on 1 below the max')
+                if (slash) notes.push('a 1 doesn’t miss this unarmored target (Slashing Mastery)')
+                if (mastery.bludgeoning && target.value.armor === 'heavy')
+                  notes.push(
+                    'on a Primary Die of 7 or more, ignore its Heavy armor (Bludgeoning Mastery)',
+                  )
+                const ended = endEffects(sheet.value, 'attack')
+                finish(false, false)
+                spendAttackAction()
+                if (onTurn) sheet.value.rushed += 1
+                else feedRage(sheet.value)
+                critReady.value = { ...critReady.value, [`w:${w.name}`]: 1 }
+                const rush =
+                  odds > 0
+                    ? ` with ${odds}× disadvantage`
+                    : odds < 0
+                      ? ` with ${-odds}× advantage`
+                      : ''
+                return report(
+                  `${w.name}: attack made; roll ${w.flat !== undefined ? `${w.dmg} to hit, ${w.flat} damage` : w.dmg}${rush} yourself.${notes.length ? ` ${notes.join('. ')}.` : ''}${armorRule(armor)}${ended}${extraOn ? ` Each 1 you roll pushes you back 1 space and knocks you Prone.${recoil([])}` : ''}`,
+                )
               }
-            : rollNimble(expr, null, Math.random, odds, {
-                primaryMax: !!vicious || !!next.crit || doom,
-                noMiss: sure || slash || !!next.noMiss || !!next.crit || doom,
-                critRange: sure ? 1 : 0,
-                primaryPlus: (next.primaryPlus ?? 0) + (unerring ? 1 : 0),
-              })
-          if (!next.reuse && !result.miss) keepRampageRoll(sheet.value, result.total - expr.mod)
-          const viciousNote =
-            (vicious && !result.miss ? spendVicious(sheet.value, vicious) : '') +
-            (doom ? spendDeathbringer(sheet.value) : '')
-          if (w.flat !== undefined && !result.miss) result.total = w.flat
-          if (fury && !result.miss) {
-            result.total += fury
-            result.bonus = fury
-          }
-          const assisting = w.melee && assistOn.value ? assistDice.value : ''
-          const charged = w.name === 'Thunderfang' ? Math.min(charge.value, chargeMax.value) : 0
-          if (charged) {
-            spendMana(sheet.value, charged)
-            charge.value = 0
-          }
-          const overload =
-            charged && result.miss
-              ? (() => {
-                  const back = rollRiders([`${charged}d8 lightning`])
-                  return ` Supercharge: spent ${charged} mana; the miss strikes you for ${back.total} lightning. ${takeDamage(sheet.value, back.total, draft.value.level)}`.trimEnd()
-                })()
-              : charged
-                ? ` Supercharge: spent ${charged} mana.`
-                : ''
-          if (w.melee && sheet.value.inEncounter) sheet.value.uses['Assist Me@round'] = { used: 1 }
-          assistOn.value = false
-          const riders = result.miss
-            ? { total: 0, note: '' }
-            : rollRiders(
-                [
-                  ...(assisting ? [`${assisting} spirit`] : []),
-                  ...(charged ? [`${charged}d8 lightning`] : []),
-                  ...(w.onHit ?? []),
-                  ...(next.onHit ?? []),
-                  ...(result.crit ? (w.onCrit ?? []) : []),
-                ],
-                Math.random,
-                burning,
+              const expr = parseDice(w.dmg)
+              if (!expr) return say(`${w.name}: “${w.dmg}” isn’t a dice expression like 1d12+3`)
+              const vicious = viciousOpportunist(
+                sheet.value,
+                draft.value.level,
+                w,
+                !!target.value.distracted || !!target.value.exploited,
               )
-          result.total += riders.total
-          let zealNote = ''
-          if (zealDamage) {
-            const n = zealot.value
-            spendMana(sheet.value, n)
-            zeal.value = 0
-            aim.value = 0
-            zealNote = ` Zealot: spent ${n} mana${result.miss || !zealDamage ? '' : `, +${zealDamage} radiant`}${aimed ? `, Blessed Aim: the target's armor ${aimed} step${aimed === 1 ? '' : 's'} lighter` : ''}.`
-            if (!result.miss) result.total += zealDamage
-          }
-          if (result.miss) noteMiss(sheet.value)
-          else result.total += flat
-          if (!result.miss && (next.times ?? 1) > 1) result.total *= next.times
-          const extra = resourceOnAttack(sheet.value, draft.value.level, w, result, ready.value)
-          if (poweredBy(resource.value, w.props)) ready.value = 0
-          const form = afterEffectAttack(sheet.value, draft.value.level, w.name, result)
-          result.total += form.extra
-          const after =
-            form.note +
-            afterSummonedAttack(sheet.value, draft.value.level, w.name, result) +
-            endEffects(sheet.value, 'attack')
-          const dying = dyingAttackSave(sheet.value)
-            ? ' Dying: DC 10 STR save or take 1 Wound.'
-            : ''
-          const triggers = finish(result.miss, result.crit)
-          const mods = (w.flat ?? expr.mod) + flat + zealDamage
-          const crush =
-            mastery.bludgeoning && target.value.armor === 'heavy' && (result.dice[0] ?? 0) >= 7
-          const hit = armorHit(
-            result.total + extra.extra,
-            mods,
-            crush ? { ...armor, ignore: 'Bludgeoning Mastery' } : armor,
-            result.crit,
-          )
-          const hints = situational.length ? ` (${situational.join(', ')})` : ''
-          if (thrown) thrownDice.value = { ...thrownDice.value, [base.name]: false }
-          const harrow =
-            w.name === 'Bonescythe' &&
-            !result.miss &&
-            sheet.value.abilities.some((a) => abilityBaseName(a.name) === 'Grim Harrow')
-              ? ` Grim Harrow: divide the dice (${result.dice.join(', ')}, each +${sheet.value.stats.DEX} necrotic) among adjacent targets within Reach.`
-              : ''
-          const pure = !result.miss ? (next.pure ?? 0) : 0
-          if (pure) hit.damage += pure
-          const pureNote = pure ? ` (+${pure} Torment, ignoring armor)` : ''
-          const second = next.alsoHits && !result.miss ? ` ${next.alsoHits} ${hit.damage}.` : ''
-          const ricochet =
-            thrown && !result.miss
-              ? ` Trickshot: it ricochets to another creature within 2 spaces for ${Math.floor(hit.damage / 2)}; the dagger returns at the end of your turn.`
-              : ''
-          const message = result.miss
-            ? `${w.name}: miss (first die rolled a 1)${hints}.${overload}${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
-            : `${w.name}: ${hit.damage} damage${pureNote}${hit.note}${riders.note}${result.crit ? ' · critical' : ''}${
-                result.bonus
-                  ? ` (incl. ${result.bonus} ${resource.value?.diceName.toLowerCase() || 'bonus'})`
+              const sure = sureHits(sheet.value)
+              const doom = deathbringer(sheet.value, w.melee, !!target.value.bloodied)
+              const result: NimbleRoll = next.reuse
+                ? {
+                    miss: false,
+                    crit: false,
+                    total: next.reuse + expr.mod,
+                    bonus: 0,
+                    dice: [next.reuse],
+                  }
+                : rollNimble(expr, null, Math.random, odds, {
+                    primaryMax: !!vicious || !!next.crit || doom,
+                    noMiss: sure || slash || !!next.noMiss || !!next.crit || doom,
+                    critRange: sure ? 1 : 0,
+                    primaryPlus: (next.primaryPlus ?? 0) + (unerring ? 1 : 0),
+                  })
+              if (!next.reuse && !result.miss) keepRampageRoll(sheet.value, result.total - expr.mod)
+              const viciousNote =
+                (vicious && !result.miss ? spendVicious(sheet.value, vicious) : '') +
+                (doom ? spendDeathbringer(sheet.value) : '')
+              if (w.flat !== undefined && !result.miss) result.total = w.flat
+              if (fury && !result.miss) {
+                result.total += fury
+                result.bonus = fury
+              }
+              const assisting = w.melee && assistOn.value ? assistDice.value : ''
+              const charged = w.name === 'Thunderfang' ? Math.min(charge.value, chargeMax.value) : 0
+              if (charged) {
+                spendMana(sheet.value, charged)
+                charge.value = 0
+              }
+              const overload =
+                charged && result.miss
+                  ? (() => {
+                      const back = rollRiders([`${charged}d8 lightning`])
+                      return ` Supercharge: spent ${charged} mana; the miss strikes you for ${back.total} lightning. ${takeDamage(sheet.value, back.total, draft.value.level)}`.trimEnd()
+                    })()
+                  : charged
+                    ? ` Supercharge: spent ${charged} mana.`
+                    : ''
+              if (w.melee && sheet.value.inEncounter)
+                sheet.value.uses['Assist Me@round'] = { used: 1 }
+              assistOn.value = false
+              const mandate = spendAllyEffect(sheet.value, 'mandate')
+              const ballad = result.miss ? 0 : balladDamage
+              balladDamage = 0
+              const riders = result.miss
+                ? { total: 0, note: '' }
+                : rollRiders(
+                    [
+                      ...(assisting ? [`${assisting} spirit`] : []),
+                      ...(charged ? [`${charged}d8 lightning`] : []),
+                      ...(w.onHit ?? []),
+                      ...(next.onHit ?? []),
+                      ...(mandate ? [`1d${mandate.value ?? 6} Shining Mandate`] : []),
+                      ...(result.crit ? (w.onCrit ?? []) : []),
+                    ],
+                    Math.random,
+                    burning,
+                  )
+              result.total += riders.total
+              let zealNote = ''
+              if (zealDamage) {
+                const n = zealot.value
+                spendMana(sheet.value, n)
+                zeal.value = 0
+                aim.value = 0
+                zealNote = ` Zealot: spent ${n} mana${result.miss || !zealDamage ? '' : `, +${zealDamage} radiant`}${aimed ? `, Blessed Aim: the target's armor ${aimed} step${aimed === 1 ? '' : 's'} lighter` : ''}.`
+                if (!result.miss) result.total += zealDamage
+              }
+              if (result.miss) noteMiss(sheet.value)
+              else result.total += flat + ballad
+              if (!result.miss && (next.times ?? 1) > 1) result.total *= next.times
+              const extra = resourceOnAttack(sheet.value, draft.value.level, w, result, ready.value)
+              if (poweredBy(resource.value, w.props)) ready.value = 0
+              const form = afterEffectAttack(sheet.value, draft.value.level, w.name, result)
+              result.total += form.extra
+              const after =
+                form.note +
+                afterSummonedAttack(sheet.value, draft.value.level, w.name, result) +
+                endEffects(sheet.value, 'attack')
+              const dying = dyingAttackSave(sheet.value)
+                ? ' Dying: DC 10 STR save or take 1 Wound.'
+                : ''
+              const triggers = finish(result.miss, result.crit)
+              const mods = (w.flat ?? expr.mod) + flat + ballad + zealDamage
+              const crush =
+                mastery.bludgeoning && target.value.armor === 'heavy' && (result.dice[0] ?? 0) >= 7
+              const hit = armorHit(
+                result.total + extra.extra,
+                mods,
+                crush ? { ...armor, ignore: 'Bludgeoning Mastery' } : armor,
+                result.crit,
+              )
+              const hints = situational.length ? ` (${situational.join(', ')})` : ''
+              if (thrown) thrownDice.value = { ...thrownDice.value, [base.name]: false }
+              const harrow =
+                w.name === 'Bonescythe' &&
+                !result.miss &&
+                sheet.value.abilities.some((a) => abilityBaseName(a.name) === 'Grim Harrow')
+                  ? ` Grim Harrow: divide the dice (${result.dice.join(', ')}, each +${sheet.value.stats.DEX} necrotic) among adjacent targets within Reach.`
                   : ''
-              }${hints}.${overload}${viciousNote}${zealNote}${extra.note}${ricochet}${second}${harrow}${after}${triggers}${dying}${recoil(result.dice)}`
-          // The tray's total: every bonus, the crit, armor and vulnerability, not just the dice.
-          showOutcome({ label: w.name, total: result.miss ? 0 : hit.damage, detail: message })
-          report(message)
-          spendAttackAction()
-          if (onTurn) sheet.value.rushed += 1
-          else feedRage(sheet.value)
-        },
+              const pure = !result.miss ? (next.pure ?? 0) : 0
+              if (pure) hit.damage += pure
+              const pureNote = pure ? ` (+${pure} Torment, ignoring armor)` : ''
+              const second = next.alsoHits && !result.miss ? ` ${next.alsoHits} ${hit.damage}.` : ''
+              const ricochet =
+                thrown && !result.miss
+                  ? ` Trickshot: it ricochets to another creature within 2 spaces for ${Math.floor(hit.damage / 2)}; the dagger returns at the end of your turn.`
+                  : ''
+              const message = result.miss
+                ? `${w.name}: miss (first die rolled a 1)${hints}.${overload}${zealNote}${extra.note}${after}${triggers}${dying}${recoil(result.dice)}`
+                : `${w.name}: ${hit.damage} damage${pureNote}${hit.note}${riders.note}${result.crit ? ' · critical' : ''}${
+                    result.bonus
+                      ? ` (incl. ${result.bonus} ${resource.value?.diceName.toLowerCase() || 'bonus'})`
+                      : ''
+                  }${hints}.${overload}${viciousNote}${zealNote}${extra.note}${ricochet}${second}${harrow}${after}${triggers}${dying}${recoil(result.dice)}`
+              // The tray's total: every bonus, the crit, armor and vulnerability, not just the dice.
+              showOutcome({ label: w.name, total: result.miss ? 0 : hit.damage, detail: message })
+              report(message)
+              spendAttackAction()
+              if (onTurn) sheet.value.rushed += 1
+              else feedRage(sheet.value)
+            },
+            report,
+            (n) => (balladDamage = n),
+          ),
       }
     }),
   )
@@ -1457,7 +1486,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       .join('')
     if (die) notes.push(`+${die} ${withering?.name}`)
     nextAttack.value = {
-      ...NO_NEXT,
+      ...NO_NEXT_ATTACK,
       flat: (armor.length ? armorNow(sheet.value, draft.value.level).value : 0) + die,
       clean: clean.length > 0,
       advantage: favored.length ? 1 : 0,

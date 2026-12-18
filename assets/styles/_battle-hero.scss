@@ -66,6 +66,13 @@
   }
 }
 
+.hero__tile-note {
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+  color: color-mix(in srgb, var(--accent-text) 60%, var(--page-text));
+}
+
 .is-changed {
   // The readable accent (the ink variant inside a panel), pulled toward the text colour
   // so it stays at AA on inset and tinted tiles too.
