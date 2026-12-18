@@ -23,6 +23,7 @@ import {
   eagerMoveWhy,
   drinkPotion,
   moveAction,
+  moveWhy,
   potionDice,
   potions,
   nimbleSpeed,
@@ -118,7 +119,7 @@ export function useTrackedTiles(
       actions: 1,
       detail: `Up to ${nimbleSpeed(s)} spaces · moved ${spacesMoved(s)}`,
       desc: 'Move up to your speed (Core p. 12). Spaces moved this turn feed abilities that need movement.',
-      unavailable: waiting.value ? 'Not your turn' : '',
+      unavailable: waiting.value ? 'Not your turn' : moveWhy(s),
       use: run('Move', () => moveAction(s)),
       ...speedUps(),
     })

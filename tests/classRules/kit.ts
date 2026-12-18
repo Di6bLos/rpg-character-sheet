@@ -44,6 +44,7 @@ export function play<T>(
   level: number,
   fn: (t: {
     tile: (name: string) => BattleTile | undefined
+    board: BattleTile[]
     actions: Actions
     spells: Spells
     said: string[]
@@ -57,6 +58,7 @@ export function play<T>(
     const spells = g.useNimbleSpells!({ onResult }) as Spells
     return fn({
       tile: (name) => board.actions.value.find((x) => x.name === name),
+      board: board.actions.value,
       actions,
       spells,
       said,

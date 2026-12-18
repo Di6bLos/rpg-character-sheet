@@ -86,8 +86,12 @@ function sheetPlays(sheet: NimbleSheet): Play[] {
   for (const a of nimble.attackAbilities.value) add(a.name, 'attack ability')
   for (const a of nimble.abilities.value.filter((x) => !x.linked && !x.companion))
     for (const c of a.counters) add(c.name || a.name, 'limited use')
-  for (const o of nimble.linkedOptions.value) add(o.name, 'resource option', ['pool'])
-  for (const o of nimble.companionOptions.value) add(o.name, 'companion option', ['pool'])
+  const attacked = (name: string) =>
+    summons.summonAttacks.value.some((a) => a.name.endsWith(`: ${name}`))
+  for (const o of nimble.linkedOptions.value)
+    if (!attacked(o.name)) add(o.name, 'resource option', ['pool'])
+  for (const o of nimble.companionOptions.value)
+    if (!attacked(o.name)) add(o.name, 'companion option', ['pool'])
   const attackMoves = new Set(nimble.attackAbilities.value.map((a) => a.name))
   for (const m of nimble.resource.value?.moves ?? [])
     add(

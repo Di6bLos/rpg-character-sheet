@@ -148,3 +148,28 @@ describe('an ally’s reroll on the receiving sheet', () => {
     })
   })
 })
+
+describe('a status given to allies ends with the caster’s Concentration (pass 3)', () => {
+  it('Warding Bond: the caster’s Concentration ends, every seated ally is told; only the warded one drops it', async () => {
+    const sheet = onTurn(hero('oathsworn', 6), 6)
+    sheet.concentration = 'Warding Bond'
+    await board(sheet, 6)
+    const live = g.useSheet!() as { draft: { value: { sheet: { concentration: string } } } }
+    live.draft.value.sheet.concentration = ''
+    await nextTick()
+    await settle()
+    expect(inserted.map((r) => [r.character_id, r.effect])).toEqual([
+      ['bram', 'ally:nimble:Ends Warded'],
+      ['wren', 'ally:nimble:Ends Warded'],
+    ])
+
+    const bram = hero('berserker', 6)
+    receiveNimbleAlly(bram, parseAllyEffect(nimbleAllyCode('Warded'))!, 'Thorne')
+    receiveNimbleAlly(bram, parseAllyEffect(nimbleAllyCode('Ends Warded'))!, 'Someone else')
+    expect(bram.conditions).toContain('Warded')
+    const line = receiveNimbleAlly(bram, parseAllyEffect(inserted[0]!.effect)!, 'Thorne').line
+    expect(line).toContain('no longer Warded')
+    expect(bram.conditions).not.toContain('Warded')
+    expect(bram.allyEffects).toEqual([])
+  })
+})

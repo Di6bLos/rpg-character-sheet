@@ -127,6 +127,11 @@ export function turnUsed(sheet: NimbleSheet, key: string): boolean {
 
 /** The battle is over: Rage, combat-only charges and minions that abandon you end. */
 export function endEncounter(sheet: NimbleSheet, level: number): string {
+  const { spell, actions, at } = sheet.casting
+  const cast =
+    spell && actions > 0
+      ? ` With no turns left, ${spell} takes effect.${finishCasting(sheet, spell, level, at)}`
+      : ''
   sheet.inEncounter = false
   sheet.turnActive = false
   sheet.turnDone = false
@@ -140,9 +145,17 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
   for (const key of Object.keys(sheet.uses))
     if (/@(?:stolen|cooldown|offTurn)$|~ready$/.test(key)) sheet.uses[key] = { used: 0 }
   expireSoulDice(sheet)
+  for (const e of sheet.effects) delete e.skip
+  const lapsed = (['encounter', 'turn', 'turnEnd'] as const).map((t) => endEffects(sheet, t))
   const expired =
+    lapsed.join('') +
     expireGrants(sheet) +
-    clearConditionsAt(sheet, 'encounter') +
+    (['encounter', 'turnStart', 'turnEnd', 'round'] as const)
+      .map((when) => {
+        sheet.conditionHold = []
+        return clearConditionsAt(sheet, when)
+      })
+      .join('') +
     expireAllyEffects(sheet, 'encounter')
   const r = sheetResource(sheet, level)
   const lost = !!r && (r.kind === 'counter' || r.kind === 'dice') && sheet.resource.count > 0
@@ -152,7 +165,7 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
     ...endSummons(sheet, 'encounter'),
     ...endCustomSummons(sheet, 'combat'),
   ])
-  return `Encounter over.${lost ? ` Unused ${r.name} lost.` : ''}${rage ? ` ${rage}` : ''}${expired}${gone}`
+  return `Encounter over.${cast}${lost ? ` Unused ${r.name} lost.` : ''}${rage ? ` ${rage}` : ''}${expired}${gone}`
 }
 
 /** A new round: per-round uses come back, and your next turn can start. */
@@ -812,6 +825,10 @@ export function namedTrigger(
   text: string,
 ): { label: string; fire: () => string } | null {
   const trigger = abilityTrigger(sheet, level, text)
+  const limited =
+    /^\(\d+\/(?:turn|round|encounter|day|Safe Rest)\)/i.test(text) &&
+    abilityCounters(sheet, level).some((e) => e.ability.name === name && e.counters.length === 1)
+  if (limited) return null
   if (!trigger || !/\brepair DC\b/.test(text)) return trigger
   const item = repairedItem(name)
   return {
@@ -1195,6 +1212,7 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
     fury = ' Enduring Rage: you Rage for free; roll your Fury Dice and add them.'
   } else if (enduring) fury = ` Enduring Rage: ${rage(sheet, level, true)}`
   const dazed = dazedAtTurnStart(sheet)
+  sheet.actionsSpent = Math.min(sheet.actionsSpent, turnActions(sheet))
   const casting = continueCasting(sheet, level)
   const charge = refillResource(sheet, level, 'turn')
   const ended =
@@ -1956,7 +1974,9 @@ export function encounterMana(sheet: NimbleSheet): number {
  * Combat starts: per-encounter and per-turn uses come back and the turn starts
  * fresh. Initiative is rolled next (`rollInitiative`).
  */
-export function beginEncounter(sheet: NimbleSheet): string {
+export function beginEncounter(sheet: NimbleSheet, level = 0): string {
+  const last =
+    sheet.inEncounter && level ? endEncounter(sheet, level).replace(/^Encounter over\.\s*/, '') : ''
   endRage(sheet)
   sheet.turnActive = false
   sheet.inEncounter = true
@@ -1971,7 +1991,7 @@ export function beginEncounter(sheet: NimbleSheet): string {
   const extra = [summonsGone(endSummons(sheet, 'encounter')), endEffects(sheet, 'encounter')].join(
     '',
   )
-  return `New encounter: per-encounter abilities and reactions ready. Roll Initiative.${extra}`
+  return `${last ? `The last encounter ended: ${last} ` : ''}New encounter: per-encounter abilities and reactions ready. Roll Initiative.${extra}`
 }
 
 /**
@@ -2108,7 +2128,7 @@ export function newEncounter(
   rng: Rng = Math.random,
   initiative?: number,
 ): string {
-  const begun = beginEncounter(sheet).replace(' Roll Initiative.', '')
+  const begun = beginEncounter(sheet, level).replace(' Roll Initiative.', '')
   return `${begun} ${rollInitiative(sheet, level, rng, initiative)}`
 }
 
@@ -2447,11 +2467,19 @@ export function resourceMove(
   const turnKey = `${abilityBaseName(r.ability)}@turn`
   if (maneuver && turnUsed(sheet, turnKey))
     return said(`${name}: you already used a maneuver this turn.`)
+  const own = moveCounter(sheet, level, name)
+  if (own && own.used >= own.max) return said(`${name}: ${usedUpLabel(own).toLowerCase()}.`)
+  const countOwn = () => {
+    if (own) sheet.uses[own.id] = { ...sheet.uses[own.id], used: own.used + 1 }
+  }
   if (res.count < 1) {
-    return said(freeMove(desc) ? `${name}: no charges, so it costs none.` : '')
+    if (!freeMove(desc)) return said('')
+    countOwn()
+    return said(`${name}: no charges, so it costs none.`)
   }
   const cost = counterCost(desc)
   if (cost && costShort(sheet, cost)) return said(shortMessage(sheet, name, cost))
+  countOwn()
   res.count -= 1
   if (maneuver) {
     sheet.uses[turnKey] = { ...sheet.uses[turnKey], used: 1 }
@@ -2473,6 +2501,11 @@ export function resourceMove(
     `${name}: ${r.diceName} Die rolled ${shown} (d${r.die}). ${res.count} left.${paid}`,
     /\bextra damage\b/.test(desc) ? value * times : 0,
   )
+}
+
+export function moveCounter(sheet: NimbleSheet, level: number, name: string) {
+  return abilityCounters(sheet, level).find((e) => abilityBaseName(e.ability.name) === name)
+    ?.counters[0]
 }
 
 export function freeMove(desc: string): boolean {
