@@ -901,7 +901,9 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
             return {
               ...base,
               key: `counter:${c.id}`,
-              name: c.name || a.name,
+              name:
+                c.name ||
+                (a.counters.filter((x) => !x.name).length > 1 ? `${a.name} (${c.label})` : a.name),
               actions: c.cost?.actions ?? 0,
               mana,
               detail: `${c.left}/${c.max} ${c.label}`,
