@@ -36,6 +36,7 @@ const PLAY_STATE = new Set([
   'wounded',
   'heroPoints',
   'actionsSpent',
+  'actionsGained',
   'hitDiceUsed',
   'hitDiceSpent',
   'rushed',
@@ -53,6 +54,8 @@ const PLAY_STATE = new Set([
   'turnActive',
   'inEncounter',
   'turnDone',
+  'lastTurn',
+  'courageFirst',
   'awaitingInitiative',
   'initiative',
   'gmCombatant',
@@ -90,10 +93,12 @@ const ADDED_BY_LEVELS = [
 /**
  * Play state nested inside objects whose other fields depend on the level: the
  * definition and maximum come back from the snapshot, these stay as they are.
- * `max` names the field each one is clamped to after the restore.
+ * `max` names the field each one is clamped to after the restore; with `spent`, what was spent
+ * below the old max stays spent below the restored one (Nimble mana), so going back a level and
+ * up again never refills it.
  */
-const LIVE_FIELDS: { obj: string; field: string; max?: string }[] = [
-  { obj: 'mana', field: 'current', max: 'max' },
+const LIVE_FIELDS: { obj: string; field: string; max?: string; spent?: boolean }[] = [
+  { obj: 'mana', field: 'current', max: 'max', spent: true },
   { obj: 'mana', field: 'temp' },
   { obj: 'resource', field: 'active' },
   { obj: 'resource', field: 'dice' },
@@ -106,9 +111,12 @@ const LIVE_FIELDS: { obj: string; field: string; max?: string }[] = [
 
 function liveFields(sheet: Loose): Map<string, unknown> {
   const out = new Map<string, unknown>()
-  for (const { obj, field } of LIVE_FIELDS) {
+  for (const { obj, field, max, spent } of LIVE_FIELDS) {
     const o = sheet[obj] as Loose | undefined
-    if (o && typeof o === 'object' && field in o) out.set(`${obj}.${field}`, o[field])
+    if (!o || typeof o !== 'object' || !(field in o)) continue
+    out.set(`${obj}.${field}`, o[field])
+    if (spent && max && typeof o[max] === 'number' && typeof o[field] === 'number')
+      out.set(`${obj}.${field}:spent`, Math.max(0, (o[max] as number) - (o[field] as number)))
   }
   return out
 }
@@ -120,7 +128,10 @@ function restoreLiveFields(sheet: Loose, live: Map<string, unknown>) {
     if (!o || typeof o !== 'object' || !live.has(key)) continue
     const value = live.get(key)
     const cap = max ? o[max] : undefined
-    o[field] = typeof value === 'number' && typeof cap === 'number' ? Math.min(value, cap) : value
+    const spent = live.get(`${key}:spent`)
+    if (typeof spent === 'number' && typeof cap === 'number') o[field] = Math.max(0, cap - spent)
+    else
+      o[field] = typeof value === 'number' && typeof cap === 'number' ? Math.min(value, cap) : value
   }
 }
 
@@ -330,4 +341,28 @@ function applySnapshot(sheet: AnySheet, snap: Loose, target?: number) {
     const list = loose.abilities as { name: string; level?: number }[]
     for (const a of handMade) if (!list.some((b) => !b.level && b.name === a.name)) list.push(a)
   }
+}
+
+/**
+ * Keeps what a Reconfigure's replay would otherwise reset (after `keepDamage`): the mana spent
+ * below the max stays spent, and a Nimble permanent companion that comes back is the one the
+ * hero had (its id, so its seat in initiative holds, and its HP).
+ */
+export function keepPlayState(sheet: AnySheet, before: AnySheet): void {
+  keepDamage(sheet, before)
+  if (!isNimble(sheet) || !isNimble(before)) return
+  const spent = Math.max(0, before.mana.max - before.mana.current)
+  sheet.mana.current = Math.max(0, sheet.mana.max - spent)
+  const ids = new Set(sheet.summons.map((m) => m.id))
+  const old = before.summons.filter((m) => !ids.has(m.id))
+  sheet.summons = sheet.summons.map((m) => {
+    if (before.summons.some((b) => b.id === m.id)) return m
+    const i = old.findIndex((b) => b.def === m.def)
+    return i < 0 ? m : old.splice(i, 1)[0]!
+  })
+  const at = (id: string) => {
+    const i = before.summons.findIndex((b) => b.id === id)
+    return i < 0 ? before.summons.length : i
+  }
+  sheet.summons.sort((a, b) => at(a.id) - at(b.id))
 }

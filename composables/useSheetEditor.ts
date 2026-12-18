@@ -46,6 +46,11 @@ export interface SheetEditor<T extends AnySheet = AnySheet> {
   save: () => Promise<void>
   /** Saves right away, even before the change watcher has marked the draft dirty. */
   saveNow: () => Promise<void>
+  /**
+   * Saves right away even when the draft matches the last save: the saved row changed under it
+   * (a GM's RPC wrote a condition the sheet then refused).
+   */
+  saveOver: () => Promise<void>
   onPortrait: (event: Event) => Promise<void>
 }
 
@@ -148,6 +153,11 @@ export function provideSheetEditor(
   function saveNow(): Promise<void> {
     dirty.value = true
     return save()
+  }
+
+  function saveOver(): Promise<void> {
+    saved = ''
+    return saveNow()
   }
 
   /** save() for fire-and-forget callers; errors are already shown as a toast. */
@@ -583,6 +593,7 @@ export function provideSheetEditor(
     },
     save,
     saveNow,
+    saveOver,
     onPortrait,
   }
 

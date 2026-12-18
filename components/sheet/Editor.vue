@@ -11,7 +11,7 @@ import type {
   Pf2eStrike,
 } from '~/types/sheets'
 import { canRestore, restoreLevel } from '~/utils/levelHistory'
-import { syncCompanions } from '~/utils/nimbleBuild'
+import { lowerNimbleLevel } from '~/utils/nimbleBuild'
 import { itemsRemoved } from '~/utils/nimbleItems'
 
 const { draft, saveNow } = useSheet()
@@ -86,8 +86,9 @@ async function confirmLower() {
   const target = lowerTarget.value
   lowering.value = true
   try {
-    restoreLevel(draft.value.sheet, target)
-    if (draft.value.system === 'nimble') syncCompanions(draft.value.sheet as NimbleSheet)
+    if (draft.value.system === 'nimble')
+      lowerNimbleLevel(draft.value.sheet as NimbleSheet, draft.value.level, target)
+    else restoreLevel(draft.value.sheet, target)
     draft.value.level = target
     lowerOpen.value = false
     await saveNow()

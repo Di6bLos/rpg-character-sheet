@@ -1034,6 +1034,8 @@ export interface NimbleSheet extends SheetCommon {
   /** At 0 HP and not yet healed. */
   dying: boolean
   actionsSpent: number
+  /** Actions gained while more are spent than the turn allows (spent a full turn, then Dying). */
+  actionsGained?: number
   /** Attacks made this turn; each one after the first rolls with one more disadvantage. */
   rushed: number
   /** Names of the reactions used this round. */

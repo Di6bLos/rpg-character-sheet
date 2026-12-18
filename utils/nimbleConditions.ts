@@ -1,5 +1,6 @@
 import { spellByName } from '~/data/nimble/spells'
 import type { ConditionEnd, NimbleSheet, NimbleStat } from '~/types/sheets'
+import { abilityBaseName } from '~/utils/nimbleClassRules'
 import { swiftFeet, wearsBodyArmor } from '~/utils/nimbleWornArmor'
 import { allyArmor, allySpeed } from '~/utils/nimbleAllyEffects'
 
@@ -351,6 +352,28 @@ export function setConditionEnd(sheet: NimbleSheet, name: string, end: Condition
 }
 
 const GAINS_CONDITION = /\bgains the (\w+) condition\b/g
+
+const AIRSHIFT = /\bYou cannot be Grappled while conscious\b/
+
+/**
+ * Why the hero can't gain `name` now, or '': Airshift (Zephyr, Heroes p. 70) bars Grappled
+ * while conscious.
+ */
+export function conditionBarred(sheet: NimbleSheet, name: string): string {
+  if (name === 'Grappled' && sheet.hp > 0 && sheet.abilities.some((a) => AIRSHIFT.test(a.desc)))
+    return 'Airshift: you can’t be Grappled while conscious'
+  return ''
+}
+
+/**
+ * The GM's picker for another hero, from their roster summary: the conditions they can't gain
+ * now, each with why. `gm_set_hero_condition` refuses the same.
+ */
+export function heroConditionsBarred(abilityNames: string[], hp: number): Record<string, string> {
+  if (hp > 0 && abilityNames.some((n) => abilityBaseName(n) === 'Airshift'))
+    return { Grappled: 'Airshift: can’t be Grappled while conscious' }
+  return {}
+}
 
 export function addCondition(sheet: NimbleSheet, name: string) {
   if (sheet.conditions.includes(name)) return

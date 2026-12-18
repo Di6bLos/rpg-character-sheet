@@ -107,7 +107,7 @@ export function useSendHeroCondition() {
  * as useHeroHpChanges: claim by deleting first, so a second open copy can't apply twice.
  */
 export function useHeroConditionChanges() {
-  const { draft, canEdit, held, say } = useSheet()
+  const { draft, canEdit, held, say, saveOver } = useSheet()
   let channel: RealtimeChannel | null = null
   const taken = new Set<string>()
 
@@ -140,10 +140,15 @@ export function useHeroConditionChanges() {
       parked.push(...rows)
       return
     }
+    let said = false
     for (const row of lastPerCondition([...parked.splice(0), ...rows])) {
       const message = applyConditionChangeFor(draft.value.system, draft.value.sheet, row)
       if (message) say(message)
+      said ||= !!message
     }
+    // The RPC already wrote the saved sheet; a change the sheet refused (Airshift's Grappled)
+    // leaves the draft as it was, so save it to take the condition back off.
+    if (said) void saveOver().catch(() => undefined)
   }
 
   // One pickup at a time, in arrival order: claim-and-apply runs serially, so a heal

@@ -44,7 +44,7 @@ function stubs(g: Record<string, unknown>) {
   g.provide = (key: unknown, value: unknown) => provided.set(key, value)
   g.inject = (key: unknown, fallback?: unknown) =>
     provided.has(key) ? provided.get(key) : (fallback ?? null)
-  g.useNuxtApp = () => ({ $pinia: null })
+  g.useNuxtApp = () => ({ $pinia: null, runWithContext: <T>(fn: () => T) => fn() })
   g.useRoute = () => ({ params: {}, query: {}, path: '/' })
   g.useRouter = () => ({ push: () => {}, replace: () => {} })
   g.useRuntimeConfig = () => ({ public: {} })
@@ -78,6 +78,7 @@ export function withSheet<T>(character: Character<AnySheet>, fn: () => T): T {
     say: (m: string) => said.push(m),
     lastRoll: ref(''),
     saveNow: async () => {},
+    saveOver: async () => {},
     onTracker: ref(false),
     trackerAway: ref(false),
     campaignId: ref(null),

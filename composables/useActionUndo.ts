@@ -23,25 +23,66 @@ const KEY: InjectionKey<ActionUndo> = Symbol('action-undo')
 
 const json = (editor: SheetEditor) => JSON.stringify(editor.draft.value.sheet)
 
+/**
+ * Per-hero play state the Nimble composables keep beside the sheet (`useState` keys, with the
+ * hero's id after them): an attack paid ahead (No Escape, Opportunity Attack), the next attack's
+ * riders, Mana Dice readied, the crit button, the attack's odds and target. Undo puts them back
+ * with the sheet, so undoing an attack doesn't lose what paid for it.
+ */
+export const UNDO_STATE = [
+  'nimble-prepaid',
+  'nimble-paid-uses',
+  'nimble-next-attack',
+  'nimble-opportunity',
+  'nimble-quarry',
+  'nimble-blessed-aim',
+  'nimble-supercharge',
+  'nimble-shadow-rush',
+  'nimble-deferred-cast',
+  'nimble-crit-ready',
+  'nimble-power',
+  'nimble-zealot',
+  'nimble-assist',
+  'nimble-thrown',
+  'nimble-alt-dice',
+  'nimble-extra-dice',
+  'nimble-situation',
+  'nimble-odds',
+  'nimble-target',
+]
+
 /** Created once by HeroScope, beside the battle result, for the board's hero editor. */
 export function provideActionUndo(
   current: ShallowRef<SheetEditor | null>,
   onUndo: (label: string) => void,
 ): ActionUndo {
   const label = ref('')
+  const app = useNuxtApp()
   let before: string | null = null
+  let held: [Ref<unknown>, string][] = []
+
+  /** The hero's `UNDO_STATE` as it is now, each with its value (those set). */
+  function hidden(editor: SheetEditor): [Ref<unknown>, string][] {
+    const id = editor.draft.value.id
+    const refs = app.runWithContext(() =>
+      UNDO_STATE.map((k) => useState(`${k}-${id}`)),
+    ) as Ref<unknown>[]
+    return refs.filter((r) => r.value !== undefined).map((r) => [r, JSON.stringify(r.value)])
+  }
   let after: string | null = null
   let running = false
 
   function clear() {
     label.value = ''
     before = after = null
+    held = []
   }
 
   function run<T>(name: string, use: () => T): T {
     const editor = current.value
     if (running || !editor?.canEdit.value) return use()
     const start = json(editor)
+    const state = hidden(editor)
     running = true
     try {
       return use()
@@ -51,6 +92,7 @@ export function provideActionUndo(
       if (end !== start) {
         before = start
         after = end
+        held = state
         label.value = name
       }
     }
@@ -60,6 +102,9 @@ export function provideActionUndo(
     const editor = current.value
     if (!editor || before === null || !label.value) return
     const name = label.value
+    // The state first: a spell waiting on its last action would take effect as the sheet's
+    // cast in progress goes back.
+    for (const [r, value] of held) r.value = JSON.parse(value)
     editor.draft.value.sheet = JSON.parse(before)
     clear()
     onUndo(name)

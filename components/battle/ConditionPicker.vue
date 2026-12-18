@@ -28,6 +28,8 @@ const props = defineProps<{
   values?: Record<string, number> | null
   /** A PF2e hero's persistent damage, one per type, each a chip that ends it. */
   persistent?: { dice: string; type: string }[]
+  /** Conditions the creature can't gain now, each with why (Airshift: Grappled). */
+  barred?: Record<string, string>
 }>()
 const emit = defineEmits<{
   toggle: [name: string, on: boolean]
@@ -59,7 +61,10 @@ const choices = computed(() =>
 )
 
 const options = computed(() =>
-  choices.value.map((x) => ({ ...x, on: props.conditions.includes(x.name) })),
+  choices.value.map((x) => {
+    const on = props.conditions.includes(x.name)
+    return { ...x, on, barred: on ? '' : (props.barred?.[x.name] ?? '') }
+  }),
 )
 /** Active conditions with what they do; a custom name typed elsewhere has none. */
 const active = computed(() =>
@@ -145,12 +150,20 @@ watch(
             type="button"
             class="chip pick__chip"
             :aria-pressed="o.on"
-            :title="o.desc || undefined"
+            :disabled="!!o.barred"
+            :title="o.barred || o.desc || undefined"
             @click="toggle(o.name)"
           >
             {{ o.name }}
           </button>
         </div>
+        <p
+          v-for="o in options.filter((x) => x.barred)"
+          :key="`barred-${o.name}`"
+          class="pick__note"
+        >
+          {{ o.barred }}.
+        </p>
         <div v-if="nimble" class="pick__chips">
           <span class="pick__group">Spell and ally statuses</span>
           <button
@@ -278,6 +291,11 @@ watch(
     background: var(--warn-bg);
     color: var(--warn-text);
     border-color: var(--accent);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 }
 

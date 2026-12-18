@@ -567,6 +567,7 @@ export function applyNimbleLevel(sheet: NimbleSheet, level: number, input: Level
     pending: input.picks,
   })
   if (!plan) return
+  const resourceBefore = resourceState(sheet, level - 1)
   recordLevel(sheet, level, input)
   const before = { ...sheet.stats }
   const armorBefore = abilityArmor(sheet)
@@ -600,6 +601,43 @@ export function applyNimbleLevel(sheet: NimbleSheet, level: number, input: Level
   sheet.ac += abilityArmor(sheet) - armorBefore
   syncWornArmor(sheet, level)
   syncCompanions(sheet)
+  keepResource(sheet, level, resourceBefore)
+}
+
+export interface ResourceState {
+  count: number
+  max: number | null
+}
+
+/** The class resource's count and its stat-based max (null without one), to keep across a level change. */
+export function resourceState(sheet: NimbleSheet, level: number): ResourceState {
+  const r = sheetResource(sheet, level)
+  return { count: sheet.resource.count, max: r?.stat ? r.max : null }
+}
+
+/**
+ * Puts back the resource count from before a level change, keeping what was spent and any
+ * charges held above the old max, but never above the new max otherwise (a lower key stat).
+ * Pilfered Power counts uses spent: they stay, up to the new max.
+ */
+export function keepResource(sheet: NimbleSheet, level: number, before: ResourceState): void {
+  const r = sheetResource(sheet, level)
+  if (!r?.stat || before.max === null) return
+  const extra = Math.max(0, before.count - before.max)
+  if (r.kind === 'uses') {
+    sheet.resource.count = extra ? before.count : Math.min(before.count, r.max)
+    return
+  }
+  const spent = Math.max(0, before.max - before.count)
+  sheet.resource.count = Math.min(before.count, Math.max(0, r.max - spent) + extra)
+}
+
+/** Edit sheet's lower level: the snapshot from before that level-up, with the resource kept. */
+export function lowerNimbleLevel(sheet: NimbleSheet, from: number, target: number): void {
+  const before = resourceState(sheet, from)
+  restoreLevel(sheet, target)
+  syncCompanions(sheet)
+  keepResource(sheet, target, before)
 }
 
 /** Level at which the class table asks for a subclass (3 for every class). */
@@ -801,6 +839,7 @@ export function changeSubclass(
       .map((e) => ({ level: e.level, input: e.nimble! }))
     const hp = sheet.hp
     const mana = sheet.mana.current
+    const resource = resourceState(sheet, level)
     restoreLevel(sheet, entry - 1)
     for (const { level: l, input } of inputs) {
       const kept = Object.entries(input.picks).filter(([k]) => !oldKeys.has(k))
@@ -813,6 +852,7 @@ export function changeSubclass(
     }
     sheet.hp = Math.min(hp, sheet.hpMax)
     sheet.mana.current = Math.min(mana, sheet.mana.max)
+    keepResource(sheet, level, resource)
     return
   }
 

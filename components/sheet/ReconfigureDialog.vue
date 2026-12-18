@@ -18,7 +18,7 @@ import { isBuiltDnd5e } from '~/utils/dnd5eLevelUp'
 import {
   canRestore,
   holdAndRebuild,
-  keepDamage,
+  keepPlayState,
   restoreBuild,
   restoreLevel,
 } from '~/utils/levelHistory'
@@ -27,6 +27,8 @@ import {
   creationChoices,
   creationInput,
   creationProblems,
+  keepResource,
+  resourceState,
   syncCompanions,
   type Picks,
 } from '~/utils/nimbleBuild'
@@ -171,7 +173,13 @@ onMounted(async () => {
 
 async function finish() {
   const level = goal.value
-  if (original.value) keepDamage(draft.value.sheet, original.value.sheet)
+  if (original.value) keepPlayState(draft.value.sheet, original.value.sheet)
+  if (original.value && draft.value.system === 'nimble')
+    keepResource(
+      draft.value.sheet as NimbleSheet,
+      level,
+      resourceState(original.value.sheet as NimbleSheet, level),
+    )
   goal.value = 0
   original.value = null
   held.value = false
