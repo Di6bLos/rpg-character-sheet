@@ -17,12 +17,16 @@ import {
   armorPiece,
   armorValue,
   classInvention,
+  hasItemBonus,
+  itemBonus,
   syncWornPerks,
+  tracksWorn,
   wornArmor,
   wornPerks,
 } from '~/utils/nimbleWornArmor'
 
-export { armorPiece, armorValue, classInvention, wornArmor }
+export { armorPiece, armorValue, classInvention, hasItemBonus, wornArmor }
+export { ITEM_BONUS_MAX, ITEM_BONUS_MIN, itemEquipped } from '~/utils/nimbleWornArmor'
 export type { ArmorPiece } from '~/utils/nimbleWornArmor'
 
 export const SPELL_SCROLL = 'Spell Scroll'
@@ -218,7 +222,30 @@ export function customItem(name: string, custom: CustomItem): InventoryItem | nu
   )
   if (effects.length) clean.effects = effects
   if (custom.desc?.trim()) clean.desc = custom.desc.trim().slice(0, 500)
+  const initiative = itemBonus(custom.initiative)
+  if (initiative) clean.initiative = initiative
+  const damage = itemBonus(custom.damage)
+  if (damage) clean.damage = damage
+  const skillBonus = itemBonus(custom.skillBonus)
+  if (custom.skill?.trim() && skillBonus) {
+    clean.skill = custom.skill.trim()
+    clean.skillBonus = skillBonus
+  }
   return { name: label, qty: '1', ...(tag ? { tag } : {}), custom: clean }
+}
+
+/** What a custom item adds while equipped: "+2 Initiative, +1 weapon damage, +3 Stealth". */
+export function itemBonusText(c: CustomItem | undefined): string {
+  if (!c || !hasItemBonus(c)) return ''
+  const damage = itemBonus(c.damage)
+  const skill = itemBonus(c.skillBonus)
+  return [
+    c.initiative ? `${sign(itemBonus(c.initiative))} Initiative` : '',
+    damage ? `${sign(damage)} ${c.kind === 'weapon' ? 'damage' : 'weapon damage'}` : '',
+    c.skill && skill ? `${sign(skill)} ${c.skill}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
 }
 
 export function itemAttack(
@@ -288,7 +315,7 @@ export function itemStat(sheet: NimbleSheet, item: InventoryItem, level: number)
  */
 export function wearItem(sheet: NimbleSheet, item: InventoryItem, level: number): string {
   const piece = armorPiece(sheet, item)
-  if (!piece) return ''
+  if (!piece) return equipBonusItem(sheet, item)
   // What the click means is decided first; then a sheet from before Equip, whose Armor
   // assumed its starting armor and shield are on, gets them marked worn.
   const on = !item.worn
@@ -311,6 +338,77 @@ export function wearItem(sheet: NimbleSheet, item: InventoryItem, level: number)
   const also = extra.length ? `, ${extra.join(', ')}` : ''
   const notes = armor.notes.length ? ` ${armor.notes.join(' ')}` : ''
   return `${on ? 'Wearing' : 'Took off'} ${item.name}: Armor ${armor.value} (${armor.parts.join(', ')})${also}.${notes}`
+}
+
+/**
+ * Equips or takes off a custom item with a bonus that isn't armor, a shield or a weapon:
+ * any number can be equipped, and Initiative follows (`syncWornPerks`).
+ */
+function equipBonusItem(sheet: NimbleSheet, item: InventoryItem): string {
+  if (!hasItemBonus(item.custom) || item.custom?.kind === 'weapon') return ''
+  const on = !item.worn
+  const at = sheet.inventory.indexOf(item)
+  adoptStartingWorn(sheet)
+  const target = sheet.inventory[at] ?? item
+  sheet.inventory = sheet.inventory.map((i) => (i === target ? { ...i, worn: on } : i))
+  syncWornPerks(sheet)
+  return `${on ? 'Equipped' : 'Took off'} ${item.name}: ${on ? '' : 'no more '}${itemBonusText(item.custom)}.`
+}
+
+/** Equips a weapon as an attack, or takes it off; its Initiative bonus follows. */
+export function equipWeapon(sheet: NimbleSheet, item: InventoryItem, level: number): void {
+  if (sheet.attacks.some((a) => a.name === item.name)) {
+    sheet.attacks = sheet.attacks.filter((a) => a.name !== item.name)
+  } else {
+    const attack = itemAttack(sheet, item, level)
+    if (!attack) return
+    sheet.attacks = [...sheet.attacks, attack]
+  }
+  syncWornPerks(sheet)
+}
+
+function wearSlot(sheet: NimbleSheet, item: InventoryItem): string {
+  const piece = armorPiece(sheet, item)
+  if (piece) return piece.shield ? 'shield' : 'armor'
+  return hasItemBonus(item.custom) && !isWeapon(item) ? 'charm' : ''
+}
+
+/**
+ * Saves an edited custom item over its row: quantity, size and what is worn stay (unless
+ * it no longer goes where it was worn); an equipped weapon's attack is rebuilt, and Armor
+ * and Initiative follow the new values. The row is found even if Equip replaced it while
+ * the builder was open; false when it is gone.
+ */
+export function editCustomItem(
+  sheet: NimbleSheet,
+  item: InventoryItem,
+  next: InventoryItem,
+  level: number,
+): boolean {
+  const same = sheet.inventory.indexOf(item)
+  const at =
+    same >= 0 ? same : sheet.inventory.findIndex((i) => !!i.custom && i.custom === item.custom)
+  const current = sheet.inventory[at]
+  if (!current) return false
+  const attacking = sheet.attacks.some((a) => a.name === current.name)
+  const row: InventoryItem = {
+    ...current,
+    name: next.name,
+    custom: next.custom,
+    ...(next.tag ? { tag: next.tag } : {}),
+  }
+  if (!next.tag) delete row.tag
+  if (row.worn && wearSlot(sheet, row) !== wearSlot(sheet, current)) row.worn = false
+  sheet.inventory = sheet.inventory.map((i, n) => (n === at ? row : i))
+  if (attacking) {
+    const attack = isWeapon(row) ? itemAttack(sheet, row, level) : null
+    sheet.attacks = sheet.attacks.flatMap((a) =>
+      a.name !== current.name ? [a] : attack ? [attack] : [],
+    )
+  }
+  if (tracksWorn(sheet) && (current.worn || row.worn)) sheet.ac = wornArmor(sheet, level).value
+  syncWornPerks(sheet)
+  return true
 }
 
 /** Why a row can't be dropped: a class invention comes from the hero's class features. */
@@ -364,10 +462,8 @@ export function itemsRemoved(sheet: NimbleSheet, removed: InventoryItem[], level
   const gone = new Set(removed.map((i) => i.name).filter((name) => !carried.has(name)))
   if (gone.size) sheet.attacks = sheet.attacks.filter((a) => !gone.has(a.name))
   if (removed.some((i) => i.worn !== undefined)) sheet.wornTracked = true
-  if (removed.some((i) => i.worn)) {
-    sheet.ac = wornArmor(sheet, level).value
-    syncWornPerks(sheet)
-  }
+  if (removed.some((i) => i.worn)) sheet.ac = wornArmor(sheet, level).value
+  syncWornPerks(sheet)
 }
 
 export function isWeapon(item: InventoryItem): boolean {
@@ -404,6 +500,8 @@ export function itemSummary(sheet: NimbleSheet, item: InventoryItem, level: numb
   if (item.name === SPELL_SCROLL) lines.push(SCROLL_RULES)
   if (c?.rarity && !attack) lines.push(`${c.rarity} magic item`)
   if (c?.effects?.length && !attack) lines.push(c.effects.map(itemEffectText).join('. '))
+  const bonus = itemBonusText(c)
+  if (bonus) lines.push(`While equipped: ${bonus}`)
   if (c?.desc) lines.push(c.desc)
   const gear = gearByName(item.name)
   if (gear) lines.push(gear.desc)

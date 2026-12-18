@@ -12,6 +12,8 @@ import {
   bookItem,
   catalog,
   customItem,
+  editCustomItem,
+  equipWeapon,
   itemAttack,
   itemStat,
   itemSummary,
@@ -21,7 +23,8 @@ import {
   wearItem,
   wornArmor,
 } from '../utils/nimbleItems'
-import { itemSlots } from '../utils/nimblePlay'
+import { attackBonus, itemSlots, skillBonus } from '../utils/nimblePlay'
+import { wornPerks } from '../utils/nimbleWornArmor'
 import { defaultSheet } from '../utils/sheetDefaults'
 
 function hero(): NimbleSheet {
@@ -336,5 +339,137 @@ describe('worn tracking outlives the last flagged item (PR #93 bot review)', () 
     expect(unarmored).toBeLessThan(8)
     restoreLevel(sheet, 1)
     expect(sheet.ac).toBe(unarmored)
+  })
+})
+
+describe('custom item bonuses', () => {
+  const ring = () =>
+    customItem('Ring of Haste', {
+      kind: 'gear',
+      initiative: 2,
+      damage: 1,
+      skill: 'Stealth',
+      skillBonus: 3,
+    })!
+  const blade = () =>
+    customItem('Frostbite Axe', { kind: 'weapon', dice: '1d8', stat: 'STR', damage: 2 })!
+
+  it('keeps whole numbers from −5 to +10 and drops zeros', () => {
+    expect(ring().custom).toMatchObject({
+      initiative: 2,
+      damage: 1,
+      skill: 'Stealth',
+      skillBonus: 3,
+    })
+    const odd = customItem('Odd', { kind: 'gear', initiative: 40, damage: -9, skillBonus: 2.7 })!
+    expect(odd.custom).toEqual({ kind: 'gear', initiative: 10, damage: -5 })
+    expect(customItem('Plain', { kind: 'gear', initiative: 0 })!.custom).toEqual({ kind: 'gear' })
+    expect(itemSummary(hero(), ring(), 1)).toContain(
+      'While equipped: +2 Initiative, +1 weapon damage, +3 Stealth',
+    )
+  })
+
+  it('applies nothing until equipped, and everything while equipped', () => {
+    const sheet = hero()
+    sheet.initMod = 2
+    sheet.inventory = [ring()]
+    sheet.attacks = [{ name: 'Dagger', props: '', dmg: '1d4+2', melee: true }]
+    expect(attackBonus(sheet, 1, { melee: true, name: 'Dagger' }, 0).flat).toBe(0)
+    expect(skillBonus(sheet, 'Stealth')?.value).toBe(2)
+    expect(wornPerks(sheet).initiative).toBe(0)
+
+    wearItem(sheet, sheet.inventory[0]!, 1)
+    expect(sheet.inventory[0]!.worn).toBe(true)
+    expect(sheet.initMod).toBe(4)
+    expect(attackBonus(sheet, 1, { melee: true, name: 'Dagger' }, 0)).toEqual({
+      flat: 1,
+      notes: ['Ring of Haste +1'],
+    })
+    expect(skillBonus(sheet, 'Stealth')).toMatchObject({ value: 5, items: 1 })
+    expect(skillBonus(sheet, 'Stealth')!.parts).toContain('Ring of Haste +3')
+    expect(skillBonus(sheet, 'Arcana')?.value).toBe(0)
+  })
+
+  it('gives Initiative back exactly when taken off, edited or dropped', () => {
+    const sheet = hero()
+    sheet.initMod = 2
+    sheet.inventory = [ring()]
+    for (let n = 0; n < 3; n++) {
+      wearItem(sheet, sheet.inventory[0]!, 1)
+      wearItem(sheet, sheet.inventory[0]!, 1)
+    }
+    expect(sheet.initMod).toBe(2)
+    expect(sheet.wornPerks).toBeUndefined()
+
+    wearItem(sheet, sheet.inventory[0]!, 1)
+    editCustomItem(
+      sheet,
+      sheet.inventory[0]!,
+      customItem('Ring of Haste', { kind: 'gear', initiative: 5 })!,
+      1,
+    )
+    expect(sheet.initMod).toBe(7)
+    expect(sheet.inventory[0]!.worn).toBe(true)
+    removeItem(sheet, sheet.inventory[0]!, 1)
+    expect(sheet.initMod).toBe(2)
+  })
+
+  it('adds a weapon’s own damage only to itself, while it is equipped', () => {
+    const sheet = hero()
+    sheet.inventory = [blade()]
+    const dagger = { melee: true, name: 'Dagger' }
+    const axe = { melee: true, name: 'Frostbite Axe' }
+    expect(attackBonus(sheet, 1, axe, 0).flat).toBe(0)
+    equipWeapon(sheet, sheet.inventory[0]!, 1)
+    expect(attackBonus(sheet, 1, axe, 0).flat).toBe(2)
+    expect(attackBonus(sheet, 1, dagger, 0).flat).toBe(0)
+    expect(itemSummary(hero(), blade(), 1)).toContain('While equipped: +2 damage')
+  })
+
+  it('takes a weapon’s Initiative back when it is unequipped', () => {
+    const sheet = hero()
+    sheet.initMod = 1
+    sheet.inventory = [customItem('Quickblade', { kind: 'weapon', dice: '1d6', initiative: 3 })!]
+    equipWeapon(sheet, sheet.inventory[0]!, 1)
+    expect(sheet.initMod).toBe(4)
+    equipWeapon(sheet, sheet.inventory[0]!, 1)
+    expect(sheet.initMod).toBe(1)
+  })
+
+  it('saves an edit even after Equip replaced the row, and says when the row is gone', () => {
+    const sheet = hero()
+    sheet.initMod = 2
+    sheet.inventory = [ring()]
+    const opened = sheet.inventory[0]!
+    wearItem(sheet, opened, 1)
+    expect(sheet.inventory[0]).not.toBe(opened)
+    const next = customItem('Ring of Speed', { kind: 'gear', initiative: 4 })!
+    expect(editCustomItem(sheet, opened, next, 1)).toBe(true)
+    expect(sheet.inventory[0]).toMatchObject({ name: 'Ring of Speed', worn: true })
+    expect(sheet.initMod).toBe(6)
+
+    const gone = sheet.inventory[0]!
+    removeItem(sheet, gone, 1)
+    expect(editCustomItem(sheet, gone, next, 1)).toBe(false)
+    expect(sheet.inventory).toEqual([])
+  })
+
+  it('takes off an edited piece that no longer goes where it was worn', () => {
+    const sheet = hero()
+    sheet.inventory = [
+      customItem('Hide', { kind: 'armor', armor: '3+DEX' })!,
+      customItem('Buckler', { kind: 'shield', armor: '1' })!,
+    ]
+    wearItem(sheet, sheet.inventory[0]!, 1)
+    if (!sheet.inventory[1]!.worn) wearItem(sheet, sheet.inventory[1]!, 1)
+    expect(sheet.inventory.every((i) => i.worn)).toBe(true)
+    editCustomItem(
+      sheet,
+      sheet.inventory[0]!,
+      customItem('Hide', { kind: 'shield', armor: '2' })!,
+      1,
+    )
+    expect(sheet.inventory.filter((i) => i.worn).map((i) => i.name)).toEqual(['Buckler'])
+    expect(sheet.ac).toBe(wornArmor(sheet, 1).value)
   })
 })

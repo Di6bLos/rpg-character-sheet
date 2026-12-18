@@ -190,6 +190,13 @@ export interface CustomItem {
   rarity?: string
   effects?: CustomItemEffect[]
   desc?: string
+  /** Added to the hero's Initiative while equipped (−5 to +10). */
+  initiative?: number
+  /** Added to this weapon's damage, or to every weapon attack for other items, while equipped. */
+  damage?: number
+  /** A Nimble skill name that `skillBonus` adds to while equipped. */
+  skill?: string
+  skillBonus?: number
 }
 
 export interface NamedEntry {
@@ -969,7 +976,7 @@ export interface NimbleUses {
 export interface NimbleSheet extends SheetCommon {
   /** Set once worn gear was deleted, so the sheet keeps tracking what it wears with no `worn` row left. */
   wornTracked?: boolean
-  /** Speed and Initiative the worn armor invention added to `speed` and `initMod` (Aethertuned Jerkin). */
+  /** Speed and Initiative worn gear added to `speed` and `initMod` (Aethertuned Jerkin, custom items). */
   wornPerks?: { speed: number; initiative: number }
   /** Links the sheet to the rules data in data/nimble; empty for hand-made sheets. */
   classSlug: string

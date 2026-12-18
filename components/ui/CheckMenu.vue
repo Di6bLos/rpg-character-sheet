@@ -79,11 +79,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
   z-index: 20;
   display: flex;
   flex-direction: column;
-  max-height: 320px;
+  max-height: min(320px, 50dvh);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 6px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-menu);
   background: var(--field);
   box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
 }
@@ -94,7 +96,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
   gap: 10px;
   min-height: 40px;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-menu);
   font-size: 14px;
   color: var(--page-soft);
   cursor: pointer;

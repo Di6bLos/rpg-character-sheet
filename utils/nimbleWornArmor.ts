@@ -7,7 +7,7 @@ import { backgroundBySlug } from '~/data/nimble/backgrounds'
 import { classBySlug } from '~/data/nimble/classes'
 import { BASE_SPEED, armorByName } from '~/data/nimble/core'
 import { magicItemByName } from '~/data/nimble/items'
-import type { InventoryItem, NimbleSheet, NimbleStat } from '~/types/sheets'
+import type { CustomItem, InventoryItem, NimbleSheet, NimbleStat } from '~/types/sheets'
 import { sign } from '~/utils/dice'
 import { abilityArmor } from '~/utils/nimbleArmor'
 import { abilityBaseName, classFlagAt } from '~/utils/nimbleClassRules'
@@ -201,10 +201,63 @@ function perkValue(m: RegExpExecArray | null, stats: NimbleSheet['stats']): numb
   return /^\d+$/.test(v) ? Number(v) : (stats[v as NimbleStat] ?? 0)
 }
 
+export const ITEM_BONUS_MIN = -5
+export const ITEM_BONUS_MAX = 10
+
+/** A custom item's bonus as a whole number from −5 to +10; 0 for anything else. */
+export function itemBonus(n: unknown): number {
+  const v = Math.trunc(Number(n))
+  return Number.isFinite(v) ? Math.max(ITEM_BONUS_MIN, Math.min(ITEM_BONUS_MAX, v)) : 0
+}
+
+/** Whether a custom item gives Initiative, damage or a skill bonus while equipped. */
+export function hasItemBonus(c: CustomItem | undefined): boolean {
+  return !!c && (!!c.initiative || !!c.damage || (!!c.skill && !!c.skillBonus))
+}
+
+/** A custom weapon is equipped as an attack; any other item while worn. */
+export function itemEquipped(sheet: NimbleSheet, item: InventoryItem): boolean {
+  return item.custom?.kind === 'weapon'
+    ? sheet.attacks.some((a) => a.name === item.name)
+    : !!item.worn
+}
+
+/** Custom items with a bonus that are equipped right now. */
+export function bonusItems(sheet: NimbleSheet): (InventoryItem & { custom: CustomItem })[] {
+  return sheet.inventory.filter(
+    (i): i is InventoryItem & { custom: CustomItem } =>
+      hasItemBonus(i.custom) && itemEquipped(sheet, i),
+  )
+}
+
 /**
- * What the worn armor invention adds while worn, read from its text and its upgrades':
- * the Aethertuned Jerkin's +1 Speed and +1 Initiative, Passive Sensors' +INT Initiative,
- * Angled Deflectors' +2 Armor. Book, custom and magic armor add none.
+ * Damage equipped custom items add to a weapon attack: a weapon's own bonus to itself,
+ * any other item's (a ring, an amulet) to every weapon attack.
+ */
+export function itemDamage(
+  sheet: NimbleSheet,
+  attack: string | undefined,
+): { name: string; damage: number }[] {
+  return bonusItems(sheet).flatMap((i) => {
+    const damage = itemBonus(i.custom.damage)
+    if (!damage) return []
+    if (i.custom.kind === 'weapon' && i.name !== attack) return []
+    return [{ name: i.name, damage }]
+  })
+}
+
+/** What equipped custom items add to a skill's checks. */
+export function itemSkill(sheet: NimbleSheet, skill: string): { name: string; bonus: number }[] {
+  return bonusItems(sheet).flatMap((i) => {
+    const bonus = i.custom.skill === skill ? itemBonus(i.custom.skillBonus) : 0
+    return bonus ? [{ name: i.name, bonus }] : []
+  })
+}
+
+/**
+ * What worn gear adds: the worn armor invention's text and its upgrades' (the Aethertuned
+ * Jerkin's +1 Speed and +1 Initiative, Passive Sensors' +INT Initiative, Angled Deflectors'
+ * +2 Armor), plus the Initiative of equipped custom items. Book and magic armor add none.
  */
 export function wornPerks(sheet: NimbleSheet): {
   armor: number
@@ -213,6 +266,7 @@ export function wornPerks(sheet: NimbleSheet): {
 } {
   const body = wornBody(sheet)
   const out = { armor: 0, speed: 0, initiative: 0 }
+  for (const i of bonusItems(sheet)) out.initiative += itemBonus(i.custom.initiative)
   if (body?.piece.kind !== 'Invention') return out
   for (const text of inventionTexts(sheet, body.item.name)) {
     out.armor += perkValue(WORN_ARMOR_PLUS.exec(text), sheet.stats)

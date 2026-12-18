@@ -31,7 +31,7 @@ import {
   statusStats,
 } from '~/utils/nimbleConditions'
 import { armorHit, armorRule, type ArmorContext } from '~/utils/nimbleTargetArmor'
-import { armorNeeded, classInvention } from '~/utils/nimbleWornArmor'
+import { armorNeeded, classInvention, itemDamage, itemSkill } from '~/utils/nimbleWornArmor'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
 import {
   applyCastEffect,
@@ -410,7 +410,7 @@ const KINETIC = 'Kinetic Barrage@encounter'
 export function attackBonus(
   sheet: NimbleSheet,
   level: number,
-  attack: { melee: boolean },
+  attack: { melee: boolean; name?: string },
   judgmentHeld: number,
 ): { flat: number; notes: string[] } {
   let flat = 0
@@ -440,6 +440,10 @@ export function attackBonus(
   if (enchanted?.damage) {
     flat += enchanted.damage
     notes.push(`${enchanted.spell} +${enchanted.damage}`)
+  }
+  for (const item of itemDamage(sheet, attack.name)) {
+    flat += item.damage
+    notes.push(`${item.name} ${sign(item.damage)}`)
   }
   return { flat, notes }
 }
@@ -2231,6 +2235,29 @@ export function inventorySlots(sheet: NimbleSheet): { used: number; max: number 
 }
 
 /**
+ * A skill's bonus (Core p. 8): its stat plus skill points, at most +12, then what equipped
+ * custom items add (Ring of Haste: +3 Stealth), with a line per part; null for no such skill.
+ */
+export function skillBonus(
+  sheet: NimbleSheet,
+  name: string,
+): { value: number; parts: string[]; items: number } | null {
+  const skill = sheet.skills.find((s) => s.name === name)
+  if (!skill) return null
+  const base = Math.min(MAX_SKILL_BONUS, sheet.stats[skill.stat] + skill.points)
+  const items = itemSkill(sheet, name)
+  const parts = [
+    `${skill.stat} ${sign(sheet.stats[skill.stat])}`,
+    `Skill points ${sign(skill.points)}`,
+    ...(base < sheet.stats[skill.stat] + skill.points
+      ? [`Capped at ${sign(MAX_SKILL_BONUS)}`]
+      : []),
+    ...items.map((i) => `${i.name} ${sign(i.bonus)}`),
+  ]
+  return { value: base + items.reduce((t, i) => t + i.bonus, 0), parts, items: items.length }
+}
+
+/**
  * A skill check (Core p. 8): d20 plus the skill, at most +12. A 1 always fails and
  * a 20 always succeeds. `odds` is the player's own disadvantage steps for this check
  * (negative: advantage, as the GM calls it); Poisoned and a nearby source of fear
@@ -2243,10 +2270,9 @@ export function skillCheck(
   opts: { odds?: number; frightened?: boolean } = {},
   rng: Rng = Math.random,
 ): { message: string; total: number | null; blocked?: true } {
-  const skill = sheet.skills.find((s) => s.name === name)
-  if (!skill) return { message: '', total: null, blocked: true }
-  const bonus = Math.min(MAX_SKILL_BONUS, sheet.stats[skill.stat] + skill.points)
-  return d20Check(sheet, `${name} check`, bonus, opts.odds ?? 0, [], opts, rng, 'succeeds')
+  const bonus = skillBonus(sheet, name)
+  if (!bonus) return { message: '', total: null, blocked: true }
+  return d20Check(sheet, `${name} check`, bonus.value, opts.odds ?? 0, [], opts, rng, 'succeeds')
 }
 
 /**

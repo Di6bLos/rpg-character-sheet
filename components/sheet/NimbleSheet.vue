@@ -8,7 +8,7 @@ import type { NimbleSheet, NimbleStat } from '~/types/sheets'
 import { sign } from '~/utils/dice'
 import { knownSpells, knownUtilitySpells } from '~/utils/nimbleBuild'
 import { hasTransforms } from '~/utils/nimbleEffects'
-import { isDead, saveCheck, skillCheck } from '~/utils/nimblePlay'
+import { isDead, saveCheck, skillBonus, skillCheck } from '~/utils/nimblePlay'
 import { statusStats } from '~/utils/nimbleConditions'
 import { availableSummons } from '~/utils/nimbleSummons'
 
@@ -107,11 +107,15 @@ function rollSave(stat: NimbleStat) {
 }
 
 const skills = computed(() =>
-  sheet.value.skills.map((s) => ({
-    ...s,
-    uses: SKILL_USES[s.name],
-    v: sign(Math.min(MAX_SKILL_BONUS, sheet.value.stats[s.stat] + s.points)),
-  })),
+  sheet.value.skills.map((s) => {
+    const bonus = skillBonus(sheet.value, s.name)
+    return {
+      ...s,
+      uses: SKILL_USES[s.name],
+      v: sign(bonus?.value ?? 0),
+      breakdown: bonus?.items ? bonus.parts : undefined,
+    }
+  }),
 )
 </script>
 
@@ -183,7 +187,7 @@ const skills = computed(() =>
           <h2 id="sk-h">Skills</h2>
           <UiHelp
             label="About skills"
-            :text="`A skill’s bonus is its stat plus the skill points you put in it, up to +${MAX_SKILL_BONUS}.`"
+            :text="`A skill’s bonus is its stat plus the skill points you put in it, up to +${MAX_SKILL_BONUS}, plus what equipped items add.`"
           />
         </div>
         <SheetNextCheck v-model="checkOdds" :options="ODDS" :disabled="!canEdit">
@@ -209,6 +213,7 @@ const skills = computed(() =>
           :sub="s.stat"
           :help="s.uses"
           :value="s.v"
+          :breakdown="s.breakdown"
           :disabled="!canEdit"
           @roll="rollSkill(s.name)"
         >

@@ -708,6 +708,9 @@ function submitCustom() {
 }
 
 .builder {
+  --radius-control: var(--radius-menu);
+  --radius-panel: var(--radius-menu);
+
   display: flex;
   flex-direction: column;
   gap: 10px;
