@@ -4,18 +4,18 @@
 // two and keeps one, d20s keep one, other dice roll one more and keep their count; each click
 // more stacks one level, a die more, and the other chip takes a level off first; picked with
 // no dice written, it adds a d20; Clear resets the odds and × the dice and the odds; the chips
-// are `DiceOdds`, flowing inline with Skills and Post), and Roll. The
+// are `DiceOdds`, flowing inline with Post), and Roll. The
 // dice show in the tray (shared with the table on the battle board, as every player roll is);
 // with `chat`, "Post to party chat" sends the result line as a chat message, and while the
-// viewer plays a hero a Skills button opens the skill checks modal (`useBattleSkills`), which
-// starts with the roller's Advantage / Disadvantage. On the battle
+// viewer plays a hero the Skills dropdown (`BattleSkillList`, `useBattleSkills`) lists their
+// skill checks, rolled with the roller's Advantage / Disadvantage. On the battle
 // board's left column (`DicePanel`) and in the dice button's popover (`DiceButton`).
 import { freeRoll, freeText, parseFreeRoll, withD20, type FreeExpr } from '~/utils/freeRoll'
 
 const props = defineProps<{
   /** Inside a campaign board: offer "Post to party chat". */
   chat?: boolean
-  /** The Skills button without a chat (the solo battle screen). */
+  /** The Skills dropdown without a chat (the solo battle screen). */
   skills?: boolean
 }>()
 
@@ -23,7 +23,7 @@ const DICE = [4, 6, 8, 10, 12, 20, 100]
 
 const uid = useId()
 const board = props.chat ? useBoardChat() : null
-// On a board where the viewer plays a hero: the Skills button opens the skill checks modal.
+// On a board where the viewer plays a hero: the Skills dropdown.
 const skills = props.chat || props.skills ? useBattleSkills() : null
 const text = ref('')
 /** −2: 2× advantage; +1: disadvantage. */
@@ -56,13 +56,6 @@ function roll() {
   const out = freeRoll(e, odds.value)
   last.value = out.line
   if (post.value && board) void board.send(`rolled ${out.line}`, 'party')
-}
-
-/** The skill checks modal, starting with this roller's Advantage / Disadvantage. */
-function openSkills() {
-  if (!skills) return
-  skills.odds.value = odds.value
-  skills.open.value = true
 }
 
 /** × : the dice and the advantage or disadvantage both go. */
@@ -122,21 +115,13 @@ function clear() {
         adv-title="Keep the highest: other dice roll one more and drop the lowest, d20s keep one. Click again for a die more; × clears"
         dis-title="Keep the lowest: other dice roll one more and drop the highest, d20s keep one. Click again for a die more; × clears"
       />
-      <button
-        v-if="skills?.available.value"
-        type="button"
-        class="btn btn--ghost btn--sm"
-        aria-haspopup="dialog"
-        @click="openSkills"
-      >
-        Skills
-      </button>
       <label v-if="chat" class="roller__post">
         <input v-model="post" type="checkbox" />
         Post to party chat
       </label>
     </div>
     <p v-if="last" class="roller__last" role="status">{{ last }}</p>
+    <BattleSkillList v-if="skills?.available.value" :odds="odds" />
   </div>
 </template>
 
@@ -188,8 +173,8 @@ function clear() {
   flex-wrap: wrap;
 }
 
-// The chips and their Clear flow with Skills and Post: in a narrow column Clear wraps beside
-// Skills rather than onto a line of its own.
+// The chips and their Clear flow with Post: in a narrow column Post wraps beside them rather
+// than pushing Clear onto a line of its own.
 .roller__opts .roller__odds {
   display: contents;
 }

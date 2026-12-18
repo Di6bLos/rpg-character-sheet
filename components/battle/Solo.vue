@@ -31,6 +31,9 @@ const ready = computed(
     !!current.value &&
     (system === 'dnd5e' ? !!dnd5e.value : system === 'pf2e' ? !!pf2e.value : true),
 )
+const skills = useBattleSkills()
+watch(ready, (v) => skills.setAvailable(v), { immediate: true })
+onBeforeUnmount(() => skills.setAvailable(false))
 
 /** The turn bars read the tracker's order for their headline; solo there is none. */
 const init = {
@@ -73,7 +76,6 @@ useOwnChrome(() => ({ bottom: phone.value }))
 
   <div v-if="!ready" class="spinner" role="status" aria-label="Loading your hero" />
   <template v-else>
-    <BattleSkillDialog />
     <div v-if="phone" class="solo solo--phone">
       <section id="solo-panel" class="solo__tab" :aria-label="tab">
         <BattleActions v-if="tab === 'actions'" compact sheet />

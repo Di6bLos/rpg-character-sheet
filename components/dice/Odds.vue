@@ -2,8 +2,8 @@
 // Advantage / Disadvantage as a stacking counter (`v-model`, signed like the rules' odds:
 // −2 is 2× advantage, +1 disadvantage). Each click adds a level, shown as "×2"; a click on the
 // other chip takes a level off first, as they cancel out; `max` caps the levels (1 where
-// advantage doesn't stack, 5e). The free dice roller (`DiceRoller`) and the skill checks modal
-// (`BattleSkillDialog`) use it. Clear, beside them while a level is on, sets it back to none
+// advantage doesn't stack, 5e). The free dice roller (`DiceRoller`) uses it, and its Skills
+// dropdown (`BattleSkillList`) rolls with its level. Clear, beside them while a level is on, sets it back to none
 // (the roller's × also clears its dice).
 import { FREE_MAX_ODDS } from '~/utils/freeRoll'
 

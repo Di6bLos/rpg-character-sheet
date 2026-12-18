@@ -59,6 +59,14 @@ const ready = computed(
     (!full.value ||
       (system.value === 'dnd5e' ? !!dnd5e.value : system.value === 'pf2e' ? !!pf2e.value : true)),
 )
+// The dice roller's Skills dropdown, while the slot's `hero` is.
+const skills = useBattleSkills()
+watch(
+  () => full.value && ready.value,
+  (v) => skills.setAvailable(v),
+  { immediate: true },
+)
+onBeforeUnmount(() => skills.setAvailable(false))
 </script>
 
 <template>
