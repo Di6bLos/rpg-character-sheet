@@ -47,6 +47,7 @@ import {
 import {
   abilityCounters,
   actionsLeft,
+  actionsUsed,
   costLabel,
   costShort,
   counterCost,
@@ -381,7 +382,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
 
   /** An "Action: Attack" ability paid for the next attack roll; "ignoring their armor" carries over. */
   function paidFor(cost: CounterCost | undefined, before: number, text = '', name = '') {
-    if (!cost?.attack || sheet.value.actionsSpent <= before) return
+    if (!cost?.attack || actionsUsed(sheet.value) <= before) return
     prepaid.value += 1
     if (ignoresArmor(text))
       nextAttack.value = {
@@ -1329,11 +1330,11 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     if (mana > manaPool(sheet.value)) return report(`${label} needs ${mana} mana.`)
     let paid = ''
     if (amount > 0 && counter.cost) {
-      const before = sheet.value.actionsSpent
+      const before = actionsUsed(sheet.value)
       const result = payCost(sheet.value, counter.cost)
       if (result === null) return report(shortMessage(sheet.value, label, counter.cost))
       paidFor(counter.cost, before, counter.text || text, name)
-      if (sheet.value.actionsSpent > before && !counter.cost.reaction)
+      if (actionsUsed(sheet.value) > before && !counter.cost.reaction)
         paidUses.value = [...paidUses.value, counter.id]
       paid = result
     }
@@ -1641,7 +1642,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           )?.desc ?? '',
         )
     if (own) {
-      const before = sheet.value.actionsSpent
+      const before = actionsUsed(sheet.value)
       const paidOwn = payCost(sheet.value, own)
       if (paidOwn === null) return report(shortMessage(sheet.value, source, own))
       paidFor(own, before)
@@ -1770,7 +1771,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
               return report(`${a.name}: not your turn.`)
             if (needs) return report(`${a.name}: ${needs.toLowerCase()}.`)
             if (mana > manaPool(sheet.value)) return report(`${a.name} needs ${mana} mana.`)
-            const before = sheet.value.actionsSpent
+            const before = actionsUsed(sheet.value)
             const paid = payCost(sheet.value, cost)
             if (paid === null && cost) return report(shortMessage(sheet.value, a.name, cost))
             paidFor(cost, before, a.desc, a.name)
@@ -2011,7 +2012,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     },
     useMove: (name: string) => {
       if (!canEdit.value) return
-      const before = sheet.value.actionsSpent
+      const before = actionsUsed(sheet.value)
       const move = resource.value?.moves.find((m) => m.name === name)
       if (offTurn.value && !usableOffTurn(counterCost(move?.desc ?? ''), move?.desc ?? ''))
         return report(`${name}: not your turn.`)

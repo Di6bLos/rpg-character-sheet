@@ -36,6 +36,7 @@ const PLAY_STATE = new Set([
   'wounded',
   'heroPoints',
   'actionsSpent',
+  'actionsGained',
   'hitDiceUsed',
   'hitDiceSpent',
   'rushed',

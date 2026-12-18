@@ -117,13 +117,35 @@ export function dyingAttackSave(sheet: NimbleSheet): boolean {
 /** Outside combat there are no turns: every action is there and nothing spends one. */
 export function actionsLeft(sheet: NimbleSheet): number {
   if (!sheet.inEncounter) return turnActions(sheet)
-  return Math.max(0, turnActions(sheet) - sheet.actionsSpent)
+  return Math.max(0, turnActions(sheet) - sheet.actionsSpent) + (sheet.actionsGained ?? 0)
+}
+
+/** Actions spent net of those gained, to tell whether something paid. */
+export function actionsUsed(sheet: NimbleSheet): number {
+  return sheet.actionsSpent - (sheet.actionsGained ?? 0)
 }
 
 /** Spends actions; reactions may be paid for with next turn's, so it never refuses. */
 export function spendActions(sheet: NimbleSheet, n = 1): void {
   if (!sheet.inEncounter) return
-  sheet.actionsSpent = Math.min(turnActions(sheet), sheet.actionsSpent + n)
+  const gained = sheet.actionsGained ?? 0
+  const fromGained = Math.min(gained, n)
+  if (fromGained) sheet.actionsGained = gained - fromGained
+  const rest = n - fromGained
+  if (rest > 0)
+    sheet.actionsSpent = Math.max(
+      sheet.actionsSpent,
+      Math.min(turnActions(sheet), sheet.actionsSpent + rest),
+    )
+}
+
+/** Start of a turn: actions gained while overspent join the count again. */
+function settleGained(sheet: NimbleSheet): void {
+  sheet.actionsSpent = Math.max(
+    -MAX_EXTRA_ACTIONS,
+    Math.min(sheet.actionsSpent, turnActions(sheet)) - (sheet.actionsGained ?? 0),
+  )
+  delete sheet.actionsGained
 }
 
 /** A per-turn or per-round use already taken; outside combat there are no turns to limit. */
@@ -145,6 +167,7 @@ export function endEncounter(sheet: NimbleSheet, level: number): string {
   sheet.awaitingInitiative = false
   sheet.initiative = null
   sheet.actionsSpent = 0
+  delete sheet.actionsGained
   sheet.rushed = 0
   sheet.reactionsUsed = []
   sheet.mana.temp = 0
@@ -186,15 +209,23 @@ export function newRound(sheet: NimbleSheet, level: number): string {
 /** Extra actions an ally or ability can grant beyond the turn's (Stim Pack, Chorus of Champions…). */
 export const MAX_EXTRA_ACTIONS = 6
 
+/**
+ * While more are spent than the turn now allows (a hero who spent a full turn, then went
+ * Dying), a gained action is kept apart, so it shows now and a heal doesn't give back the rest.
+ */
 export function gainAction(sheet: NimbleSheet, n = 1): string {
-  sheet.actionsSpent = Math.max(-MAX_EXTRA_ACTIONS, sheet.actionsSpent - n)
+  const over = sheet.actionsSpent - turnActions(sheet)
+  if (over > 0) sheet.actionsGained = Math.min(MAX_EXTRA_ACTIONS, (sheet.actionsGained ?? 0) + n)
+  else sheet.actionsSpent = Math.max(-MAX_EXTRA_ACTIONS, sheet.actionsSpent - n)
   const left = actionsLeft(sheet)
   return `Gained ${n} action${n === 1 ? '' : 's'}: ${left} left.`
 }
 
 /** Gives back actions an undone use took; never turns them into extra actions. */
 export function refundActions(sheet: NimbleSheet, n: number): void {
-  sheet.actionsSpent = Math.max(Math.min(0, sheet.actionsSpent), sheet.actionsSpent - n)
+  if (sheet.actionsSpent > turnActions(sheet))
+    sheet.actionsGained = Math.min(MAX_EXTRA_ACTIONS, (sheet.actionsGained ?? 0) + n)
+  else sheet.actionsSpent = Math.max(Math.min(0, sheet.actionsSpent), sheet.actionsSpent - n)
 }
 
 /** Circles to draw: the turn's actions, or more while extra ones are held. */
@@ -204,11 +235,8 @@ export function actionPips(sheet: NimbleSheet): number {
 
 /** Circles fill from the left: tapping a filled one spends it, an empty one restores it. */
 export function toggleActionPip(sheet: NimbleSheet, n: number): void {
-  const left = actionsLeft(sheet)
-  sheet.actionsSpent =
-    n <= left
-      ? Math.min(turnActions(sheet), sheet.actionsSpent + 1)
-      : Math.max(Math.min(0, sheet.actionsSpent), sheet.actionsSpent - 1)
+  if (n <= actionsLeft(sheet)) spendActions(sheet)
+  else refundActions(sheet, 1)
 }
 
 export function isBloodied(sheet: NimbleSheet): boolean {
@@ -1111,6 +1139,7 @@ export function safeRest(sheet: NimbleSheet, level: number): string {
   sheet.resource.count = 0
   endRage(sheet)
   sheet.actionsSpent = 0
+  delete sheet.actionsGained
   sheet.rushed = 0
   sheet.reactionsUsed = []
   sheet.casting = { ...NOT_CASTING }
@@ -1176,7 +1205,7 @@ export function castSpell(
   if (castingBlocks(sheet, actions)) return ` Still casting ${sheet.casting.spell}.`
   if (!sheet.inEncounter) return finishCasting(sheet, spell, level, at)
   const paid = Math.min(actions, actionsLeft(sheet))
-  sheet.actionsSpent += paid
+  spendActions(sheet, paid)
   const owed = actions - paid
   if (owed <= 0) return finishCasting(sheet, spell, level, at)
   sheet.casting = at === undefined ? { spell, actions: owed } : { spell, actions: owed, at }
@@ -1188,7 +1217,7 @@ function continueCasting(sheet: NimbleSheet, level: number): string {
   const { spell, actions, at } = sheet.casting
   if (!spell || actions <= 0) return ''
   const paid = Math.min(actions, actionsLeft(sheet))
-  sheet.actionsSpent += paid
+  spendActions(sheet, paid)
   const owed = actions - paid
   if (owed > 0) {
     sheet.casting = { ...sheet.casting, actions: owed }
@@ -1232,7 +1261,7 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
     fury = ' Enduring Rage: you Rage for free; roll your Fury Dice and add them.'
   } else if (enduring) fury = ` Enduring Rage: ${rage(sheet, level, true)}`
   const dazed = dazedAtTurnStart(sheet)
-  sheet.actionsSpent = Math.min(sheet.actionsSpent, turnActions(sheet))
+  settleGained(sheet)
   const casting = continueCasting(sheet, level)
   const charge = refillResource(sheet, level, 'turn')
   const ended =
@@ -1324,6 +1353,7 @@ function closeTurn(sheet: NimbleSheet, level: number): string {
   // 1/turn abilities (not 1/round) can be used again on another creature's turn (Core p. 15).
   refillTurn(sheet, level, false)
   sheet.actionsSpent = 0
+  delete sheet.actionsGained
   sheet.rushed = 0
   sheet.reactionsUsed = []
   refill(sheet, ['reaction'])
@@ -2182,6 +2212,7 @@ export function initiativeRoll(
   // Classic initiative only orders the turns: every hero starts with full actions.
   const start = sheet.classicInitiative ? max : initiativeActions(roll, natural, max)
   sheet.actionsSpent = max - start
+  delete sheet.actionsGained
   for (const c of initiativeCasts(sheet)) sheet.uses[`${c.spell}~ready`] = { used: 1 }
   if (initiativeShift(sheet)) sheet.uses[INITIATIVE_SHIFT_KEY] = { used: 1 }
   const extra = [

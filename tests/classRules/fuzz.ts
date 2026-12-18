@@ -13,7 +13,10 @@ import { ALLY_EFFECT_NAMES, ALLY_EFFECT_RULES } from '../../utils/nimbleAllyEffe
 import { autoPick, build } from '../../utils/nimbleAutoBuild'
 import {
   applyNimbleLevel,
+  keepResource,
+  lowerNimbleLevel,
   nimbleLevelPlan,
+  resourceState,
   sheetResource,
   syncCompanions,
   validatePicks,
@@ -172,7 +175,7 @@ function play(run: Run, steps: number, r: Rng, trace: boolean): string[] {
     let round = 1
     let hold: string[] = []
     // After a level is taken back, maximums can drop under play state the sheet keeps (spent
-    // Hit Dice, Wounds, a resource count), and a replayed level-up may raise other stats.
+    // Hit Dice, Wounds), and a replayed level-up may raise other stats.
     let lowered = false
     let step = 0
     let move = ''
@@ -187,6 +190,8 @@ function play(run: Run, steps: number, r: Rng, trace: boolean): string[] {
       const max = turnActions({ ...s, dying: false })
       if (s.actionsSpent > max && !lowered) fail(`actionsSpent ${s.actionsSpent} > ${max}`)
       if (s.actionsSpent < -MAX_EXTRA_ACTIONS) fail(`actionsSpent ${s.actionsSpent}`)
+      const gained = s.actionsGained ?? 0
+      if (gained < 0 || gained > MAX_EXTRA_ACTIONS) fail(`actionsGained ${gained}`)
       if (new Set(s.reactionsUsed).size !== s.reactionsUsed.length)
         fail(`a reaction twice: ${s.reactionsUsed.join(', ')}`)
       for (const { ability, counters } of abilityCounters(s, level))
@@ -208,7 +213,6 @@ function play(run: Run, steps: number, r: Rng, trace: boolean): string[] {
       const unbounded =
         res?.kind === 'uses' ||
         res?.kind === 'dice' ||
-        lowered ||
         s.abilities.some((a) => a.name === 'Kinetic Momentum')
       if (res && !unbounded && res.max > 0 && s.resource.count > res.max)
         fail(`${res.name} ${s.resource.count}/${res.max}`)
@@ -391,8 +395,7 @@ function play(run: Run, steps: number, r: Rng, trace: boolean): string[] {
         draft.value.level = level + 1
       } else if (level > 1 && canRestore(s, level - 1)) {
         move = `level down to ${level - 1}`
-        restoreLevel(s, level - 1)
-        syncCompanions(s)
+        lowerNimbleLevel(s, level, level - 1)
         draft.value.level = level - 1
         lowered = true
       } else continue
@@ -418,6 +421,7 @@ function play(run: Run, steps: number, r: Rng, trace: boolean): string[] {
       syncCompanions(copy)
       for (let l = target + 1; l <= level; l++) applyNimbleLevel(copy, l, recorded[l]!)
       keepPlayState(copy, JSON.parse(before))
+      keepResource(copy, level, resourceState(JSON.parse(before), level))
       const after = replayed(copy)
       if (after !== replayed(JSON.parse(before)))
         fail(`Reconfigure to ${target} and back changed: ${diff(JSON.parse(before), copy)}`)

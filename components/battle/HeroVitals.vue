@@ -21,6 +21,7 @@ import { sign } from '~/utils/dice'
 import { DND5E_DAMAGE_TYPES } from '~/utils/dnd5ePlay'
 import { PF2E_DAMAGE_TYPES } from '~/utils/pf2eDamage'
 import { initiativeBonus, initiativeLabel } from '~/utils/heroCardStats'
+import { heroConditionsBarred } from '~/utils/nimbleConditions'
 import { conditionLabels, heroDown, hpTone } from '~/utils/roster'
 
 const props = defineProps<{
@@ -112,6 +113,13 @@ const shownLabels = computed(() => [
   ...conditionLabels(props.live.conditions, props.card.system, props.live.conditionValues),
   ...props.live.persistent.map((p) => `${p.dice} persistent ${p.type}`),
 ])
+
+/** Conditions the hero can't gain now (a conscious Zephyr with Airshift: Grappled). */
+const barred = computed(() =>
+  props.card.system === 'nimble'
+    ? heroConditionsBarred(props.entry?.summary?.abilityNames ?? [], props.live.hp)
+    : {},
+)
 
 async function toggleCondition(name: string, on: boolean) {
   pending.value.set(name, on)
@@ -386,6 +394,7 @@ async function adjust(sign: 1 | -1) {
       :conditions="shownConditions"
       :values="live.conditionValues"
       :persistent="card.system === 'pf2e' ? live.persistent : undefined"
+      :barred="barred"
       :note="
         features.nimbleHero
           ? `Saved to ${card.name}'s sheet; it ends on its usual timing, or when you remove it.`

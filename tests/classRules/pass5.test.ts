@@ -7,9 +7,27 @@ import type { BattleTile } from '../../composables/useBattleActions'
 import type { NimbleSheet } from '../../types/sheets'
 import { applyConditionChange } from '../../utils/heroConditionChange'
 import { keepPlayState, restoreLevel } from '../../utils/levelHistory'
-import { applyNimbleLevel, syncCompanions } from '../../utils/nimbleBuild'
+import {
+  applyNimbleLevel,
+  keepResource,
+  lowerNimbleLevel,
+  resourceState,
+  sheetResource,
+  syncCompanions,
+} from '../../utils/nimbleBuild'
+import { heroConditionsBarred } from '../../utils/nimbleConditions'
 import { applyEffect } from '../../utils/nimbleEffects'
-import { beginEncounter, endTurn } from '../../utils/nimblePlay'
+import {
+  actionsLeft,
+  beginEncounter,
+  endTurn,
+  gainAction,
+  heal,
+  spendActions,
+  startTurn,
+  takeDamage,
+  toggleActionPip,
+} from '../../utils/nimblePlay'
 import { character, withSheet } from '../helpers/board'
 import { fuzz, runFor } from './fuzz'
 import { hero, onTurn, play } from './kit'
@@ -47,6 +65,7 @@ function reconfigure(sheet: NimbleSheet, level: number, target: number): NimbleS
   syncCompanions(copy)
   for (let l = target + 1; l <= level; l++) applyNimbleLevel(copy, l, recorded[l]!)
   keepPlayState(copy, before)
+  keepResource(copy, level, resourceState(before, level))
   return copy
 }
 
@@ -191,10 +210,110 @@ describe('Zephyr: Airshift (fresh read, Heroes p. 70)', () => {
     expect(sheet.conditions).toContain('Grappled')
   })
 
+  it('the GM’s picker bars Grappled for a conscious Zephyr with Airshift, from the roster', () => {
+    expect(heroConditionsBarred(['Airshift', 'Windborne'], 12).Grappled).toMatch(/Airshift/)
+    expect(heroConditionsBarred(['Airshift'], 0)).toEqual({})
+    expect(heroConditionsBarred(['Windborne'], 12)).toEqual({})
+  })
+
   it('other heroes are Grappled as before', () => {
     const sheet = hero('berserker', 6)
     applyConditionChange(sheet, { condition: 'Grappled', add: true } as never)
     expect(sheet.conditions).toContain('Grappled')
+  })
+})
+
+describe('Shared: an action gained while Dying after a full turn', () => {
+  function spentThenDying() {
+    const sheet = onTurn(hero('oathsworn', 4), 4)
+    spendActions(sheet, 3)
+    takeDamage(sheet, sheet.hp + sheet.tempHp, 4)
+    expect(sheet.dying).toBe(true)
+    return sheet
+  }
+
+  it('shows and can be spent, and a heal gives back none of the spent turn', () => {
+    const sheet = spentThenDying()
+    expect(actionsLeft(sheet)).toBe(0)
+    gainAction(sheet)
+    expect(actionsLeft(sheet)).toBe(1)
+    spendActions(sheet)
+    expect(actionsLeft(sheet)).toBe(0)
+    heal(sheet, 5)
+    expect(sheet.dying).toBe(false)
+    expect(actionsLeft(sheet)).toBe(0)
+  })
+
+  it('an unspent one stays through a heal, and its pip toggles off and on', () => {
+    const sheet = spentThenDying()
+    gainAction(sheet)
+    toggleActionPip(sheet, 1)
+    expect(actionsLeft(sheet)).toBe(0)
+    toggleActionPip(sheet, 1)
+    expect(actionsLeft(sheet)).toBe(1)
+    heal(sheet, 5)
+    expect(actionsLeft(sheet)).toBe(1)
+  })
+
+  it('is gone when the turn ends; the next turn starts as usual', () => {
+    const sheet = spentThenDying()
+    gainAction(sheet)
+    endTurn(sheet, 4)
+    expect(sheet.actionsGained).toBeUndefined()
+    startTurn(sheet, 4)
+    expect(actionsLeft(sheet)).toBe(1)
+  })
+})
+
+describe('Shared: a lower key stat lowers the class resource count (seed 8137)', () => {
+  /** A level 4 Artificer who put the level 4 increase in STR, Mana Accumulator's stat. */
+  function strArtificer(count: (max: number) => number) {
+    const sheet = hero('artificer', 3)
+    applyNimbleLevel(sheet, 4, {
+      hpGain: 5,
+      statBumps: { STR: 1 },
+      picks: Object.fromEntries(
+        Object.entries(hero('artificer', 4).levelHistory!.at(-1)!.nimble!.picks),
+      ),
+    })
+    const max = sheetResource(sheet, 4)!.max
+    sheet.resource.count = count(max)
+    return { sheet, max }
+  }
+
+  it('Reconfigure with the increase moved off STR clamps it to the new max', () => {
+    const { sheet, max } = strArtificer((m) => m)
+    const recorded = sheet.levelHistory!.at(-1)!.nimble!
+    const copy = JSON.parse(JSON.stringify(sheet)) as NimbleSheet
+    restoreLevel(copy, 3)
+    applyNimbleLevel(copy, 4, { ...recorded, statBumps: { INT: 1 } })
+    keepPlayState(copy, sheet)
+    keepResource(copy, 4, resourceState(sheet, 4))
+    expect(sheetResource(copy, 4)!.max).toBe(max - 1)
+    expect(copy.resource.count).toBe(max - 1)
+  })
+
+  it('Reconfigure with the same picks keeps the count as it was', () => {
+    const { sheet } = strArtificer((m) => m - 1)
+    expect(reconfigure(sheet, 4, 3).resource.count).toBe(sheet.resource.count)
+  })
+
+  it('going down a level clamps it and keeps what was spent', () => {
+    const full = strArtificer((m) => m)
+    lowerNimbleLevel(full.sheet, 4, 3)
+    expect(full.sheet.resource.count).toBe(full.max - 1)
+    const spent = strArtificer((m) => m - 2)
+    lowerNimbleLevel(spent.sheet, 4, 3)
+    expect(spent.sheet.resource.count).toBe(spent.max - 3)
+  })
+
+  it('a level-up after going down, with the increase elsewhere, stays within the max', () => {
+    const { sheet, max } = strArtificer((m) => m)
+    const input = sheet.levelHistory!.at(-1)!.nimble!
+    lowerNimbleLevel(sheet, 4, 3)
+    applyNimbleLevel(sheet, 4, { ...input, statBumps: { INT: 1 } })
+    expect(sheet.resource.count).toBe(max - 1)
+    expect(sheet.resource.count).toBeLessThanOrEqual(sheetResource(sheet, 4)!.max)
   })
 })
 
@@ -210,6 +329,8 @@ describe('Fuzz seeds that found the bugs above replay clean', () => {
     [3392, 'stormshifter', 'fang-claw', 80],
     [3873, 'stormshifter', 'sky-storm', 30],
     [4094, 'stormshifter', 'fang-claw', 30],
+    [8137, 'artificer', 'gadgeteer', 300],
+    [8137, 'artificer', 'inventor', 300],
   ] as const)('seed %i (%s %s)', (seed, slug, sub, steps) => {
     expect(fuzz(runFor(seed, slug, sub), steps)).toEqual([])
   })
