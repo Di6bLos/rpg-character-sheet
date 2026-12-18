@@ -12,6 +12,7 @@ import {
   stateNeeded,
   usableOffTurn,
 } from '../../utils/nimblePlay'
+import { moveSpaces } from '../../utils/nimbleTracked'
 import { faces, hero, onTurn, play } from './kit'
 
 function rolling<T>(value: number, fn: () => T): T {
@@ -182,5 +183,32 @@ describe('Commander (Heroes pp. 20–23)', () => {
       expect(actions.prepaid.value).toBe(1)
       expect(tile('Inerrant Strike')!.unavailable).not.toBe('')
     })
+  })
+})
+
+describe('Hunter (Heroes pp. 26–29)', () => {
+  it('two Thrill of the Hunt attacks (p. 28) are two attacks: the 2nd waits for the 1st to be rolled', () => {
+    const sheet = onTurn(hero('hunter', 8, 'shadowpath', ['Incendiary Shot', 'Sharpshooter']), 8)
+    sheet.resource.count = 3
+    play(sheet, 8, ({ actions, said }) =>
+      rolling(0.5, () => {
+        actions.useMove('Incendiary Shot')
+        actions.useMove('Sharpshooter')
+        expect(sheet.resource.count).toBe(2)
+        actions.attacks.value.find((a) => a.name === 'Shortbow')!.roll()
+        expect(said.at(-1)).toMatch(/Incendiary|fire/)
+      }),
+    )
+  })
+
+  it('Sharpshooter (p. 28) needs you not to have moved this turn', () => {
+    const sheet = onTurn(hero('hunter', 8, 'shadowpath', ['Sharpshooter']), 8)
+    sheet.resource.count = 2
+    moveSpaces(sheet, 2)
+    play(sheet, 8, ({ actions, tile }) => {
+      expect(tile('Sharpshooter')!.unavailable).toBe('You moved this turn')
+      actions.useMove('Sharpshooter')
+    })
+    expect(sheet.resource.count).toBe(2)
   })
 })

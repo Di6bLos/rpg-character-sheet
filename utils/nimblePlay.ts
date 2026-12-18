@@ -1595,11 +1595,14 @@ export const LAST_MISS = 'Missed~last@turn'
 
 /**
  * Why a resource move can't be used yet: Inerrant Strike rerolls a missed attack, so it waits for
- * a miss (Heroes p. 22).
+ * a miss (Heroes p. 22); Sharpshooter needs you not to have moved this turn (Heroes p. 28).
  */
 export function moveNeeds(sheet: NimbleSheet, desc: string): string {
   if (/\bReroll a missed attack\b/.test(desc) && !sheet.ownDice && !sheet.uses[LAST_MISS]?.used)
     return 'Miss an attack first'
+  const moved = (sheet.uses[MOVED]?.used ?? 0) > 0
+  if (/\bIf you have not moved this turn\b/.test(desc) && sheet.inEncounter && moved)
+    return 'You moved this turn'
   return ''
 }
 
