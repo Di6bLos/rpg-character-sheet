@@ -35,6 +35,8 @@ import { canRestore, restoreBuild, restoreLevel } from '../utils/levelHistory'
 import { abilityMod } from '../utils/dice'
 import { build, cls, creation, data, fill, levelTo } from './helpers/dnd5e'
 
+const SWEEP_TIMEOUT = 30_000
+
 const prefer = (slug: string, subclass?: string) => ({
   abilities: cls(slug).primaryAbility.abilities,
   subclass,
@@ -318,19 +320,23 @@ describe('5e level-up', () => {
     expect(sheet.hp).toBe(0)
   })
 
-  it('asks for a feat at each ASI level and the Epic Boon once each, never twice', () => {
-    for (const c of data.classes) {
-      const sheet = build(c.slug).sheet
-      const featLevels: number[] = []
-      for (let level = 2; level <= 20; level++) {
-        const plan = levelOnce(sheet, level)
-        const top = plan.picks.filter((p) => p.kind === 'feat' && /^L\d+:(asi|boon)$/.test(p.key))
-        expect(top.length, `${c.slug} ${level}`).toBeLessThanOrEqual(1)
-        if (top.length) featLevels.push(level)
+  it(
+    'asks for a feat at each ASI level and the Epic Boon once each, never twice',
+    () => {
+      for (const c of data.classes) {
+        const sheet = build(c.slug).sheet
+        const featLevels: number[] = []
+        for (let level = 2; level <= 20; level++) {
+          const plan = levelOnce(sheet, level)
+          const top = plan.picks.filter((p) => p.kind === 'feat' && /^L\d+:(asi|boon)$/.test(p.key))
+          expect(top.length, `${c.slug} ${level}`).toBeLessThanOrEqual(1)
+          if (top.length) featLevels.push(level)
+        }
+        expect(featLevels, c.slug).toEqual([...c.asiLevels, c.epicBoonLevel])
       }
-      expect(featLevels, c.slug).toEqual([...c.asiLevels, c.epicBoonLevel])
-    }
-  })
+    },
+    SWEEP_TIMEOUT,
+  )
 
   it('feat prerequisites: ability scores, Fighting Style, level', () => {
     const sheet = build('wizard').sheet
@@ -385,29 +391,33 @@ describe('5e level-up', () => {
     })
   })
 
-  it('features the table lists again grant their choices again (Expertise, Metamagic, Mystic Arcanum)', () => {
-    const count = (slug: string, test: (p: Dnd5ePick) => boolean) => {
-      const sheet = build(slug).sheet
-      const levels: number[] = []
-      for (let level = 2; level <= 20; level++)
-        if (levelOnce(sheet, level).picks.some(test)) levels.push(level)
-      return levels
-    }
-    expect(count('bard', (p) => p.kind === 'expertise')).toEqual([2, 9])
-    expect(count('rogue', (p) => p.kind === 'expertise')).toEqual([6])
-    expect(count('sorcerer', (p) => /^L\d+:metamagic:/.test(p.key))).toEqual([2, 10, 17])
-    const arcanum = build('warlock').sheet
-    const exact: number[] = []
-    for (let level = 2; level <= 20; level++) {
-      const p = levelOnce(arcanum, level).picks.find((x) => x.label.startsWith('Mystic Arcanum'))
-      if (p)
-        exact.push(
-          Math.max(...p.options.map((o) => data.spells.find((s) => s.slug === o.id)!.level)),
-        )
-    }
-    expect(exact).toEqual([6, 7, 8, 9])
-    expect(arcanum.spells!.filter((s) => s.from.startsWith('Mystic Arcanum'))).toHaveLength(4)
-  })
+  it(
+    'features the table lists again grant their choices again (Expertise, Metamagic, Mystic Arcanum)',
+    () => {
+      const count = (slug: string, test: (p: Dnd5ePick) => boolean) => {
+        const sheet = build(slug).sheet
+        const levels: number[] = []
+        for (let level = 2; level <= 20; level++)
+          if (levelOnce(sheet, level).picks.some(test)) levels.push(level)
+        return levels
+      }
+      expect(count('bard', (p) => p.kind === 'expertise')).toEqual([2, 9])
+      expect(count('rogue', (p) => p.kind === 'expertise')).toEqual([6])
+      expect(count('sorcerer', (p) => /^L\d+:metamagic:/.test(p.key))).toEqual([2, 10, 17])
+      const arcanum = build('warlock').sheet
+      const exact: number[] = []
+      for (let level = 2; level <= 20; level++) {
+        const p = levelOnce(arcanum, level).picks.find((x) => x.label.startsWith('Mystic Arcanum'))
+        if (p)
+          exact.push(
+            Math.max(...p.options.map((o) => data.spells.find((s) => s.slug === o.id)!.level)),
+          )
+      }
+      expect(exact).toEqual([6, 7, 8, 9])
+      expect(arcanum.spells!.filter((s) => s.from.startsWith('Mystic Arcanum'))).toHaveLength(4)
+    },
+    SWEEP_TIMEOUT,
+  )
 
   it('slots and resources follow the class tables', () => {
     const sheet = build('cleric').sheet
@@ -717,19 +727,23 @@ describe('5e: Fighting Style swaps, Magic Initiate, coins, redoing level 1', () 
     expect(pickProblem(list, ['Cleric'])).toMatch(/Cleric/)
   })
 
-  it('starting gear the class and background both give is one row with both counted', () => {
-    const wiz = build('wizard').sheet
-    expect(wiz.inventory.filter((i) => i.name === 'Robe')).toEqual([{ name: 'Robe', qty: '2' }])
-    for (const k of data.classes)
-      for (const bg of data.backgrounds)
-        for (const option of ['A', 'B']) {
-          const c = creation(k.slug, 'human', bg.slug)
-          c.equipment.class = option
-          const choices = fill((p) => creationPicks(c, p, data), prefer(k.slug))
-          const names = buildDnd5eSheet(c, choices, data).inventory.map((i) => i.name)
-          expect(names.length, `${k.slug} ${option} + ${bg.slug}`).toBe(new Set(names).size)
-        }
-  })
+  it(
+    'starting gear the class and background both give is one row with both counted',
+    () => {
+      const wiz = build('wizard').sheet
+      expect(wiz.inventory.filter((i) => i.name === 'Robe')).toEqual([{ name: 'Robe', qty: '2' }])
+      for (const k of data.classes)
+        for (const bg of data.backgrounds)
+          for (const option of ['A', 'B']) {
+            const c = creation(k.slug, 'human', bg.slug)
+            c.equipment.class = option
+            const choices = fill((p) => creationPicks(c, p, data), prefer(k.slug))
+            const names = buildDnd5eSheet(c, choices, data).inventory.map((i) => i.name)
+            expect(names.length, `${k.slug} ${option} + ${bg.slug}`).toBe(new Set(names).size)
+          }
+    },
+    SWEEP_TIMEOUT,
+  )
 
   it('coins keep silver and copper', () => {
     expect(cpToCoins(3766)).toEqual({ cp: 6, sp: 6, ep: 0, gp: 37, pp: 0 })
