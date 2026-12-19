@@ -252,6 +252,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   const resourceKey = computed(() =>
     resource.value?.ability ? abilityBaseName(resource.value.ability) : '',
   )
+  const allyOffer = useNimbleAllyOffer()
   const ready = useState(`nimble-power-${draft.value.id}`, () => 0)
   const readied = computed(() => Math.min(ready.value, sheet.value.resource.count))
   const zeal = useState(`nimble-zealot-${draft.value.id}`, () => 0)
@@ -1514,6 +1515,15 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       harm ? armorFor({}) : { armor: 'none' },
       as,
     )
+    const healed = Number(/: (\d+) HP healed\b/.exec(line)?.[1] ?? 0)
+    if (healed)
+      allyOffer.value = healOffer(
+        sheet.value,
+        draft.value.id,
+        source,
+        healed,
+        !line.includes('Merciful Healing'),
+      )
     if (!attack || !line) return line
     sheet.value.rushed += 1
     spendTargetAdvantage()

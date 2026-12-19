@@ -1,6 +1,7 @@
 import { supabase } from '~/lib/supabase'
 import type { RosterEntry } from '~/types'
 import { allyEffectCode, type AllyEffect } from '~/utils/allyEffects'
+import { heroGone } from '~/utils/roster'
 
 /**
  * A spell cast on another hero in the campaign (every system): `allies` lists the heroes
@@ -9,6 +10,12 @@ import { allyEffectCode, type AllyEffect } from '~/utils/allyEffects'
  * its rules (useHeroHpChanges, useHeroEffects), live or the next time it loads. Each returns
  * whether the row went in, with the caster's line or a "Could not reach" one.
  */
+/** Healing that counts more on a Dying ally (Merciful Healing: twice as much). */
+export interface DyingHeal {
+  times: number
+  source: string
+}
+
 export interface AllySendResult {
   ok: boolean
   line: string
@@ -35,10 +42,25 @@ export function useAllySend() {
 
   const nameOf = (id: string) => allies.value.find((a) => a.id === id)?.name ?? 'your ally'
 
-  async function heal(characterId: string, amount: number, spell: string): Promise<AllySendResult> {
+  /** Whether the ally is Dying now (0 HP, not dead), read fresh: the roster above is from load. */
+  async function dyingNow(campaign: string, characterId: string): Promise<boolean> {
+    const rows = await store.roster(campaign).catch(() => [] as RosterEntry[])
+    roster.value = rows.length ? rows : roster.value
+    const r = rows.find((x) => x.character_id === characterId)
+    const s = r?.summary
+    return !!s && s.hp !== undefined && s.hp <= 0 && !heroGone(s, r.character_system === 'nimble')
+  }
+
+  async function heal(
+    characterId: string,
+    amount: number,
+    spell: string,
+    dying?: DyingHeal | null,
+  ): Promise<AllySendResult> {
     const campaign = campaignId.value
-    const n = Math.min(999, Math.floor(amount))
-    if (!canEdit.value || !campaign || n < 1) return { ok: false, line: '' }
+    if (!canEdit.value || !campaign || Math.floor(amount) < 1) return { ok: false, line: '' }
+    const boost = dying && dying.times > 1 && (await dyingNow(campaign, characterId)) ? dying : null
+    const n = Math.min(999, Math.floor(amount) * (boost?.times ?? 1))
     const { error } = await supabase.from('hero_hp_changes').insert({
       campaign_id: campaign,
       character_id: characterId,
@@ -46,7 +68,8 @@ export function useAllySend() {
     })
     if (error)
       return { ok: false, line: `Could not reach ${nameOf(characterId)}: the healing wasn't sent.` }
-    return { ok: true, line: `${spell}: ${nameOf(characterId)} regains ${n} HP.` }
+    const why = boost ? ` (${boost.source}: ×${boost.times} on a Dying creature)` : ''
+    return { ok: true, line: `${spell}: ${nameOf(characterId)} regains ${n} HP${why}.` }
   }
 
   async function give(

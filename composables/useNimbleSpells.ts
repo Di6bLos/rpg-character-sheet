@@ -81,6 +81,7 @@ import { HUNGERING_FREE, sacrificeMinions, VENGEFUL_READY } from '~/utils/nimble
 import { freeCasts, noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
 import { MOCKERY_ROLL, OWN_MOCKERY, STORM_MAX } from '~/utils/nimbleTracked'
 import type { NimbleResultOptions } from './useNimbleActions'
+import type { DyingHeal } from './useAllySend'
 
 /** A spell that is itself 1/turn ("… 1/turn. …"), not one with a 1/turn part (Summon Shadows' command). */
 const ONCE_PER_TURN = /(?:^|\.\s+)1\/turn\./
@@ -90,6 +91,8 @@ export interface NimbleAllyOffer {
   hero: string
   spell: string
   heal?: number
+  dying?: DyingHeal
+
   effect?: AllyEffect & { label: string }
 }
 
@@ -100,6 +103,28 @@ export interface NimbleAllyOffer {
  */
 export function useNimbleAllyOffer() {
   return useState<NimbleAllyOffer | null>('nimble-ally-offer', () => null)
+}
+
+/** Merciful Healing (Heroes p. 53): healing caused by you is doubled on a Dying creature. */
+const MERCIFUL =
+  /\bWhen an effect caused by you heals a Dying creature, they are healed for twice as much\b/
+
+/** Healing the hero just did, offered to a seated ally; Merciful Healing doubles it if they're Dying. */
+export function healOffer(
+  sheet: NimbleSheet,
+  hero: string,
+  spell: string,
+  heal: number,
+  merciful = true,
+): NimbleAllyOffer | null {
+  if (heal < 1) return null
+  const boost = merciful && sheet.abilities.some((a) => MERCIFUL.test(a.desc))
+  return {
+    hero,
+    spell,
+    heal,
+    ...(boost ? { dying: { times: 2, source: 'Merciful Healing' } } : {}),
+  }
 }
 
 /** Takes what was sent off the offer, and the offer away once nothing is left. */
@@ -540,7 +565,7 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
         ? {
             hero: draft.value.id,
             spell: s.name,
-            ...(healedNow ? { heal: healedNow } : {}),
+            ...healOffer(sheet.value, draft.value.id, s.name, healedNow),
             ...(allyFx ? { effect: allyFx } : {}),
           }
         : null
