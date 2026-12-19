@@ -192,9 +192,9 @@ describe('A cast says what it cost (Core p. 14)', () => {
 })
 
 describe('Weapons: only melee attacks take a class’s melee bonus (Core p. 34)', () => {
-  it('a Dagger with no bonus deals its die + DEX', () => {
+  it('a Shortbow ignores a +5 melee bonus: its die + DEX', () => {
     const stats = { STR: 1, DEX: 3, INT: 0, WIL: 0 }
-    expect(weaponAttack('Dagger', stats, [])?.dmg).toBe('1d4+3')
+    expect(weaponAttack('Shortbow', stats, [], 5)?.dmg).toBe('1d6+3')
   })
 })
 

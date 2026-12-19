@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import type { NimbleSheet } from '../../types/sheets'
+import { DEAD_REST, fieldRest, heal, resurrect, safeRest } from '../../utils/nimblePlay'
 import { character, withSheet } from '../helpers/board'
 import { hero, onTurn } from './kit'
 
@@ -118,5 +119,45 @@ describe('Healing an ability rolls is offered to a seated ally', () => {
     })
     expect(offer?.heal).toBeGreaterThan(0)
     expect(offer?.dying).toBeUndefined()
+  })
+})
+
+describe('A dead hero stays dead through rests and healing (Core p. 11)', () => {
+  // Found when the party Field Rested after a fight: the dead Mage rolled her Hit Dice back to
+  // 31 HP and sat at "Dead, 27/40 HP" through the next encounter.
+  const dead = () => {
+    const sheet = hero('mage', 5)
+    sheet.hp = 0
+    sheet.dying = true
+    sheet.wounds = sheet.woundsMax
+    return sheet
+  }
+
+  it('a Field Rest does nothing', () => {
+    const sheet = dead()
+    expect(fieldRest(sheet, { dice: 3, camp: true })).toBe('')
+    expect(sheet.hp).toBe(0)
+    expect(sheet.hitDiceUsed).toBe(0)
+  })
+
+  it('a Safe Rest says why and heals no Wound', () => {
+    const sheet = dead()
+    expect(safeRest(sheet, 5)).toBe(DEAD_REST)
+    expect(sheet.wounds).toBe(sheet.woundsMax)
+    expect(sheet.hp).toBe(0)
+  })
+
+  it('healing (an ally’s Heal, the GM’s +HP) doesn’t land', () => {
+    const sheet = dead()
+    heal(sheet, 10)
+    expect(sheet.hp).toBe(0)
+  })
+
+  it('Resurrect still brings them back', () => {
+    const sheet = dead()
+    resurrect(sheet)
+    expect(sheet.hp).toBe(1)
+    heal(sheet, 5)
+    expect(sheet.hp).toBe(6)
   })
 })

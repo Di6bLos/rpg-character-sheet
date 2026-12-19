@@ -14,6 +14,7 @@ import {
   heal,
   hitDiceLeft,
   isBloodied,
+  DEAD_REST,
   isDead,
   isHollowOne,
   resurrect,
@@ -134,7 +135,9 @@ export function useNimbleVitals() {
 
   // No rests during an encounter (the GM's, away too, or the hero's own).
   const { restBlocked } = useEncounterSeat()
-  const canSafeRest = computed(() => canEdit.value && !restBlocked.value)
+  const canSafeRest = computed(() => canEdit.value && !restBlocked.value && !dead.value)
+  /** Why neither rest is open now: an encounter, or the hero is dead. */
+  const restWhy = computed(() => restBlocked.value || (dead.value ? DEAD_REST : ''))
 
   // Field Rest: the dice count follows the HP missing until the player sets it.
   const camp = ref(false)
@@ -149,6 +152,7 @@ export function useNimbleVitals() {
     () =>
       canEdit.value &&
       !restBlocked.value &&
+      !dead.value &&
       !fullHp.value &&
       diceLeft.value > 0 &&
       restDice.value > 0,
@@ -157,6 +161,7 @@ export function useNimbleVitals() {
   const ownRestRolls = computed(() => sheet.value.ownDice && !camp.value)
   const fieldRestTitle = computed(() => {
     if (restBlocked.value) return restBlocked.value
+    if (dead.value) return DEAD_REST
     if (diceLeft.value === 0) return 'No Hit Dice left: they come back on a Safe Rest'
     if (fullHp.value) return 'Already at full HP'
     if (camp.value) return '8 hours with food and sleep: each Hit Die gives its maximum plus STR'
@@ -213,6 +218,7 @@ export function useNimbleVitals() {
     canFieldRest,
     canSafeRest,
     restBlocked,
+    restWhy,
     ownRestRolls,
     fieldRestTitle,
     adjustRestDice,
