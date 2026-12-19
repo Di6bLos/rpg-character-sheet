@@ -103,6 +103,13 @@ export function allyEffects(sheet: Holder): NimbleAllyEffect[] {
   )
 }
 
+/** Warding Bond's warder (the latest one), while Warded is on and the server named their hero. */
+export function warderOf(sheet: Holder): { id: string; name: string } | null {
+  const held = allyEffects(sheet).filter((e) => e.status === 'Warded' && e.fromId)
+  const last = held[held.length - 1]
+  return last?.fromId ? { id: last.fromId, name: last.from } : null
+}
+
 /** Keeps an ally effect; a second one of the same kind from the same giver replaces the first. */
 export function holdAllyEffect(sheet: NimbleSheet, e: NimbleAllyEffect): void {
   const kept = (sheet.allyEffects ?? []).filter(

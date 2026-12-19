@@ -110,6 +110,41 @@ export function armorNow(sheet: NimbleSheet, level: number): { value: number; no
   return { value: sheet.ac + stats.armor, notes: stats.armorNotes }
 }
 
+/** Defends taken and not yet met by a hit, and what the latest one blocks (Core p. 14). */
+const DEFENDS_READY = 'Defend~ready@reaction'
+const DEFEND_BLOCK = 'Defend~block@reaction'
+
+/** A Defend was taken: the next hit against the hero is reduced by `block` (its Armor). */
+export function startDefending(sheet: NimbleSheet, block: number): void {
+  sheet.uses[DEFENDS_READY] = { used: (sheet.uses[DEFENDS_READY]?.used ?? 0) + 1 }
+  sheet.uses[DEFEND_BLOCK] = { used: Math.max(0, Math.floor(block)) }
+}
+
+/** A Defend taken back (undone): one fewer hit is reduced. */
+export function stopDefending(sheet: NimbleSheet): void {
+  sheet.uses[DEFENDS_READY] = { used: Math.max(0, (sheet.uses[DEFENDS_READY]?.used ?? 0) - 1) }
+}
+
+/** What a Defend waiting for its hit blocks, or null when none is. */
+export function defendBlock(sheet: NimbleSheet): number | null {
+  return (sheet.uses[DEFENDS_READY]?.used ?? 0) > 0 ? (sheet.uses[DEFEND_BLOCK]?.used ?? 0) : null
+}
+
+/** Adds armor to the Defend waiting for its hit (Mana Infusion); false when none is. */
+export function raiseDefend(sheet: NimbleSheet, armor: number): boolean {
+  const block = defendBlock(sheet)
+  if (block === null) return false
+  sheet.uses[DEFEND_BLOCK] = { used: block + Math.max(0, Math.floor(armor)) }
+  return true
+}
+
+/** A hit meets the Defend waiting for it: returns what it blocks and spends it (null: none). */
+export function spendDefend(sheet: NimbleSheet): number | null {
+  const block = defendBlock(sheet)
+  if (block !== null) stopDefending(sheet)
+  return block
+}
+
 /** Attacking while Dying calls for a DC 10 STR save, unless Enduring Rage waives it. */
 export function dyingAttackSave(sheet: NimbleSheet): boolean {
   return sheet.dying && !hasAbility(sheet, 'Enduring Rage')
@@ -2650,7 +2685,8 @@ export function operateInvention(
         ? `miss (the first Mana Die rolled a 1); ${dice}`
         : `${hit.damage} damage${hit.note}${crit.length ? ' · critical' : ''} [2 × (${dice}${crit.length ? ` + ${crit.join('+')}` : ''} + STR)]`
   } else if (invention.use === 'plate') {
-    line += `Defend with +${2 * Math.max(0, sheet.stats.STR) * n} Armor [${dice}]`
+    const more = 2 * Math.max(0, sheet.stats.STR) * n
+    line += `Defend with +${more} Armor [${dice}]${raiseDefend(sheet, more) ? `; your Defend now blocks ${defendBlock(sheet)}` : ''}`
   } else if (invention.use === 'jerkin') {
     line += `Defend: first move ${n} space${n === 1 ? '' : 's'} [${dice}]`
   } else if (mode === 'coil') {

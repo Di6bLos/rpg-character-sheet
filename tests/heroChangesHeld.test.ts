@@ -3,11 +3,13 @@ import { nextTick, ref, watch } from 'vue'
 import { classBySlug } from '~/data/nimble/classes'
 import type { NimbleSheet } from '~/types/sheets'
 import { build } from '~/utils/nimbleAutoBuild'
+import { receiveNimbleAlly } from '~/utils/allyEffects'
 
 type Row = { id: string; [key: string]: unknown }
 
 const waiting: Record<string, Row[]> = {}
 const deleted: string[] = []
+const inserted: { table: string; row: Row }[] = []
 let onDelete: (() => void) | null = null
 
 function claim(table: string, ids: string[]) {
@@ -26,6 +28,10 @@ const supabase = {
         return Object.assign(Promise.resolve(read), { order: () => Promise.resolve(read) })
       },
     }),
+    insert: (row: Row) => {
+      inserted.push({ table, row })
+      return Promise.resolve({ error: null })
+    },
     delete: () => ({
       in: (_column: string, ids: string[]) => {
         onDelete?.()
@@ -65,6 +71,7 @@ beforeEach(() => {
   sheet = build(classBySlug('berserker')!)
   held.value = true
   deleted.length = 0
+  inserted.length = 0
   onDelete = null
   waiting.hero_hp_changes = [{ id: 'hp1', amount: -3, crit: false, created_at: '1' }]
   waiting.hero_condition_changes = [{ id: 'c1', condition: 'Prone', add: true, created_at: '1' }]
@@ -74,6 +81,8 @@ beforeEach(() => {
     canEdit: ref(true),
     held,
     say: vi.fn(),
+    saveNow: () => Promise.resolve(),
+    campaignId: ref('table'),
   }
   const globals: Record<string, unknown> = {
     ref,
@@ -130,4 +139,38 @@ describe('GM changes while the sheet holds its saves (Reconfigure)', () => {
       else expect(sheet.conditions).toContain('Prone')
     },
   )
+})
+
+describe('Warding Bond: a hit on the ward reaches the warder (Core p. 50)', () => {
+  it('sends the other half to the warder as a ward row, and tells the GM what landed', async () => {
+    held.value = false
+    sheet.hp = sheet.hpMax
+    receiveNimbleAlly(sheet, { system: 'nimble', name: 'Warded' }, 'Thorne', 'thorne')
+    waiting.hero_hp_changes = [{ id: 'hp2', amount: -9, crit: false, created_at: '1' }]
+    const announce = vi.fn()
+    useHeroHpChanges({ announce })
+    await settle()
+    expect(sheet.hp).toBe(sheet.hpMax - 4)
+    expect(inserted).toEqual([
+      {
+        table: 'hero_hp_changes',
+        row: { campaign_id: 'table', character_id: 'thorne', amount: -5, ward: true },
+      },
+    ])
+    expect(announce).toHaveBeenCalledWith(expect.stringMatching(/^GM’s hit: took 4 damage/))
+    expect(announce).toHaveBeenCalledWith('Thorne takes the other 5 (Warding Bond).')
+  })
+
+  it('a ward row is the warder’s own hit: applied whole, never sent on', async () => {
+    held.value = false
+    sheet.hp = sheet.hpMax
+    receiveNimbleAlly(sheet, { system: 'nimble', name: 'Warded' }, 'Wren', 'wren')
+    waiting.hero_hp_changes = [
+      { id: 'hp3', amount: -5, crit: false, ward: true, from_name: 'Iriel', created_at: '1' },
+    ]
+    useHeroHpChanges()
+    await settle()
+    expect(sheet.hp).toBe(sheet.hpMax - 5)
+    expect(inserted).toEqual([])
+  })
 })

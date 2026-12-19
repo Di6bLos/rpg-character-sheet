@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type { Dnd5eSheet, NimbleSheet, Pf2eSheet } from '../types/sheets'
+import { SPELLS } from '../data/nimble/spells'
+import { receiveNimbleAlly } from '../utils/allyEffects'
+import { warderOf } from '../utils/nimbleAllyEffects'
+import { removeCondition } from '../utils/nimbleConditions'
+import {
+  beginEncounter,
+  defendBlock,
+  endTurn,
+  raiseDefend,
+  startDefending,
+  stopDefending,
+} from '../utils/nimblePlay'
+import { freeDefendBlock } from '../utils/nimbleSpellRules'
 import {
   applyHpChange,
   applyHpChangeFor,
+  applyNimbleHpChange,
   estimateHp,
   freshChanges,
   overlayPendingHp,
@@ -452,5 +466,105 @@ describe("the GM's HP guess before the sheet applies it", () => {
       overlayPendingHp(new Map([['a', { hp: 20, tempHp: 0 }]]), pending(20, 14), 2000).left.size,
     ).toBe(0)
     expect(overlayPendingHp(new Map(), pending(20, 14), 500).left.size).toBe(0)
+  })
+})
+
+describe('Defend against a hit the GM sends (Core p. 14)', () => {
+  it('a Defend taken reduces the next hit by the Armor it blocks, and only that hit', () => {
+    const sheet = hero()
+    startDefending(sheet, 4)
+    const r = applyNimbleHpChange(sheet, 3, { id: 'a', amount: -10, crit: false })
+    expect(sheet.hp).toBe(14)
+    expect(r.reduced).toBe(true)
+    expect(r.line).toBe('GM: took 6 damage: 14/20 HP. Defend: your armor (4) blocks 4.')
+    applyHpChange(sheet, 3, { id: 'b', amount: -10, crit: false })
+    expect(sheet.hp).toBe(4)
+  })
+
+  it('blocks no more than the hit', () => {
+    const sheet = hero()
+    startDefending(sheet, 9)
+    applyHpChange(sheet, 3, { id: 'a', amount: -5, crit: false })
+    expect(sheet.hp).toBe(20)
+  })
+
+  it('still blocks a crit: only monster armor is ignored by crits (Core p. 14)', () => {
+    const sheet = hero()
+    startDefending(sheet, 3)
+    expect(applyHpChange(sheet, 3, { id: 'a', amount: -8, crit: true })).toMatch(
+      /^GM: took 5 damage \(crit\): 15\/20 HP\. Defend: your armor \(3\) blocks 3\./,
+    )
+  })
+
+  it('Shield Expert’s second Defend covers a second hit; undoing one leaves the other', () => {
+    const sheet = hero()
+    startDefending(sheet, 2)
+    startDefending(sheet, 2)
+    stopDefending(sheet)
+    applyHpChange(sheet, 3, { id: 'a', amount: -5, crit: false })
+    expect(sheet.hp).toBe(17)
+    applyHpChange(sheet, 3, { id: 'b', amount: -5, crit: false })
+    expect(sheet.hp).toBe(12)
+  })
+
+  it('Mana Infusion raises the Defend waiting for its hit, and nothing without one', () => {
+    const sheet = hero()
+    expect(raiseDefend(sheet, 4)).toBe(false)
+    startDefending(sheet, 2)
+    expect(raiseDefend(sheet, 4)).toBe(true)
+    expect(defendBlock(sheet)).toBe(6)
+  })
+
+  it('an unmet Defend lapses with the reactions when the hero’s turn ends', () => {
+    const sheet = hero()
+    beginEncounter(sheet)
+    startDefending(sheet, 4)
+    endTurn(sheet, 3)
+    expect(defendBlock(sheet)).toBeNull()
+  })
+
+  it('Defend comes off before Warded halves what is left, which the warder shares', () => {
+    const sheet = hero({ conditions: ['Warded'] })
+    startDefending(sheet, 4)
+    const r = applyNimbleHpChange(sheet, 3, { id: 'a', amount: -10, crit: false })
+    expect(sheet.hp).toBe(17)
+    expect(r.wardHalf).toBe(3)
+  })
+
+  it('a reaction spell that Defends for free blocks Armor plus its upcast armor', () => {
+    const justice = SPELLS.find((s) => s.name === 'Shield of Justice')!
+    expect(freeDefendBlock(justice, 3, 4)).toBe(4)
+    expect(freeDefendBlock(justice, 5, 4)).toBe(14)
+    expect(freeDefendBlock(SPELLS.find((s) => s.name === 'Heal')!, 2, 4)).toBeNull()
+  })
+})
+
+describe('Warding Bond’s other half (Core p. 50)', () => {
+  it('the ward takes half and names the warder’s half to send', () => {
+    const sheet = hero({ conditions: ['Warded'] })
+    const r = applyNimbleHpChange(sheet, 3, { id: 'a', amount: -9, crit: false })
+    expect(sheet.hp).toBe(16)
+    expect(r.wardHalf).toBe(5)
+  })
+
+  it('the warder is attacked for it: their Defend counts, but it is not split again', () => {
+    const warder = hero({ conditions: ['Warded'] })
+    startDefending(warder, 2)
+    const r = applyNimbleHpChange(warder, 3, { id: 'a', amount: -5, crit: false, ward: true })
+    expect(warder.hp).toBe(17)
+    expect(r.wardHalf).toBe(0)
+    expect(r.line).toMatch(/^GM: took 3 damage \(Warding Bond: your share of a hit on your ward\)/)
+  })
+
+  it('the ward knows its warder from the status they gave, only while Warded is on', () => {
+    const ward = hero()
+    receiveNimbleAlly(ward, { system: 'nimble', name: 'Warded' }, 'Thorne', 'thorne-id')
+    expect(warderOf(ward)).toEqual({ id: 'thorne-id', name: 'Thorne' })
+    removeCondition(ward, 'Warded')
+    expect(warderOf(ward)).toBeNull()
+  })
+
+  it('a Warded turned on by hand has no warder to send to', () => {
+    expect(warderOf(hero({ conditions: ['Warded'] }))).toBeNull()
   })
 })

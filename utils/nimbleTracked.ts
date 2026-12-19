@@ -23,6 +23,7 @@ import {
   MOVED,
   RAMPAGE_ROLL,
   spendActions,
+  spendDefend,
   takeDamage,
 } from '~/utils/nimblePlay'
 
@@ -190,9 +191,16 @@ export function armAutoshields(sheet: NimbleSheet): string {
 
 /**
  * A whole hit on its way in, before temp HP: Autoshields take INT off, Divine Grace halves it
- * while Interposing, Alpha Protector halves the first attack each round, then Warding Bond.
+ * while Interposing, Alpha Protector halves the first attack each round, a Defend waiting for
+ * it (or Whirling Defense) takes the hero's Armor off, then Warding Bond halves what is left
+ * and `wardHalf` is the warder's share. `warded: false` is the warder's own share arriving: it
+ * isn't split again.
  */
-export function incomingHit(sheet: NimbleSheet, amount: number): { taken: number; note: string } {
+export function incomingHit(
+  sheet: NimbleSheet,
+  amount: number,
+  opts: { warded?: boolean } = {},
+): { taken: number; note: string; wardHalf: number } {
   let left = Math.max(0, Math.floor(amount))
   const notes: string[] = []
   if (used(sheet, AUTOSHIELDS)) {
@@ -221,14 +229,23 @@ export function incomingHit(sheet: NimbleSheet, amount: number): { taken: number
     left = 0
     notes.push('Blur: out of range or behind full cover, no damage.')
   }
-  if (sheet.inEncounter && used(sheet, WHIRLING)) {
+  const defend = spendDefend(sheet)
+  if (defend !== null) {
+    const cut = Math.min(left, defend)
+    left -= cut
+    notes.push(`Defend: your armor (${defend}) blocks ${cut}.`)
+  } else if (sheet.inEncounter && used(sheet, WHIRLING)) {
     const armor = Math.max(0, sheet.ac + statusStats(sheet).armor)
     const cut = Math.min(left, armor)
     left -= cut
     notes.push(`Whirling Defense: your armor (${armor}) blocks ${cut}.`)
   }
-  const ward = wardedDamage(sheet, left)
-  return { taken: ward.taken, note: `${notes.length ? ` ${notes.join(' ')}` : ''}${ward.note}` }
+  const ward = opts.warded === false ? { taken: left, note: '' } : wardedDamage(sheet, left)
+  return {
+    taken: ward.taken,
+    note: `${notes.length ? ` ${notes.join(' ')}` : ''}${ward.note}`,
+    wardHalf: left - ward.taken,
+  }
 }
 
 // --- Cheat -----------------------------------------------------------------------

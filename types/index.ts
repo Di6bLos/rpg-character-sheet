@@ -426,6 +426,8 @@ export interface HeroHpChange {
   shield_block?: boolean | null
   /** Who sent an ally's healing (their seated hero); empty for the GM's changes. */
   from_name?: string
+  /** The warder's share of a hit on their Warding Bond ward, sent by the ward's sheet. */
+  ward?: boolean
   created_by: string | null
   created_at: string
 }

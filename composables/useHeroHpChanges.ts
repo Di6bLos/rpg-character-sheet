@@ -1,21 +1,34 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '~/lib/supabase'
 import type { HeroHpChange } from '~/types'
-import { applyHpChangeFor, freshChanges } from '~/utils/heroHpChange'
+import type { NimbleSheet } from '~/types/sheets'
+import { useSendWardHalf } from '~/composables/useSendWardHalf'
+import { applyHpChangeFor, applyNimbleHpChange, freshChanges } from '~/utils/heroHpChange'
 
 type Row = Pick<
   HeroHpChange,
-  'id' | 'amount' | 'crit' | 'damage_type' | 'spell' | 'shield_block' | 'created_at' | 'from_name'
+  | 'id'
+  | 'amount'
+  | 'crit'
+  | 'damage_type'
+  | 'spell'
+  | 'shield_block'
+  | 'created_at'
+  | 'from_name'
+  | 'ward'
 >
 
 /**
  * Picks up HP changes the GM sent this hero (`hero_hp_changes`, from the battle
  * board's stats modal) or an ally's healing spell (useAllySend) while its sheet is open or the next time it loads, applies
  * them with the sheet's own system's rules, saves at once and clears them. Same pattern as
- * useHeroEffects.
+ * useHeroEffects. A Nimble hit can be cut by what waits for it (a Defend taken, Warded): the
+ * Warded half goes on to the warder (useSendWardHalf), and `announce` (the battle board's party
+ * chat) tells the GM what the hit dealt after all.
  */
-export function useHeroHpChanges() {
+export function useHeroHpChanges(options: { announce?: (message: string) => void } = {}) {
   const { draft, canEdit, held, say, saveNow } = useSheet()
+  const sendWardHalf = useSendWardHalf()
   let channel: RealtimeChannel | null = null
   const taken = new Set<string>()
 
@@ -53,9 +66,21 @@ export function useHeroHpChanges() {
     const all = [...parked.splice(0), ...rows]
     for (const row of all) {
       const { system, sheet, level } = draft.value
-      const message = applyHpChangeFor(system, sheet, level, row)
-      // An ally's healing spell (from_name set by the server) reads as theirs, not the GM's.
-      if (message) say(row.from_name ? message.replace(/^GM:/, `${row.from_name}:`) : message)
+      const nimble =
+        system === 'nimble' ? applyNimbleHpChange(sheet as NimbleSheet, level, row) : null
+      const message = nimble ? nimble.line : applyHpChangeFor(system, sheet, level, row)
+      // An ally's healing spell or a warder's share (from_name set by the server) reads as
+      // theirs, not the GM's.
+      const line = row.from_name ? message.replace(/^GM:/, `${row.from_name}:`) : message
+      if (line) say(line)
+      if (nimble?.reduced && !row.from_name && options.announce)
+        options.announce(line.replace(/^GM: /, 'GM’s hit: '))
+      if (nimble?.wardHalf)
+        void sendWardHalf(nimble.wardHalf).then((sent) => {
+          if (!sent) return
+          say(sent)
+          options.announce?.(sent)
+        })
     }
     // Saved straight away rather than after the autosave's pause, so the GM's roster shows
     // the result sooner.
@@ -73,7 +98,7 @@ export function useHeroHpChanges() {
   async function catchUp(id: string) {
     const { data } = await supabase
       .from('hero_hp_changes')
-      .select('id, amount, crit, damage_type, spell, shield_block, created_at, from_name')
+      .select('id, amount, crit, damage_type, spell, shield_block, created_at, from_name, ward')
       .eq('character_id', id)
       .order('created_at')
     await take((data ?? []) as Row[])

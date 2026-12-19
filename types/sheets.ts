@@ -916,6 +916,8 @@ export interface NimbleAllyEffect {
   fly?: boolean
   /** The condition a given status is on the sheet as (Helped, Warded, Flying). */
   status?: string
+  /** The giver's hero id, when the server knew it: Warding Bond's warder takes the other half. */
+  fromId?: string
 }
 
 export type ConditionEnd = 'turnStart' | 'turnEnd' | 'round' | 'encounter'

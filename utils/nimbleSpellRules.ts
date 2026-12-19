@@ -57,13 +57,21 @@ const DYING_DISCOUNT = /\bCosts (\d+) mana less while Dying\b/
  * Visage's damage to melee attackers with its upcast.
  */
 export function freeDefend(spell: SpellDef, at: number, armor: number): string {
-  if (!DEFENDS_FREE.test(spell.desc)) return ''
+  const total = freeDefendBlock(spell, at, armor)
+  if (total === null) return ''
   const tiers = Math.max(0, at - spell.tier)
-  const extra = Number(UPCAST_ARMOR.exec(spell.desc)?.[1] ?? 0) * tiers
-  const block = ` Defend for free: block ${armor + extra} damage${extra ? ` (Armor ${armor} +${extra} upcast)` : ''}.`
+  const extra = total - armor
+  const block = ` Defend for free: block ${total} damage${extra ? ` (Armor ${armor} +${extra} upcast)` : ''}.`
   const dice = RETALIATION.exec(spell.desc)?.[1]
   const more = Number(UPCAST_RETALIATION.exec(spell.desc)?.[1] ?? 0) * tiers
   return dice && more ? `${block} Melee attackers who attack you suffer ${dice}+${more}.` : block
+}
+
+/** What a reaction spell's free Defend blocks: Armor plus the upcast's armor; null if none. */
+export function freeDefendBlock(spell: SpellDef, at: number, armor: number): number | null {
+  if (!DEFENDS_FREE.test(spell.desc)) return null
+  const tiers = Math.max(0, at - spell.tier)
+  return armor + Number(UPCAST_ARMOR.exec(spell.desc)?.[1] ?? 0) * tiers
 }
 
 /** Dread Visage: mana off while Dying. */

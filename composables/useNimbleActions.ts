@@ -120,6 +120,8 @@ import {
   deathbringer,
   spendDeathbringer,
   riderNotes,
+  startDefending,
+  stopDefending,
 } from '~/utils/nimblePlay'
 import {
   blur,
@@ -1168,6 +1170,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       if (attack) opportunity.value = false
       const at = used.lastIndexOf(name)
       sheet.value.reactionsUsed = used.filter((_, i) => i !== at)
+      if (name === 'Defend') stopDefending(sheet.value)
       if (!free) refundActions(sheet.value, 1)
       if (attack) prepaid.value = Math.max(0, prepaid.value - 1)
       return null
@@ -1183,13 +1186,18 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     }
     used.push(name)
     if (name === 'Interpose') startInterposing(sheet.value)
+    const block = name === 'Defend' ? armorNow(sheet.value, draft.value.level).value : null
+    if (block !== null) startDefending(sheet.value, block)
     if (!free) spendActions(sheet.value)
     const paid = free ? 'free' : 'spent 1 action'
     const text = sheet.value.abilities.find((a) => abilityBaseName(a.name) === name)?.desc ?? ''
     const judgment = /\bexpend your Judgment Dice\b/i.test(text)
       ? ` ${expendJudgment(sheet.value)}`
       : ''
-    const extras = reactionExtras(name) + orderUpgradeNote(sheet.value, name)
+    const extras =
+      (block === null ? '' : ` The next hit you take is reduced by your Armor (${block}).`) +
+      reactionExtras(name) +
+      orderUpgradeNote(sheet.value, name)
     if (!attack) {
       if (!quiet) report(`${name}: ${paid}.${judgment}${extras}`)
       return paid
