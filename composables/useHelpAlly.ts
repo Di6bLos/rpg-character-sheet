@@ -18,6 +18,8 @@ interface HeroEffect {
   id: string
   effect: string
   from_name: string
+  /** The giver's seated hero, set by the server (null for the GM or an unseated sender). */
+  from_character?: string | null
 }
 
 /**
@@ -225,7 +227,7 @@ export function useHeroEffects() {
       // A spell an ally cast on this hero (Bless, Heroism +2, Warded…).
       const ally = parseAllyEffect(row.effect)
       if (ally?.system === 'nimble' && draft.value.system === 'nimble') {
-        const got = receiveNimbleAlly(draft.value.sheet, ally, from)
+        const got = receiveNimbleAlly(draft.value.sheet, ally, from, row.from_character)
         if (got.freeAttack) freeAttack(got.freeAttack)
         if (got.line) say(got.line)
         continue
@@ -292,7 +294,7 @@ export function useHeroEffects() {
   async function catchUp(id: string) {
     const { data } = await supabase
       .from('hero_effects')
-      .select('id, effect, from_name')
+      .select('id, effect, from_name, from_character')
       .eq('character_id', id)
     await take((data ?? []) as HeroEffect[])
   }

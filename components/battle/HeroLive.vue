@@ -7,7 +7,7 @@
 defineProps<{ basic?: boolean }>()
 // Every system: PF2e (the basic editor) takes the buffs allies cast on it.
 useHeroEffects()
-useHeroHpChanges()
+useHeroHpChanges({ announce: useAnnounce() })
 useHeroLoot()
 useHeroConditionChanges()
 </script>

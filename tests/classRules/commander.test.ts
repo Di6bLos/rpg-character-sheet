@@ -14,7 +14,8 @@ import { moveSpaces } from '../../utils/nimbleTracked'
 import { faces, hero, onTurn, play } from './kit'
 import { nimbleAllyCode, parseAllyEffect, receiveNimbleAlly } from '../../utils/allyEffects'
 import { coordinatedGifts, moveItGift } from '../../utils/nimbleAllyEffects'
-import { armorNow, beginEncounter, newRound, startTurn } from '../../utils/nimblePlay'
+import { armorNow, beginEncounter, defendBlock, newRound, startTurn } from '../../utils/nimblePlay'
+import { applyHpChange } from '../../utils/heroHpChange'
 import { nimbleSpeed } from '../../utils/nimbleTracked'
 
 const strike = (sheet: ReturnType<typeof hero>, level: number) =>
@@ -232,6 +233,22 @@ describe('Commander: Orders and Weapon Mastery', () => {
     play(sheet, 3, ({ actions }) => {
       expect(actions.reactions.value.find((r) => r.name === 'Defend')!.costText).toContain('2 of 2')
     })
+  })
+
+  it('Shield Expert: each Defend reduces one hit by the Armor (Core p. 14); undo takes it back', () => {
+    const sheet = onTurn(hero('commander', 3, 'bulwark'), 3)
+    sheet.inventory.push({ name: 'Wooden Buckler', qty: '1', worn: true } as never)
+    const armor = armorNow(sheet, 3).value
+    play(sheet, 3, ({ actions, said }) => {
+      actions.toggleReaction('Defend')
+      expect(said.at(-1)).toContain(`The next hit you take is reduced by your Armor (${armor}).`)
+      actions.toggleReaction('Defend')
+    })
+    sheet.hp = sheet.hpMax
+    applyHpChange(sheet, 3, { id: 'a', amount: -(armor + 3), crit: false })
+    expect(sheet.hp).toBe(sheet.hpMax - 3)
+    play(sheet, 3, ({ actions }) => actions.toggleReaction('Defend'))
+    expect(defendBlock(sheet)).toBeNull()
   })
 
   it('Taunting Strike (Bulwark L11): 1/turn', () => {

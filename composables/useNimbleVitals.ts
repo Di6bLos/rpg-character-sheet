@@ -5,8 +5,10 @@ import { hpTone as toneFor } from '~/utils/roster'
 import { conditionMods } from '~/utils/nimbleConditions'
 import { incomingHit } from '~/utils/nimbleTracked'
 import { allyArmor } from '~/utils/nimbleAllyEffects'
+import { useSendWardHalf } from '~/composables/useSendWardHalf'
 import {
   armorNow,
+  defendBlock,
   dyingAttackSave,
   encounterMana,
   fieldRest,
@@ -31,6 +33,7 @@ import {
 export function useNimbleVitals() {
   const { draft, canEdit, say } = useSheet<NimbleSheet>()
   const sheet = computed(() => draft.value.sheet)
+  const sendWardHalf = useSendWardHalf()
 
   const woundsMax = computed(() => Math.max(1, sheet.value.woundsMax || 6))
   const dead = computed(() => isDead(sheet.value))
@@ -80,15 +83,25 @@ export function useNimbleVitals() {
 
   /** Warding Bond: the HP bar previews and takes half of a hit. */
   const warded = computed(() => sheet.value.conditions.includes('Warded'))
-  /** The HP bar's rule for a hit (`SheetHpBar`'s `takes`): Warded takes half. */
-  const takes = computed<HpTakes | undefined>(() =>
-    warded.value
-      ? (d: number) => {
-          const taken = Math.floor(d / 2)
-          return { taken, note: `Warded: you take ${taken}` }
-        }
-      : undefined,
-  )
+  /** A Defend taken and not yet met by a hit: what it blocks. */
+  const defending = computed(() => defendBlock(sheet.value))
+  /**
+   * The HP bar's rule for a hit (`SheetHpBar`'s `takes`): a Defend waiting for it takes the
+   * Armor off, then Warded takes half, as incomingHit applies them.
+   */
+  const takes = computed<HpTakes | undefined>(() => {
+    const block = defending.value
+    if (block === null && !warded.value) return undefined
+    return (d: number) => {
+      const left = Math.max(0, d - (block ?? 0))
+      const taken = warded.value ? Math.floor(left / 2) : left
+      const notes = [
+        block === null ? '' : `Defend −${Math.min(d, block)}`,
+        warded.value ? `Warded: you take ${taken}` : '',
+      ]
+      return { taken, note: notes.filter(Boolean).join(', ') }
+    }
+  })
 
   /** The next damage is from a critical hit. */
   const crit = ref(false)
@@ -100,13 +113,17 @@ export function useNimbleVitals() {
   /** `whole`: a hit's full damage, which Warded halves; the one-point buttons are exact. */
   function damage(amount = 1, whole = false) {
     if (!canEdit.value) return
-    const ward = whole ? incomingHit(sheet.value, amount) : { taken: amount, note: '' }
+    const ward = whole ? incomingHit(sheet.value, amount) : { taken: amount, note: '', wardHalf: 0 }
     const message = takeDamage(sheet.value, ward.taken, draft.value.level, crit.value)
     const was = crit.value ? ' (crit)' : ''
     crit.value = false
     say(
       `Took ${ward.taken} damage${was}: ${sheet.value.hp}/${sheet.value.hpMax} HP.${ward.note}${message ? ` ${message}` : ''}`,
     )
+    if (ward.wardHalf)
+      void sendWardHalf(ward.wardHalf).then((sent) => {
+        if (sent) say(sent)
+      })
   }
 
   function changeHp(delta: number) {

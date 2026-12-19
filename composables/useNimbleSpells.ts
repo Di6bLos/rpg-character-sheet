@@ -45,6 +45,7 @@ import {
   methodicalMana,
   spendNullify,
   spellRollNotes,
+  startDefending,
 } from '~/utils/nimblePlay'
 import { endEffects } from '~/utils/nimbleEffects'
 import { spendAllyEffect } from '~/utils/nimbleAllyEffects'
@@ -59,6 +60,7 @@ import {
   spellSelfEffects,
   missHitsCaster,
   freeDefend,
+  freeDefendBlock,
   dyingDiscount,
   healDice,
   lifeDrain,
@@ -556,7 +558,10 @@ export function useNimbleSpells(options: NimbleResultOptions = {}) {
       if (sheet.value.uses[METHODICAL]?.used) sheet.value.uses[METHODICAL] = { used: 0 }
     }
     notes.push(spellSelfEffects(sheet.value, s).trim())
-    notes.push(freeDefend(s, s.at, armorNow(sheet.value, draft.value.level).value).trim())
+    const armor = armorNow(sheet.value, draft.value.level).value
+    notes.push(freeDefend(s, s.at, armor).trim())
+    const block = freeDefendBlock(s, s.at, armor)
+    if (block !== null) startDefending(sheet.value, block)
     healedNow = 0
     notes.push(healing(s).trim(), wardNote(s).trim())
     const allyFx = nimbleAllyEffect(s.name)

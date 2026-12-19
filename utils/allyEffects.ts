@@ -98,6 +98,7 @@ export function receiveNimbleAlly(
   sheet: NimbleSheet,
   e: AllyEffect,
   from: string,
+  fromId?: string | null,
 ): { line: string; freeAttack?: FreeAttackGift } {
   const n = e.value
   switch (e.name) {
@@ -180,7 +181,7 @@ export function receiveNimbleAlly(
   }
   if (!Object.values(NIMBLE_ALLY_STATUSES).includes(e.name)) return { line: '' }
   addCondition(sheet, e.name)
-  holdAllyEffect(sheet, { key: 'status', from, status: e.name })
+  holdAllyEffect(sheet, { key: 'status', from, status: e.name, ...(fromId ? { fromId } : {}) })
   return { line: `${from} gave you ${e.name}: it is on in your conditions.` }
 }
 

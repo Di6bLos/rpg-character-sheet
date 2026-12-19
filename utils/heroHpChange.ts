@@ -14,7 +14,7 @@ import {
 } from '~/utils/pf2ePlay'
 
 type Change = Pick<HeroHpChange, 'id' | 'amount' | 'crit'> &
-  Partial<Pick<HeroHpChange, 'damage_type' | 'spell' | 'shield_block'>>
+  Partial<Pick<HeroHpChange, 'damage_type' | 'spell' | 'shield_block' | 'ward'>>
 
 /**
  * The rows not applied yet, oldest first, marking them taken: the initial load and
@@ -31,21 +31,46 @@ export function freshChanges<T extends { id: string; created_at?: string }>(
   return fresh
 }
 
+/** A Nimble HP change applied: the player's line, and the share Warding Bond sends the warder. */
+export interface NimbleHpResult {
+  line: string
+  /** Damage the hero's warder takes (Warded: the other half); 0 when none. */
+  wardHalf: number
+  /** Something on the hero's side (Defend, Warded…) changed what the hit dealt. */
+  reduced: boolean
+}
+
 /**
- * Applies a GM's HP change with the sheet's own rules (takeDamage for damage, heal for
- * healing, as the Vitals buttons do) and returns the message to show the player.
+ * Applies a GM's HP change with the sheet's own rules: a hit meets what waits for it
+ * (incomingHit: a Defend taken, Warded…) and then takeDamage, healing goes through heal, as the
+ * Vitals buttons do. A `ward` row is the warder's half of a hit on their ward: it is an attack
+ * on the warder (Warding Bond, Core p. 50), so their own Defend counts, but it isn't split again.
  */
-export function applyHpChange(sheet: NimbleSheet, level: number, change: Change): string {
+export function applyNimbleHpChange(
+  sheet: NimbleSheet,
+  level: number,
+  change: Change,
+): NimbleHpResult {
   const n = Math.abs(Math.floor(change.amount))
-  if (!n) return ''
+  if (!n) return { line: '', wardHalf: 0, reduced: false }
   if (change.amount < 0) {
-    const ward = incomingHit(sheet, n)
+    const ward = incomingHit(sheet, n, change.ward ? { warded: false } : {})
     const notes = takeDamage(sheet, ward.taken, level, change.crit)
     const crit = change.crit ? ' (crit)' : ''
-    return `GM: took ${ward.taken} damage${crit}: ${sheet.hp}/${sheet.hpMax} HP.${ward.note}${notes ? ` ${notes}` : ''}`
+    const bond = change.ward ? ' (Warding Bond: your share of a hit on your ward)' : ''
+    return {
+      line: `GM: took ${ward.taken} damage${crit}${bond}: ${sheet.hp}/${sheet.hpMax} HP.${ward.note}${notes ? ` ${notes}` : ''}`,
+      wardHalf: ward.wardHalf,
+      reduced: ward.taken !== n,
+    }
   }
   heal(sheet, n)
-  return `GM: healed ${n}: ${sheet.hp}/${sheet.hpMax} HP.`
+  return { line: `GM: healed ${n}: ${sheet.hp}/${sheet.hpMax} HP.`, wardHalf: 0, reduced: false }
+}
+
+/** Applies a GM's HP change to a Nimble sheet and returns the message to show the player. */
+export function applyHpChange(sheet: NimbleSheet, level: number, change: Change): string {
+  return applyNimbleHpChange(sheet, level, change).line
 }
 
 function tookLine(n: number, crit: boolean, sheet: { hp: number; hpMax: number }) {
