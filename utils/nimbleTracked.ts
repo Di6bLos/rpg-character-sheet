@@ -15,6 +15,7 @@ import { summonById } from '~/data/nimble/summons'
 import { effectDef } from '~/utils/nimbleEffects'
 import { parseDice, rollDice } from '~/utils/dice'
 import {
+  BURNING_SOUL,
   actionsLeft,
   gainWounds,
   heal,
@@ -615,6 +616,8 @@ export const STORM_MAX = 'Stormborn~max@encounter'
 // --- Zephyr ----------------------------------------------------------------------------
 
 export const WINDSTEP_PASSED = 'Windstep~passed@turn'
+const SHARE_MY_PAIN = /\bYour Swiftstrike can also target a 2nd creature within Reach 2\b/
+const ECHOED_AGONY = /\bYour Swiftstrike can also target a 3rd creature within Reach 4\b/
 const BLAZING = /\bGain \+2 speed while using Windstep\b/
 
 /** A maneuver used from Burst of Speed: what it does past the Defend or attack it pays for. */
@@ -634,12 +637,8 @@ export function maneuver(sheet: NimbleSheet, name: string): string {
   }
   if (name === 'Swiftstrike') {
     const more = [
-      has(sheet, /\bYour Swiftstrike can also target a 2nd creature within Reach 2\b/)
-        ? 'a 2nd creature within Reach 2'
-        : '',
-      has(sheet, /\bYour Swiftstrike can also target a 3rd creature within Reach 4\b/)
-        ? 'a 3rd within Reach 4'
-        : '',
+      has(sheet, SHARE_MY_PAIN) ? 'a 2nd creature within Reach 2' : '',
+      has(sheet, ECHOED_AGONY) ? 'a 3rd within Reach 4' : '',
     ].filter(Boolean)
     return more.length ? ` It also hits ${more.join(' and ')} for the same damage.` : ''
   }
@@ -648,13 +647,11 @@ export function maneuver(sheet: NimbleSheet, name: string): string {
 
 /** Swiftstrike's extra targets (Share My Pain, Echoed Agony), said with the hit's damage. */
 export function swiftstrikeAlso(sheet: NimbleSheet): string {
-  const two = has(sheet, /\bYour Swiftstrike can also target a 2nd creature within Reach 2\b/)
-  const three = has(sheet, /\bYour Swiftstrike can also target a 3rd creature within Reach 4\b/)
+  const two = has(sheet, SHARE_MY_PAIN)
+  const three = has(sheet, ECHOED_AGONY)
   if (!two && !three) return ''
   return `${three ? 'Share My Pain and Echoed Agony: a 2nd and a 3rd creature take' : 'Share My Pain: a 2nd creature takes'} the same`
 }
-
-const BURNING_SOUL = /\bDouble any fire damage you deal\b/
 
 /**
  * Blazing Speed: the burn when Windstep ends, STR+DEX fire (double on a Smoldering enemy), doubled

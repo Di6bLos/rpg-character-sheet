@@ -636,6 +636,7 @@ function bump(sheet: NimbleSheet, id: string): number {
 /** The Medium Companion's Ferocious (Heroes p. 81): a crit on your quarry sends it in again. */
 const FEROCIOUS =
   /\bFerocious: whenever you or your companion crit your quarry, your companion attacks again for LVL damage\b/
+export const BURNING_SOUL = /\bDouble any fire damage you deal\b/
 const FURY_ON_CRIT = /\bwhenever you crit or kill an enemy, change 1 Fury Die to the maximum\b/
 const SECOND_CRIT = /\bWhen you land a critical hit for the second time on a turn\b/
 const CRIT_FIRE = /^\(1\/turn\) When you crit, deal fire damage equal to your STR\+Wounds\b/
@@ -720,7 +721,7 @@ export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcom
       notes.push(`${abilityBaseName(tempo.name)}: the target loses 1 action. ${gainAction(sheet)}`)
     const chain = counterLeft(sheet, level, CRIT_FIRE)
     if (chain) {
-      const burning = hasText(sheet, /\bDouble any fire damage you deal\b/) ? 2 : 1
+      const burning = hasText(sheet, BURNING_SOUL) ? 2 : 1
       notes.push(
         `${abilityBaseName(chain.entry!.ability.name)}: you may deal ${(sheet.stats.STR + sheet.wounds) * burning} fire damage to creatures within 2 spaces (use it in Actions).`,
       )
@@ -894,11 +895,12 @@ export function namedTrigger(
   text: string,
 ): { label: string; fire: () => string } | null {
   const trigger = abilityTrigger(sheet, level, text)
+  if (!trigger) return null
   const limited =
     /^\(\d+\/(?:turn|round|encounter|day|Safe Rest)\)/i.test(text) &&
     abilityCounters(sheet, level).some((e) => e.ability.name === name && e.counters.length === 1)
   if (limited) return null
-  if (!trigger || !/\brepair DC\b/.test(text)) return trigger
+  if (!/\brepair DC\b/.test(text)) return trigger
   const item = repairedItem(name)
   return {
     label: `Repaired on a 20+: ${trigger.label.toLowerCase()}`,
