@@ -37,6 +37,7 @@ import {
   startTurn,
   turnActions,
   turnToResume,
+  isDead,
   MAX_EXTRA_ACTIONS,
 } from '../../utils/nimblePlay'
 import { guarded } from '../../utils/battleActions'
@@ -256,7 +257,8 @@ function play(run: Run, steps: number, r: Rng, trace: boolean): string[] {
         if (s.actionsSpent > 0 && !Object.keys(s.uses).some((k) => /@(?:stolen|cooldown)$/.test(k)))
           fail(`actions not back at End turn: ${s.actionsSpent}`)
       }
-      if (after === 'rest') {
+      // A dead hero's Safe Rest does nothing (party session 2): only Resurrect brings them back.
+      if (after === 'rest' && !isDead(s)) {
         if (s.effects.length) fail(`effects after a Safe Rest: ${s.effects.map((e) => e.source)}`)
         for (const { ability, counters } of abilityCounters(s, level))
           for (const c of counters) if (c.used) fail(`${ability.name} not back after a Safe Rest`)
