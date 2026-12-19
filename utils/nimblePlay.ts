@@ -633,6 +633,9 @@ function bump(sheet: NimbleSheet, id: string): number {
   return used
 }
 
+/** The Medium Companion's Ferocious (Heroes p. 81): a crit on your quarry sends it in again. */
+const FEROCIOUS =
+  /\bFerocious: whenever you or your companion crit your quarry, your companion attacks again for LVL damage\b/
 const FURY_ON_CRIT = /\bwhenever you crit or kill an enemy, change 1 Fury Die to the maximum\b/
 const SECOND_CRIT = /\bWhen you land a critical hit for the second time on a turn\b/
 const CRIT_FIRE = /^\(1\/turn\) When you crit, deal fire damage equal to your STR\+Wounds\b/
@@ -688,6 +691,14 @@ export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcom
       notes.push(
         `${abilityBaseName(unleash.entry!.ability.name)}: you can crit instead (use it in Actions).`,
       )
+  }
+  const ferocious = named(FEROCIOUS)
+  if (ferocious && out.crit && !out.miss && out.quarry) {
+    const steps = [...ferocious.desc.matchAll(/\bL(\d+): (\d+) spaces\b/g)]
+    const spaces = steps.reduce((n, m) => (level >= Number(m[1]) ? Number(m[2]) : n), 2)
+    notes.push(
+      `Ferocious: your companion attacks again for ${level} damage (ignoring armor); you may move up to ${spaces} spaces for free.`,
+    )
   }
   if (out.crit && !out.miss) {
     const kill = killNote(sheet, out.targetMaxHp).trim()

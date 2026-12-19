@@ -5,7 +5,7 @@ import { WEAPON_MISHAPS } from '~/data/nimble/effects'
 import { summonById, summonBySource } from '~/data/nimble/summons'
 import { MAX_HEAL_KEY } from '~/utils/nimbleClassRules'
 import type { NimbleSheet } from '~/types/sheets'
-import { parseDice, rollNimble, showOutcome, type NimbleRoll } from '~/utils/dice'
+import { parseDice, rollDie, rollNimble, showOutcome, type NimbleRoll } from '~/utils/dice'
 import { abilityBaseName, malfunctionRisks, sheetResource } from '~/utils/nimbleBuild'
 import {
   abilityRoll,
@@ -178,6 +178,9 @@ const EXTRA_ACTIONS = /\byou may spend (\d+) additional actions? to\b/
 const STEAL = /\bSteal up to (?:STR|DEX|INT|WIL) actions from your next turn\b/
 const ATTACK_TEXT =
   /\b(?:[Aa]ttack (?:a target|ALL|your|with a|them\b|on your turn)|make (?:an?|\d+) (?:melee |ranged |weapon )?attacks?|[Ss]hoot\b|shooting\b|This attack\b)/
+/** The Medium Companion's Protect Me! (Heroes p. 81): it attacks the creature you Defend against. */
+const PROTECT_ME_STRIKE =
+  /\bProtect Me!: when you Defend, your companion may first attack that creature for 1d4\+LVL damage\b/
 const SET_HP_LVL = /\bSet their HP to (\d+)× your LVL\b/
 const HIT_DICE_HP = /\bexpend any number of Hit Dice and set your HP to the sum rolled\b/
 const COMBAT_DIE_MAX = /\bequal to the max value of your Combat Die\b/
@@ -1063,6 +1066,15 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       if (strike.test(a.desc)) {
         prepaid.value += 1
         notes.push(`${own}: your next attack roll is free.`)
+      }
+      if (name === 'Defend' && PROTECT_ME_STRIKE.test(a.desc)) {
+        const level = draft.value.level
+        notes.push(
+          sheet.value.ownDice
+            ? `${own} (Protect Me!): your companion first attacks the attacker: roll 1d4+${level}.`
+            : `${own} (Protect Me!): your companion first attacks the attacker for ${rollDie(4) + level} damage (1d4+${level}).`,
+        )
+        continue
       }
       if (temp || strike.test(a.desc) || /\(\d+\/(?:turn|round|encounter)\)/.test(a.desc)) continue
       const rider = new RegExp(

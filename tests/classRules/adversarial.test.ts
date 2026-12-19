@@ -9,6 +9,7 @@ import {
   newRound,
   rage,
   rollInitiative,
+  afterAttack,
   operateInvention,
   resourceOnAttack,
   spellshape,
@@ -18,6 +19,7 @@ import {
 } from '../../utils/nimblePlay'
 import { blazingBurn, incomingHit, moveSpaces } from '../../utils/nimbleTracked'
 import { applyEffect, endEffect } from '../../utils/nimbleEffects'
+import { swapPoolOption } from '../../utils/nimbleBuild'
 import { addSummon, commandMinions, sacrificeMinions } from '../../utils/nimbleSummons'
 import type { NimbleSheet } from '../../types/sheets'
 import { nimbleAllyCode, parseAllyEffect, receiveNimbleAlly } from '../../utils/allyEffects'
@@ -666,5 +668,34 @@ describe('Artificer (Artificer 1.7 pp. 3–4, 13)', () => {
     const said = operateInvention(sheet, 20, 'Manablade', 1, faces(20, 12, 5))
     expect(said).toContain('1d20 (12)')
     expect(said).not.toContain('critical')
+  })
+})
+
+describe('Beastmaster (Heroes pp. 80–81)', () => {
+  const medium = (level: number) => {
+    const sheet = hero('hunter', level, 'beastmaster')
+    swapPoolOption(sheet, 'Small Companion', 'Medium Companion', level)
+    return onTurn(sheet, level)
+  }
+
+  it('Ferocious (p. 81): a crit on your quarry sends the Medium Companion in again for LVL, moving 4 at L7', () => {
+    const sheet = medium(7)
+    expect(afterAttack(sheet, 7, { melee: true, miss: false, crit: true, quarry: true })).toContain(
+      'Ferocious: your companion attacks again for 7 damage (ignoring armor); you may move up to 4 spaces',
+    )
+    expect(
+      afterAttack(sheet, 7, { melee: true, miss: false, crit: false, quarry: true }),
+    ).not.toContain('Ferocious')
+  })
+
+  it('Protect Me! (p. 81): the Medium Companion attacks first when you Defend', () => {
+    const sheet = medium(5)
+    endTurn(sheet, 5)
+    play(sheet, 5, ({ tile, said }) => {
+      rolling(0.5, () => tile('Defend')!.use())
+      expect(said.at(-1)).toContain(
+        'your companion first attacks the attacker for 8 damage (1d4+5)',
+      )
+    })
   })
 })
