@@ -244,6 +244,9 @@ export function isBloodied(sheet: NimbleSheet): boolean {
   return sheet.hp > 0 && sheet.hp <= sheet.hpMax / 2
 }
 
+/** A dead hero (Wounds at max) doesn't rest or heal back to life; only Resurrect does that. */
+export const DEAD_REST = 'Dead: rests and healing don’t bring a hero back. Resurrect them first.'
+
 export function isDead(sheet: NimbleSheet): boolean {
   return sheet.wounds >= Math.max(1, sheet.woundsMax)
 }
@@ -537,6 +540,7 @@ function downed(sheet: NimbleSheet): string {
 
 /** Healing; back at max HP, the Gnome's Optimistic can be given again. */
 export function heal(sheet: NimbleSheet, amount: number): void {
+  if (isDead(sheet)) return
   sheet.hp = Math.max(0, Math.min(sheet.hpMax, sheet.hp + Math.max(0, Math.floor(amount))))
   if (sheet.hp > 0) sheet.dying = false
   if (sheet.hp >= sheet.hpMax && sheet.uses[OPTIMISTIC_USED]?.used)
@@ -1157,7 +1161,7 @@ export function fieldRest(
       ? rolls.map((v) => Math.min(sheet.hitDie, Math.max(1, Math.round(v))))
       : null
   const count = Math.min(hitDiceLeft(sheet), own ? own.length : Math.max(0, Math.floor(dice)))
-  if (count === 0 || sheet.hp >= sheet.hpMax) return ''
+  if (count === 0 || sheet.hp >= sheet.hpMax || isDead(sheet)) return ''
   const values = own
     ? own.slice(0, count)
     : Array.from({ length: count }, () => (camp ? sheet.hitDie : rollDie(sheet.hitDie, rng)))
@@ -1184,6 +1188,7 @@ export function fieldRest(
 
 /** A Safe Rest restores HP, Hit Dice, mana and limited uses, and heals 1 Wound. */
 export function safeRest(sheet: NimbleSheet, level: number): string {
+  if (isDead(sheet)) return DEAD_REST
   const ended = endEffects(sheet, 'rest') + expireAllyEffects(sheet, 'rest')
   sheet.turnActive = false
   sheet.inEncounter = false

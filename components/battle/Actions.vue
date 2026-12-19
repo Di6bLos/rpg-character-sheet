@@ -81,12 +81,13 @@ const allyNow = computed(() => {
     return {
       spell: fx?.spell ?? casting5e.defOf(slug)?.name ?? 'Spell',
       heal: h?.amount,
+      dying: null,
       effect: fx?.effect ?? null,
     }
   }
   const o = nimbleAlly?.value
   return o && o.hero === draft.value.id
-    ? { spell: o.spell, heal: o.heal, effect: o.effect ?? null }
+    ? { spell: o.spell, heal: o.heal, dying: o.dying, effect: o.effect ?? null }
     : null
 })
 function allySent(line: string, what: 'heal' | 'effect') {
@@ -291,6 +292,7 @@ const empty = computed(() =>
       class="actions__heal"
       :spell="allyNow.spell"
       :heal="allyNow.heal"
+      :dying="allyNow.dying"
       :effect="allyNow.effect"
       :disabled="!canEdit"
       @sent="allySent"

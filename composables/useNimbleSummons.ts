@@ -43,6 +43,7 @@ export function useNimbleSummons(options: NimbleResultOptions = {}) {
   const level = computed(() => draft.value.level)
   const target = useAttackTarget()
   const critReady = useCritReady()
+  const allyOffer = useNimbleAllyOffer()
   const armorOf = (props: string) => ({
     armor: target.value.armor,
     vulnerable: target.value.vulnerable,
@@ -327,7 +328,11 @@ export function useNimbleSummons(options: NimbleResultOptions = {}) {
     summonAttacks,
     spiritHeal: run(() => {
       if (left.value < spiritCost()) return report(NO_ACTIONS)
-      report(spiritActs('heal'))
+      const said = spiritActs('heal')
+      const healed = Number(/ heals (\d+) HP\b/.exec(said)?.[1] ?? 0)
+      if (healed)
+        allyOffer.value = healOffer(sheet.value, draft.value.id, 'Lifebinding Spirit', healed)
+      report(said)
     }),
     companionAttack: companionStrike,
   }

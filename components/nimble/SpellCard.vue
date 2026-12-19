@@ -128,6 +128,7 @@ const offer = computed(() =>
         v-if="offer"
         :spell="spell.name"
         :heal="offer.heal"
+        :dying="offer.dying"
         :effect="offer.effect"
         :disabled="!canEdit"
         @sent="allySent"

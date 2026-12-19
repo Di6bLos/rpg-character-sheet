@@ -35,7 +35,7 @@ const {
   rest,
   takeSafeRest,
   canSafeRest,
-  restBlocked,
+  restWhy,
 } = useNimbleVitals()
 
 const key = computed(() => keyStatValue(sheet.value))
@@ -264,7 +264,7 @@ function confirmRest() {
       type="button"
       class="btn btn--ghost"
       :disabled="!canSafeRest"
-      :title="restBlocked || undefined"
+      :title="restWhy || undefined"
       @click="restOpen = true"
     >
       Safe Rest

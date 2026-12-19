@@ -11,7 +11,7 @@ const {
   restDice,
   canFieldRest,
   canSafeRest,
-  restBlocked,
+  restWhy,
   ownRestRolls,
   fieldRestTitle,
   adjustRestDice,
@@ -41,8 +41,8 @@ function safeRest() {
       <button
         type="button"
         class="btn btn--ghost btn--sm"
-        :disabled="!canEdit || !!restBlocked"
-        :title="restBlocked || undefined"
+        :disabled="!canEdit || !!restWhy"
+        :title="restWhy || undefined"
         @click="fieldOpen = true"
       >
         Field rest
@@ -51,7 +51,7 @@ function safeRest() {
         type="button"
         class="btn btn--ghost btn--sm"
         :disabled="!canSafeRest"
-        :title="restBlocked || undefined"
+        :title="restWhy || undefined"
         @click="safeOpen = true"
       >
         Safe rest

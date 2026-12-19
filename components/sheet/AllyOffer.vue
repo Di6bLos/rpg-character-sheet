@@ -4,12 +4,15 @@
 // yourself" / "on yourself" offers on every system's sheet; renders nothing outside a
 // campaign or with no one else seated. `sent` carries the caster's line and what went, only once
 // the row went in; a failed send says so here and keeps the offer, so it can be tried again.
+import type { DyingHeal } from '~/composables/useAllySend'
 import type { AllyEffect } from '~/utils/allyEffects'
 
 const props = defineProps<{
   /** The spell, for the lines ("Heal: Bram regains 7 HP."). */
   spell: string
   heal?: number
+  /** Healing that counts more on a Dying ally (Merciful Healing), checked when it's sent. */
+  dying?: DyingHeal | null
   effect?: (AllyEffect & { label: string }) | null
   disabled?: boolean
 }>()
@@ -38,7 +41,7 @@ async function send(what: 'heal' | 'effect') {
   try {
     const r =
       what === 'heal'
-        ? await sendHeal(to.value, props.heal ?? 0, props.spell)
+        ? await sendHeal(to.value, props.heal ?? 0, props.spell, props.dying)
         : props.effect
           ? await give(to.value, props.effect, props.effect.label)
           : null
