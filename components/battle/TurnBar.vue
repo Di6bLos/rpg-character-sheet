@@ -162,7 +162,7 @@ const subLine = computed(() => [headTail.value, subRest.value].filter(Boolean).j
           class="turn__pip"
           :class="{ on: n <= left, extra: n > perTurn }"
           :aria-label="`${n <= left ? 'Spend' : 'Restore'} action ${n}`"
-          :disabled="!canEdit"
+          :disabled="!canEdit || !sheet.inEncounter"
           @click="toggleAction(n)"
         />
         <UiTooltip
@@ -174,7 +174,7 @@ const subLine = computed(() => [headTail.value, subRest.value].filter(Boolean).j
             type="button"
             class="turn__add"
             aria-label="Gain an extra action"
-            :disabled="!canEdit"
+            :disabled="!canEdit || !sheet.inEncounter"
             @click="extraAction"
           >
             +1

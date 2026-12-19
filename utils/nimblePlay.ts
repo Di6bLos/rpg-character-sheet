@@ -38,7 +38,7 @@ import {
   statusFromSpell,
   statusStats,
 } from '~/utils/nimbleConditions'
-import { armorHit, armorRule, type ArmorContext } from '~/utils/nimbleTargetArmor'
+import { armorHit, armorRule, type ArmorContext, type TargetArmor } from '~/utils/nimbleTargetArmor'
 import {
   OPTIMISTIC_USED,
   allyInitiativeAdvantage,
@@ -47,6 +47,7 @@ import {
   takeNextTurnActions,
 } from '~/utils/nimbleAllyEffects'
 import { weaponEnchantment } from '~/utils/nimbleSpellRules'
+import { armFreeCast, freeCasts } from '~/utils/nimbleClassRules'
 import { swiftFeet, wearsBodyArmor } from '~/utils/nimbleWornArmor'
 import {
   applyCastEffect,
@@ -632,6 +633,10 @@ function bump(sheet: NimbleSheet, id: string): number {
   return used
 }
 
+/** The Medium Companion's Ferocious (Heroes p. 81): a crit on your quarry sends it in again. */
+const FEROCIOUS =
+  /\bFerocious: whenever you or your companion crit your quarry, your companion attacks again for LVL damage\b/
+export const BURNING_SOUL = /\bDouble any fire damage you deal\b/
 const FURY_ON_CRIT = /\bwhenever you crit or kill an enemy, change 1 Fury Die to the maximum\b/
 const SECOND_CRIT = /\bWhen you land a critical hit for the second time on a turn\b/
 const CRIT_FIRE = /^\(1\/turn\) When you crit, deal fire damage equal to your STR\+Wounds\b/
@@ -657,8 +662,20 @@ export function critTriggerNames(
   ]
 }
 
+/** Blood Frenzy: the lowest Fury Die goes to its max (a crit sets it off, or a kill from its tile). */
+function maxLowestFury(sheet: NimbleSheet, level: number): string {
+  const die = sheetResource(sheet, level)?.die
+  const rolls = sheet.resource.rolls
+  if (!sheet.resource.active || !die || !rolls.length) return 'No Fury Die to change.'
+  const low = rolls.indexOf(Math.min(...rolls))
+  sheet.resource.rolls = rolls.map((v, i) => (i === low ? die : v))
+  return `A Fury Die set to ${die} (Fury ${total(sheet.resource.rolls)}).`
+}
+
 export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcome): string {
   const notes: string[] = []
+  sheet.uses[LAST_MISS] = { used: out.miss ? 1 : 0 }
+  if (out.crit && !out.miss) sheet.uses[CRIT_LANDED] = { used: 1 }
   const named = (pattern: RegExp) => sheet.abilities.find((a) => pattern.test(a.desc))
   if (out.miss) {
     const titan = named(/\bAfter you miss an attack or are crit by an enemy, Rage for free\b/)
@@ -676,6 +693,14 @@ export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcom
         `${abilityBaseName(unleash.entry!.ability.name)}: you can crit instead (use it in Actions).`,
       )
   }
+  const ferocious = named(FEROCIOUS)
+  if (ferocious && out.crit && !out.miss && out.quarry) {
+    const steps = [...ferocious.desc.matchAll(/\bL(\d+): (\d+) spaces\b/g)]
+    const spaces = steps.reduce((n, m) => (level >= Number(m[1]) ? Number(m[2]) : n), 2)
+    notes.push(
+      `Ferocious: your companion attacks again for ${level} damage (ignoring armor); you may move up to ${spaces} spaces for free.`,
+    )
+  }
   if (out.crit && !out.miss) {
     const kill = killNote(sheet, out.targetMaxHp).trim()
     if (kill) notes.push(kill)
@@ -685,22 +710,18 @@ export function afterAttack(sheet: NimbleSheet, level: number, out: AttackOutcom
     const die = sheetResource(sheet, level)?.die
     const rolls = sheet.resource.rolls
     if (frenzy && die && rolls.length && Math.min(...rolls) < die) {
-      const low = rolls.indexOf(Math.min(...rolls))
-      sheet.resource.rolls = rolls.map((v, i) => (i === low ? die : v))
       sheet.uses[frenzy.counter.id] = {
         ...sheet.uses[frenzy.counter.id],
         used: frenzy.counter.used + 1,
       }
-      notes.push(
-        `${abilityBaseName(frenzy.entry!.ability.name)}: a Fury Die set to ${die} (Fury ${total(sheet.resource.rolls)}).`,
-      )
+      notes.push(`${abilityBaseName(frenzy.entry!.ability.name)}: ${maxLowestFury(sheet, level)}`)
     }
     const tempo = named(SECOND_CRIT)
     if (tempo && bump(sheet, 'Steal Tempo@turn') === 2)
       notes.push(`${abilityBaseName(tempo.name)}: the target loses 1 action. ${gainAction(sheet)}`)
     const chain = counterLeft(sheet, level, CRIT_FIRE)
     if (chain) {
-      const burning = hasText(sheet, /\bDouble any fire damage you deal\b/) ? 2 : 1
+      const burning = hasText(sheet, BURNING_SOUL) ? 2 : 1
       notes.push(
         `${abilityBaseName(chain.entry!.ability.name)}: you may deal ${(sheet.stats.STR + sheet.wounds) * burning} fire damage to creatures within 2 spaces (use it in Actions).`,
       )
@@ -760,15 +781,17 @@ export function stealState(
   }
 }
 
-export function stealActions(sheet: NimbleSheet): string {
+/** "Steal up to INT actions" (Heroes p. 16): `count` of them, the most when not given. */
+export function stealActions(sheet: NimbleSheet, count?: number): string {
   const steal = stealState(sheet)
   if (!steal || steal.max < 1) return ''
   if (steal.pending) return `${steal.key}: already stole from your next turn.`
   if (steal.cooldown) return `${steal.key}: you cannot use this 2 turns in a row.`
-  sheet.uses[`${steal.key}@stolen`] = { used: steal.max }
+  const n = Math.max(1, Math.min(steal.max, Math.floor(count ?? steal.max)))
+  sheet.uses[`${steal.key}@stolen`] = { used: n }
   // Taken while waiting: the turn coming up is the next one, so its start pays it back.
   if (sheet.inEncounter && !sheet.turnActive) sheet.uses[`${steal.key}@offTurn`] = { used: 1 }
-  return `${steal.key}: ${gainAction(sheet, steal.max)} Your next turn starts ${steal.max} short.`
+  return `${steal.key}: ${gainAction(sheet, n)} Your next turn starts ${n} short.`
 }
 
 /** A steal taken off-turn comes out of the turn that starts next (Start turn, not End turn). */
@@ -872,11 +895,12 @@ export function namedTrigger(
   text: string,
 ): { label: string; fire: () => string } | null {
   const trigger = abilityTrigger(sheet, level, text)
+  if (!trigger) return null
   const limited =
     /^\(\d+\/(?:turn|round|encounter|day|Safe Rest)\)/i.test(text) &&
     abilityCounters(sheet, level).some((e) => e.ability.name === name && e.counters.length === 1)
   if (limited) return null
-  if (!trigger || !/\brepair DC\b/.test(text)) return trigger
+  if (!/\brepair DC\b/.test(text)) return trigger
   const item = repairedItem(name)
   return {
     label: `Repaired on a 20+: ${trigger.label.toLowerCase()}`,
@@ -890,6 +914,8 @@ export function critTriggerSources(sheet: NimbleSheet, source: string): string[]
   return sheet.abilities.filter((a) => about.test(a.desc)).map((a) => abilityBaseName(a.name))
 }
 
+const RAGING_TEMPEST = /\bWhenever you crit with a tiered spell, you may cast a cantrip for free\b/
+
 export function critTriggers(
   sheet: NimbleSheet,
   level: number,
@@ -899,6 +925,13 @@ export function critTriggers(
   const notes: string[] = []
   const kill = killNote(sheet, targetMaxHp).trim()
   if (kill) notes.push(kill)
+  const tempest = sheet.abilities.find((a) => RAGING_TEMPEST.test(a.desc))
+  if (tempest && sheet.inEncounter && (spellByName(source)?.tier ?? 0) > 0) {
+    armFreeCast(sheet, abilityBaseName(tempest.name), 0)
+    notes.push(
+      `${abilityBaseName(tempest.name)}: cast a cantrip for free now, from a school you haven’t cast from this turn.`,
+    )
+  }
   for (const a of sheet.abilities) {
     const about = new RegExp(`\\bYour ${source}\\b[^.]*\\bwhenever they would crit\\b`)
     if (!about.test(a.desc)) continue
@@ -922,6 +955,7 @@ export function selfGains(sheet: NimbleSheet, level: number, text: string): stri
     /(?:^|[,:)]\s*|\byou )gain (\d+) actions?\b/i.exec(first)?.[1] ??
     /\bGive all party members (\d+) actions?\b/.exec(text)?.[1]
   if (actions) notes.push(gainAction(sheet, Number(actions)))
+  if (FURY_ON_CRIT.test(text)) notes.push(maxLowestFury(sheet, level))
   if (
     /\bReaction \(when you would drop to 0 HP\): drop to 1 HP instead\b/i.test(text) &&
     sheet.hp <= 0
@@ -933,6 +967,7 @@ export function selfGains(sheet: NimbleSheet, level: number, text: string): stri
   }
   if (NULLIFY.test(text)) {
     sheet.uses[NULLIFIED] = { used: 1 }
+    oweDemand(sheet)
     notes.push('Your next action this turn ignores all disadvantage; then Demand Control.')
   }
   if (PREDATOR.test(text)) {
@@ -958,19 +993,42 @@ export interface SpellshapeCost {
   refund: number
   actions: number
   faster: boolean
+  /** Echo Casting's "2×mana": paid with the spell, this many times its mana (min `min`). */
+  perSpell: number
 }
 
 export function spellshapeCost(desc: string): SpellshapeCost | null {
   const m = /^\((–|-)?(\d+)(\+| or more)?(?:×mana, min\. (\d+))? mana\)/.exec(desc)
   if (!m) return null
   const refund = m[1] ? Number(m[2]) : 0
+  const perSpell = m[4] ? Number(m[2]) : 0
   return {
     min: refund ? 0 : Number(m[4] ?? m[2]),
-    more: !!m[3] || !!m[4],
+    more: !!m[3],
     refund,
     actions: /\bSpend 1 additional action\b/.test(desc) ? 1 : 0,
     faster: /\bReduce the action cost of a spell by 1\b/.test(desc),
+    perSpell,
   }
+}
+
+/**
+ * Methodical Spellweaver's pending discount: the next tiered spell costs this much less mana
+ * (min 1). Heroes p. 34: the action buys a cheaper spell, not mana back.
+ */
+export const METHODICAL = 'Methodical Spellweaver~next@turn'
+
+/** A spell's mana after a pending Methodical Spellweaver (min 1; a free spell stays free). */
+export function methodicalMana(sheet: NimbleSheet, mana: number): number {
+  const off = sheet.uses[METHODICAL]?.used ?? 0
+  return off && mana > 0 ? Math.max(1, mana - off) : mana
+}
+
+/** Echo Casting's price for a copy of a spell that cost `mana`: 2×mana, min. 1 (Heroes p. 34). */
+export function echoMana(sheet: NimbleSheet, mana: number): number {
+  const desc = sheet.abilities.find((a) => abilityBaseName(a.name) === 'Echo Casting')?.desc ?? ''
+  const cost = spellshapeCost(desc)
+  return cost?.perSpell ? Math.max(cost.min, cost.perSpell * mana) : 0
 }
 
 /** The most mana an option takes: what you have, capped where its text says "up to your WIL". */
@@ -988,7 +1046,7 @@ export function spellshape(sheet: NimbleSheet, level: number, name: string, amou
   )?.counters[0]
   if (counter && counter.used >= counter.max)
     return `${name}: you already used Spellshaper this turn.`
-  const mana = cost.refund ? 0 : Math.max(cost.min, amount)
+  const mana = cost.refund || cost.perSpell ? 0 : Math.max(cost.min, amount)
   if (mana > manaPool(sheet)) return `${name} needs ${mana} mana; you have ${manaPool(sheet)}.`
   if (mana > spellshapeMax(sheet, desc))
     return `${name} takes at most ${spellshapeMax(sheet, desc)} mana.`
@@ -1004,8 +1062,8 @@ export function spellshape(sheet: NimbleSheet, level: number, name: string, amou
     notes.push(`spent ${cost.actions} action`)
   }
   if (cost.refund) {
-    sheet.mana.current = Math.min(sheet.mana.max, sheet.mana.current + cost.refund)
-    notes.push(`the spell costs ${cost.refund} less mana (min 1)`)
+    sheet.uses[METHODICAL] = { used: cost.refund }
+    notes.push(`your next spell costs ${cost.refund} less mana (min 1)`)
   }
   if (cost.faster) {
     sheet.uses[STRETCHED] = { used: 1 }
@@ -1013,7 +1071,9 @@ export function spellshape(sheet: NimbleSheet, level: number, name: string, amou
   }
   if (/\bcast a copy of that spell on a 2nd target for free\b/.test(desc)) {
     sheet.uses[ECHO] = { used: 1 }
-    notes.push('your next tiered single-target spell also hits a 2nd target')
+    notes.push(
+      'your next tiered single-target spell also hits a 2nd target, for 2× its mana (min. 1)',
+    )
   }
   if (counter) sheet.uses[counter.id] = { ...sheet.uses[counter.id], used: counter.used + 1 }
   return `${name}: ${notes.join(', ')}.`
@@ -1249,17 +1309,17 @@ export function startTurn(sheet: NimbleSheet, level: number): string {
   const given = takeNextTurnActions(sheet)
   if (given.actions) gainAction(sheet, given.actions)
   const intensify = sheet.resource.active && hasAbility(sheet, 'Intensifying Fury')
-  const enduring = sheet.dying && !sheet.resource.active && hasAbility(sheet, 'Enduring Rage')
+  const enduring = sheet.dying && hasAbility(sheet, 'Enduring Rage')
   let fury = ''
   if (intensify)
     fury = sheet.ownDice
       ? ' Intensifying Fury: roll a free Fury Die and add it.'
       : ` Intensifying Fury: ${addFury(sheet, level, 1)}`
-  else if (enduring && sheet.ownDice) {
+  if (enduring && sheet.ownDice) {
     sheet.resource.active = true
     sheet.uses[RAGE_FED] = { used: 1 }
-    fury = ' Enduring Rage: you Rage for free; roll your Fury Dice and add them.'
-  } else if (enduring) fury = ` Enduring Rage: ${rage(sheet, level, true)}`
+    fury += ' Enduring Rage: you Rage for free; roll your Fury Dice and add them.'
+  } else if (enduring) fury += ` Enduring Rage: ${rage(sheet, level, true)}`
   const dazed = dazedAtTurnStart(sheet)
   settleGained(sheet)
   const casting = continueCasting(sheet, level)
@@ -1425,13 +1485,26 @@ export function rage(
   const count = sheet.abilities.some((a) => /Whenever you Rage, gain 2 Fury Dice/.test(a.desc))
     ? 2
     : 1
-  if (sheet.ownDice && !values?.length)
+  if (sheet.ownDice && !values?.length) {
+    if (free && sheet.resource.active) sheet.uses[RAGE_FED] = { used: 1 }
     return `${r.name}: roll ${count}d${r.die} and enter what you rolled.`
+  }
   const was = sheet.resource.active
   sheet.resource.active = true
   sheet.uses[RAGE_FED] = { used: 1 }
   if (turn) sheet.uses['Rage@turn'] = { ...sheet.uses['Rage@turn'], used: 1 }
   return `${was ? 'Rage again' : r.name}: ${addFury(sheet, level, count, rng, values)}`
+}
+
+/**
+ * Fury Dice the player rolled for something free (Intensifying Fury, Enduring Rage, Titan's
+ * Fury): they start a Rage when none is going, but added to a Rage they are not a Rage, so they
+ * don't keep it from ending (Heroes p. 8).
+ */
+export function addFreeFury(sheet: NimbleSheet, level: number, values: number[]): string {
+  if (!sheet.resource.active) return rage(sheet, level, true, Math.random, values)
+  if (sheetResource(sheet, level)?.kind !== 'rage') return ''
+  return `Free Fury: ${addFury(sheet, level, values.length, Math.random, values)}`
 }
 
 export function endRage(sheet: NimbleSheet): string {
@@ -1531,6 +1604,12 @@ const ACTION_COST = new RegExp(
  * Defend"), a reaction (1 action), "2 actions", or "Action:". An "Action: Attack"
  * pays for the attack roll that follows it.
  */
+/**
+ * A gadget that names only its Reach or Range ("(2/Safe Rest) Reach 4. Send a construct…": Stim
+ * Pack, Homing Missile, Artificer p. 9) is used like anything else in combat, for 1 action (Core p. 7).
+ */
+const GADGET_USE = /^(?:\([^)]*\)\s*)?(?:Reach|Range) \d+\. /
+
 export function counterCost(text: string): CounterCost | undefined {
   const reaction = REACTION_TRIGGER.exec(text)?.[1]?.toLowerCase()
   if (reaction) return { actions: 1, reaction: reaction === 'defend' ? 'Defend' : 'Interpose' }
@@ -1542,6 +1621,7 @@ export function counterCost(text: string): CounterCost | undefined {
   if (many) return { actions: Number(many[1]), ...(WEAPON_MOVE.test(text) ? { attack: true } : {}) }
   if (LEADING_ACTION.test(text)) return { actions: 1 }
   if (/\bfor free\b/i.test(text)) return undefined
+  if (GADGET_USE.test(text)) return { actions: 1 }
   return ACTION_COST.test(text) ? { actions: 1 } : undefined
 }
 
@@ -1567,6 +1647,67 @@ export const MOVED = 'Moved@turn'
 /** Rampage's kept hit: the dice total its next attack this turn reuses (0: none yet). */
 export const RAMPAGE_ROLL = 'Rampage~roll@turn'
 
+/** The last attack this turn missed (Inerrant Strike rerolls it, Unleash the Beast crits it). */
+export const LAST_MISS = 'Missed~last@turn'
+
+/** Archdruid (Heroes p. 63) is spent by the free spell it casts, not on its own. */
+const ARCHDRUID_USE =
+  /\bCast a spell up to tier \d+ for free when you enter or leave a Beastshift form\b/
+
+/**
+ * Improvised Tinkering (Artificer p. 11): the next gadget used takes no charge, even with none
+ * left; Always Be Prepared! makes that use cost no actions either. Spent by the gadget's use.
+ */
+export const IMPROVISED = 'Improvised Tinkering~next@encounter'
+export const PREPARED = 'Always Be Prepared!~next@encounter'
+
+/** The Artificer's gadgets by name (Artificer pp. 9–11), Cheer Bot included. */
+export function isGadget(name: string): boolean {
+  const cls = classBySlug('artificer')
+  return (
+    !!cls?.pools.find((p) => p.id === 'gadgets')?.options.some((o) => o.name === name) ||
+    cls?.subclasses.some((sub) =>
+      Object.values(sub.levels).some((l) =>
+        l?.abilities.some((a) => a.name === name && /\bGadget\b/.test(a.desc)),
+      ),
+    ) === true
+  )
+}
+
+/** Whether a use of this ability is Improvised Tinkering's: no charge (and, prepared, no actions). */
+export function improvised(sheet: NimbleSheet, name: string): { free: boolean; prepared: boolean } {
+  const free = !!sheet.uses[IMPROVISED]?.used && isGadget(name)
+  return { free, prepared: free && !!sheet.uses[PREPARED]?.used }
+}
+
+/** A crit landed this turn: Chain Reaction (Heroes p. 71) waits for one. */
+export const CRIT_LANDED = 'Crit~landed@turn'
+
+/** Unleash the Beast (Heroes p. 65): a miss becomes a crit, so it waits for one. */
+const MISS_CRITS = /\bWhen you miss, you can crit instead\b/
+export const UNLEASH = MISS_CRITS
+
+/**
+ * Why a resource move can't be used yet: Inerrant Strike rerolls a missed attack, so it waits for
+ * a miss (Heroes p. 22); Sharpshooter needs you not to have moved this turn (Heroes p. 28); a
+ * maneuver that Defends (Slipstream, Whirling Defense) is still a Defend, 1/round (Core p. 8),
+ * and one done "on your turn" (Windstep) waits for it (Heroes p. 68).
+ */
+export function moveNeeds(sheet: NimbleSheet, desc: string): string {
+  if (/\bReroll a missed attack\b/.test(desc) && !sheet.ownDice && !sheet.uses[LAST_MISS]?.used)
+    return 'Miss an attack first'
+  if (/^Defend\b/.test(desc) && sheet.reactionsUsed.includes('Defend')) return 'Defended this round'
+  if (/\bon your turn\b/.test(desc) && sheet.inEncounter && !sheet.turnActive)
+    return 'Not your turn'
+  const moved = (sheet.uses[MOVED]?.used ?? 0) > 0
+  if (/\bIf you have not moved this turn\b/.test(desc) && sheet.inEncounter && moved)
+    return 'You moved this turn'
+  return ''
+}
+
+/** An action that answers an enemy's attack (THAT'S Not What Happened!, Heroes p. 15) is taken on their turn. */
+const ANSWERS_ATTACK = /\bAction: After an? (?:[\w-]+ )?enemy attacks you\b/
+
 export function stateNeeded(sheet: NimbleSheet, text: string): string {
   const body = text.replace(/^\s*\([^)]*\)\s*/, '')
   if (
@@ -1581,6 +1722,34 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
     !sheet.uses[MOVED]?.used
   )
     return 'Move toward an enemy first'
+  if (
+    (/^When you Sneak Attack\b/.test(body) || TWIST.test(body)) &&
+    sheet.inEncounter &&
+    !sheet.resource.count
+  )
+    return 'Land a Sneak Attack first'
+  if (ARCHDRUID_USE.test(body))
+    return freeCasts(sheet).some((g) => g.max > 0)
+      ? 'Pick the spell: its Cast · free (Archdruid)'
+      : 'Enter or leave a Beastshift form first'
+  if (
+    /\bWhen you crit, deal fire damage equal to your STR\+Wounds\b/.test(body) &&
+    !sheet.uses[CRIT_LANDED]?.used
+  )
+    return 'Crit first'
+  if (/\bYou can use Improvised Tinkering without spending an action\b/.test(body)) {
+    if (!sheet.uses[IMPROVISED]?.used) return 'Use Improvised Tinkering first'
+    if (sheet.uses[PREPARED]?.used) return 'Ready for the next gadget'
+  }
+  if (
+    /\bYou can use any Gadget without using a charge\b/.test(body) &&
+    sheet.uses[IMPROVISED]?.used
+  )
+    return 'Ready for the next gadget'
+  if (UNLEASH.test(body) && !sheet.ownDice && !sheet.uses[LAST_MISS]?.used)
+    return 'Miss an attack first'
+  if (/\b[Ee]xpend your Judgment Dice\b/.test(body) && !sheet.resource.rolls.length)
+    return 'No Judgment Dice held'
   if (/^While Dying\b/.test(body) && !sheet.dying) return 'Only while Dying'
   if (/^(?:(?:\d+ )?actions?: )?While Raging\b/i.test(body) && !sheet.resource.active)
     return 'Only while Raging'
@@ -1595,7 +1764,7 @@ export function stateNeeded(sheet: NimbleSheet, text: string): string {
 
 export function usableOffTurn(cost: CounterCost | undefined, text: string): boolean {
   if (!cost || cost.actions <= 0 || cost.reaction) return true
-  return REACTION_COST.test(text) || /\bAction\/Reaction\b/.test(text)
+  return REACTION_COST.test(text) || /\bAction\/Reaction\b/.test(text) || ANSWERS_ATTACK.test(text)
 }
 
 export function costLabel(cost: CounterCost | undefined): string {
@@ -2438,9 +2607,10 @@ export function operateInvention(
     ? disadvantage - (invention.use === 'blade' && has('Stabilized Mana Core') ? 1 : 0)
     : 0
   const oddsNote = odds > 0 ? ` (${odds}× disadvantage)` : odds < 0 ? ` (${-odds}× advantage)` : ''
-  const rolls = rollResourceDice(n, manaSides(sheet, r.die), valveReady(sheet), rng)
+  const sides = manaSides(sheet, r.die)
+  const rolls = rollResourceDice(n, sides, valveReady(sheet), rng)
   if (invention.use === 'blade' && odds && rolls.length)
-    rolls[0] = primaryDie(rolls[0]!, r.die, odds, rng)
+    rolls[0] = primaryDie(rolls[0]!, sides, odds, rng)
   res.count -= n
   const primary = invention.use === 'cannon' ? primaryDie(rollDie(12, rng), 12, odds, rng) : 0
   const smack = percussive(sheet, level, rolls, primary ? [primary] : [], n)
@@ -2449,7 +2619,7 @@ export function operateInvention(
       ? powerfulWeaponry(sheet, n, invention.use)
       : ''
   const sum = total(rolls)
-  const dice = `${n}d${r.die} (${rolls.join(', ')})`
+  const dice = `${n}d${sides} (${rolls.join(', ')})`
   let line = smack
   let mishapDice = rolls
   if (invention.use === 'cannon') {
@@ -2463,7 +2633,7 @@ export function operateInvention(
         ? `miss (the d12 rolled a 1); ${dice}`
         : `${hit.damage} damage to the target${hit.note} and ${extra} to ALL creatures between${crit.length ? ' · critical' : ''} [d12 ${[primary, ...crit].join('+')}, ${dice} + ${perDie} each]`
   } else if (invention.use === 'blade') {
-    const crit = rolls[0] === r.die ? explodeDie(r.die, rng) : []
+    const crit = rolls[0] === sides ? explodeDie(sides, rng) : []
     const hit = armorHit(
       2 * (sum + total(crit) + sheet.stats.STR),
       2 * sheet.stats.STR,
@@ -2594,6 +2764,8 @@ export function resourceMove(
     return said(`${name}: you already used a maneuver this turn.`)
   const own = moveCounter(sheet, level, name)
   if (own && own.used >= own.max) return said(`${name}: ${usedUpLabel(own).toLowerCase()}.`)
+  const needs = moveNeeds(sheet, desc)
+  if (needs) return said(`${name}: ${needs.toLowerCase()}.`)
   const countOwn = () => {
     if (own) sheet.uses[own.id] = { ...sheet.uses[own.id], used: own.used + 1 }
   }
@@ -2653,6 +2825,7 @@ export function resourceOnAttack(
     if (n < 1) return { extra: 0, note: '' }
     const rolls = rollResourceDice(n, manaSides(sheet, r.die), valveReady(sheet), rng)
     res.count -= n
+    const smack = percussive(sheet, level, rolls, roll.dice, n)
     const mishap = isMishap([...roll.dice, ...rolls], n)
       ? ` Mishap! (a die rolled ${n} or less)${applyMishapEffect(sheet, attack.name)}${armValve(sheet)}`
       : ''
@@ -2660,7 +2833,7 @@ export function resourceOnAttack(
     const riders = /Gauntlets/.test(attack.name) ? powerfulWeaponry(sheet, n, 'gauntlets') : ''
     return {
       extra: roll.miss ? 0 : total(rolls),
-      note: ` ${n} ${r.diceName} ${diceWord(n)} (${rolls.join(', ')})${added}.${mishap}${riders}`,
+      note: ` ${smack}${n} ${r.diceName} ${diceWord(n)} (${rolls.join(', ')})${added}.${mishap}${riders}`,
     }
   }
   if (r.kind === 'judgment' && attack.melee && res.rolls.length) {
@@ -2704,6 +2877,15 @@ function twistTheBlade(sheet: NimbleSheet, level: number, rolls: number[], die: 
   sheet.uses[free.id] = { ...sheet.uses[free.id], used: free.used + 1 }
   rolls[low] = die
   return ` Twist the Blade: a ${die - gain} set to ${die} (+${gain}).`
+}
+
+const SUNDER = /\bALL melee attacks against that target ignore its armor\b/
+const SUNDER_HEAVY = /\bYour Sunder Armor ability now also applies to enemies wearing heavy armor\b/
+
+/** Sunder Armor breaks medium armor, and heavy armor only with Sunder Armor (Heavy) (Heroes p. 16). */
+export function canSunder(sheet: NimbleSheet, armor: TargetArmor): boolean {
+  if (!hasText(sheet, SUNDER)) return false
+  return armor === 'medium' || (armor === 'heavy' && hasText(sheet, SUNDER_HEAVY))
 }
 
 /** Vicious Opportunist's limit, when this melee hit can use it (Distracted target, or a blade from Supreme Execution). */
@@ -2802,6 +2984,16 @@ const NULLIFY =
   /\bIgnore all disadvantage and other negative effects on your next action this turn\b/
 const NULLIFIED = 'Nullify~next@turn'
 
+/**
+ * Demand Control that Deny Fate or Nullify makes you take (Heroes p. 35): it isn't Force of
+ * Will's 1/round choice, so it doesn't wait for your turn or spend that use.
+ */
+export const DEMAND_OWED = 'Demand Control~owed@encounter'
+
+function oweDemand(sheet: NimbleSheet): void {
+  sheet.uses[DEMAND_OWED] = { used: (sheet.uses[DEMAND_OWED]?.used ?? 0) + 1 }
+}
+
 /** Nullify: the next attack or spell this turn ignores all disadvantage. */
 export function nullified(sheet: NimbleSheet): boolean {
   return !!sheet.uses[NULLIFIED]?.used
@@ -2817,8 +3009,10 @@ export function spellRollNotes(sheet: NimbleSheet, out: { miss: boolean; crit: b
   if (
     out.miss &&
     hasText(sheet, /\bWhenever you miss with a spell\b[^.]*\byou MUST Demand Control\b/)
-  )
+  ) {
+    oweDemand(sheet)
     notes.push('Deny Fate: you must Demand Control.')
+  }
   if (out.crit && hasText(sheet, /\bwhenever you crit, Invoke Chaos\b/))
     notes.push('Force of Chaos: Invoke Chaos (roll on the Chaos Table).')
   return notes.length ? ` ${notes.join(' ')}` : ''

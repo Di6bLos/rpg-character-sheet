@@ -17,6 +17,12 @@ const SOURCES = [
   '../utils/nimbleSpellRules.ts',
   '../utils/nimbleEffects.ts',
   '../utils/nimbleAllyEffects.ts',
+  '../utils/nimbleTracked.ts',
+  '../utils/nimbleUpgrades.ts',
+  '../utils/nimbleWornArmor.ts',
+  '../composables/useTrackedTiles.ts',
+  '../composables/useBattleActions.ts',
+  '../components/nimble/TargetArmor.vue',
 ]
 
 const texts = [

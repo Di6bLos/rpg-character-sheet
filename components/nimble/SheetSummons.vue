@@ -292,7 +292,12 @@ function submitCustom() {
               v-if="c.g.id === 'lifebinding-spirit' && spirit"
               type="button"
               class="btn btn--sm btn--ghost"
-              :disabled="!canEdit || !spirit.charges || left < spiritCost() || !sheet.turnActive"
+              :disabled="
+                !canEdit ||
+                !spirit.charges ||
+                left < spiritCost() ||
+                (sheet.inEncounter && !sheet.turnActive)
+              "
               @click="spiritHeal"
             >
               Spirit heals · {{ spirit.charges ?? 0 }} left

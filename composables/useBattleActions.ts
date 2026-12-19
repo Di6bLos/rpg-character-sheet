@@ -771,7 +771,8 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
     return sheet.value.abilities.flatMap((a) => {
       const cost = spellshapeCost(a.desc)
       if (!cost) return []
-      const why = spent ? 'Used this turn' : cost.min > pool ? `Needs ${cost.min} mana` : ''
+      const upFront = cost.refund || cost.perSpell ? 0 : cost.min
+      const why = spent ? 'Used this turn' : upFront > pool ? `Needs ${upFront} mana` : ''
       const most = spellshapeMax(sheet.value, a.desc)
       const pick: Partial<Pick<BattleTile, 'amount' | 'use'>> =
         most > cost.min && cost.more
@@ -786,8 +787,12 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
           ...base,
           key: `shape:${a.name}`,
           name: a.name,
-          mana: cost.refund ? 0 : (pick.amount?.at ?? cost.min),
-          detail: cost.refund ? `−${cost.refund} mana · +1 action` : 'Spellshaper · 1/turn',
+          mana: pick.amount?.at ?? upFront,
+          detail: cost.refund
+            ? `next spell −${cost.refund} mana · +1 action`
+            : cost.perSpell
+              ? `${cost.perSpell}× the spell’s mana · 1/turn`
+              : 'Spellshaper · 1/turn',
           desc: a.desc.replace(/^\([^)]*\)\s*/, ''),
           unavailable: why,
           use: shape(a.name, cost.min),
@@ -885,6 +890,16 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
         desc: a.desc,
         unavailable: a.why,
         use: a.use,
+        ...(a.amounts && a.amounts.length > 1
+          ? {
+              choices: a.amounts.map((n) => ({
+                key: String(n),
+                label: `Steal ${n} action${n === 1 ? '' : 's'}`,
+                unavailable: '',
+                use: () => a.useAmount?.(n),
+              })),
+            }
+          : {}),
         ...up({ target: a.name }),
       }))
     // The Actions panel's limited-use abilities (SheetActions `mine`), one tile per counter.
@@ -1009,7 +1024,7 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
             pool: { label: 'Heals', left: spirit.charges ?? 0, max: spirit.charges ?? 0 },
             unavailable: !spirit.charges
               ? 'No heals left'
-              : !sheet.value.turnActive
+              : sheet.value.inEncounter && !sheet.value.turnActive
                 ? 'Not your turn'
                 : summons.left.value < summons.spiritCost()
                   ? 'No actions left'
@@ -1138,11 +1153,13 @@ export function useBattleActions(options: NimbleResultOptions = {}) {
               ? 'Not your turn'
               : m.src === 'Maneuver' && turnUsed(sheet.value, `${abilityBaseName(r!.ability)}@turn`)
                 ? 'A maneuver already this turn'
-                : short
-                  ? 'Not enough actions left'
-                  : res.count === 0 && !freeMove(m.desc)
-                    ? `No ${r!.name} left`
-                    : '',
+                : nimble.moveWhy(m.name)
+                  ? nimble.moveWhy(m.name)
+                  : short
+                    ? 'Not enough actions left'
+                    : res.count === 0 && !freeMove(m.desc)
+                      ? `No ${r!.name} left`
+                      : '',
         pool: resourceLeft.value,
         use: () => nimble.useMove(m.name),
         ...up({ target: m.name }),

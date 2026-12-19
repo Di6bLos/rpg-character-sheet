@@ -16,6 +16,7 @@ export type AllyEffectEnd = 'turnStart' | 'round' | 'encounter' | 'rest'
 export const ALLY_EFFECT_NAMES = {
   inspiration: 'Inspiration',
   inspirationAdvantage: 'Inspiration (advantage)',
+  inspirationSure: 'Inspiration (can’t fail)',
   reroll: 'Optimistic',
   mandate: 'Shining Mandate',
   courage: 'Courage',
@@ -46,7 +47,7 @@ export const ALLY_EFFECT_RULES: Record<NimbleAllyEffectKey, AllyEffectRule> = {
     name: 'Songweaver’s Inspiration',
     ends: ['encounter', 'rest'],
     does: (e) =>
-      `Reroll a single die of an attack or save and keep either result${e.adv ? ', rolling the reroll with advantage' : ''}${e.value ? `; on a rerolled attack, +${e.value} damage (Heroic Ballad)` : ''}.`,
+      `Reroll a single die of an attack or save and keep either result${e.adv ? ', rolling the reroll with advantage' : ''}${e.sure ? '; it can’t fail: the attack hits or the save succeeds (I’m So Famous!)' : ''}${e.value ? `; on a rerolled attack, +${e.value} damage (Heroic Ballad)` : ''}.`,
     until: 'Until used or the encounter ends',
   },
   reroll: {
@@ -244,6 +245,7 @@ const UNFAILING_COURAGE =
   /\bYour Songweaver’s Inspiration allows your target to roll with advantage\b/
 const FIRE_IN_MY_BONES =
   /\bYour Songweaver’s Inspiration also grants your target 1 additional action\b/
+const SO_FAMOUS = /\bYour Songweaver’s Inspiration cannot fail \(your target succeeds\)/
 const INSPIRING_PRESENCE =
   /\bWhenever you use Songweaver’s Inspiration, your allies within 12 spaces who can hear you gain WIL temp HP\b/
 
@@ -255,17 +257,19 @@ export interface AllyGift {
 }
 
 /**
- * Songweaver's Inspiration for an ally: the reroll (with advantage from Unfailing Courage, +WIL
- * damage from Heroic Ballad), an action (Fire in my Bones) and WIL temp HP to every ally
+ * Songweaver's Inspiration for an ally: the reroll (with advantage from Unfailing Courage, sure to
+ * succeed from I'm So Famous!, +WIL damage from Heroic Ballad), an action (Fire in my Bones) and WIL temp HP to every ally
  * (Inspiring Presence).
  */
 export function inspirationGifts(sheet: NimbleSheet): AllyGift[] {
   const wil = Math.max(0, sheet.stats.WIL)
   return [
     {
-      name: has(sheet, UNFAILING_COURAGE)
-        ? ALLY_EFFECT_NAMES.inspirationAdvantage
-        : ALLY_EFFECT_NAMES.inspiration,
+      name: has(sheet, SO_FAMOUS)
+        ? ALLY_EFFECT_NAMES.inspirationSure
+        : has(sheet, UNFAILING_COURAGE)
+          ? ALLY_EFFECT_NAMES.inspirationAdvantage
+          : ALLY_EFFECT_NAMES.inspiration,
       ...(has(sheet, HEROIC_BALLAD) && wil ? { value: wil } : {}),
       to: 'ally',
     },

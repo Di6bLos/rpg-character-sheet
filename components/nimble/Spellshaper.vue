@@ -28,10 +28,15 @@ const options = computed(() =>
     if (!cost) return []
     const amount = Math.max(cost.min, amounts.value[a.name] ?? cost.min)
     const text = a.desc.replace(/^\([^)]*\)\s*/, '')
-    const label = cost.refund ? `−${cost.refund} mana · +1 action` : `${amount} mana`
+    const label = cost.refund
+      ? `next spell −${cost.refund} mana · +1 action`
+      : cost.perSpell
+        ? `${cost.perSpell}× the spell’s mana`
+        : `${amount} mana`
+    const upFront = cost.refund || cost.perSpell ? 0 : amount
     const why = spent.value
       ? 'Used this turn'
-      : amount > manaPool(sheet.value)
+      : upFront > manaPool(sheet.value)
         ? `Needs ${amount} mana`
         : ''
     return [

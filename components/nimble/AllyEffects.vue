@@ -39,7 +39,7 @@ function keepTyped() {
   typing.value = null
   emit(
     'result',
-    `${rerollLabel(e)}: rerolled a die to ${n}${e.adv ? ' (the better of two)' : ''}; keep either result${e.value ? `, +${e.value} damage on a rerolled attack (Heroic Ballad)` : ''}.`,
+    `${rerollLabel(e)}: rerolled a die to ${n}${e.adv ? ' (the better of two)' : ''}; keep either result${e.value ? `, +${e.value} damage on a rerolled attack (Heroic Ballad)` : ''}.${e.sure ? ' It can’t fail: the attack hits or the save succeeds (I’m So Famous!).' : ''}`,
   )
 }
 </script>

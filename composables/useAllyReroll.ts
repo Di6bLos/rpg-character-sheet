@@ -43,7 +43,8 @@ function nuxtState(): Record<string, unknown> | null {
  * `offers` (the dice tray's "Reroll with Lark's Inspiration" button) can take it. The reroll puts
  * the sheet and its panel state back as they were before the roll, spends the effect, rerolls one
  * die (the Primary Die if it missed, else the lowest kept die; twice, keeping the better, with
- * Unfailing Courage), keeps the better of the two results and, when that changed anything, plays
+ * Unfailing Courage; a missed attack's Primary Die can't come up 1 again with I'm So Famous!, and a
+ * save succeeds), keeps the better of the two results and, when that changed anything, plays
  * the roll again with the same dice but that one, so every bonus, crit and armor is counted again.
  * Heroic Ballad's +WIL damage goes on a rerolled attack. If the sheet changed since the roll, the
  * new die is only reported. With Manual dice nothing is offered here (the strip asks instead).
@@ -119,7 +120,10 @@ export function useAllyReroll() {
     const throws = quietly(() =>
       Array.from({ length: effect.adv ? 2 : 1 }, () => rollDie(record.sides, Math.random)),
     )
-    const fresh = Math.max(...throws)
+    const missed = kind === 'attack' && at === record.primary && old === 1
+    const fresh = Math.max(...throws, effect.sure && missed ? 2 : 1)
+    const sure =
+      effect.sure && (missed || kind === 'save') ? ' It can’t fail (I’m So Famous!).' : ''
     const thrown = throws.length > 1 ? ` (with advantage: ${throws.join(', ')})` : ''
     const label = rerollLabel(effect)
     const changed = JSON.stringify(draft.value.sheet) !== after
@@ -128,7 +132,7 @@ export function useAllyReroll() {
       const line = changed
         ? `${label}: the ${old} rerolled to ${fresh}${thrown}; the sheet changed since that roll, so apply it yourself (keep either).`
         : `${label}: the ${old} rerolled to ${fresh}${thrown}; you keep the ${old}.`
-      report(line)
+      report(`${line}${kind === 'save' ? sure : ''}`)
       return
     }
     restore(before)
@@ -137,7 +141,7 @@ export function useAllyReroll() {
     const main = [...record.main]
     main[at] = fresh
     report(
-      `${label}: the ${old} rerolled to ${fresh}${thrown}${kind === 'attack' && effect.value ? `, +${effect.value} damage (Heroic Ballad)` : ''}.`,
+      `${label}: the ${old} rerolled to ${fresh}${thrown}${kind === 'attack' && effect.value ? `, +${effect.value} damage (Heroic Ballad)` : ''}.${sure}`,
     )
     replayDice({ ...record, main }, run)
   }

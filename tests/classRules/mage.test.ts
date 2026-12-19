@@ -75,7 +75,7 @@ describe('Mage: Elemental Surge', () => {
 describe('Mage: Spellshaper', () => {
   it.each([
     ['Dimensional Compression', 1, true, 0],
-    ['Echo Casting', 1, true, 0],
+    ['Echo Casting', 1, false, 0],
     ['Elemental Transmutation', 1, false, 0],
     ['Extra-Dimensional Vision', 2, false, 0],
     ['Methodical Spellweaver', 0, false, 2],
@@ -95,11 +95,11 @@ describe('Mage: Spellshaper', () => {
     expect(spellshape(sheet, 4, 'Stretch Time')).toContain('spent 2 mana')
   })
 
-  it('Methodical Spellweaver: 1 more action for 2 mana back', () => {
+  it('Methodical Spellweaver: 1 more action, and the next spell costs 2 mana less', () => {
     const sheet = onTurn(hero('mage', 4, 0, ['Methodical Spellweaver']), 4)
     sheet.mana.current = 3
     spellshape(sheet, 4, 'Methodical Spellweaver')
-    expect([sheet.actionsSpent, sheet.mana.current]).toEqual([1, 5])
+    expect([sheet.actionsSpent, sheet.mana.current]).toEqual([1, 3])
   })
 })
 
@@ -281,7 +281,7 @@ describe('Mage: pass 2, the Chaos and Control Tables', () => {
         (a) => a.tier > 0 && !a.props.includes('does not miss') && a.why === '',
       )!
       tiered.run()
-      expect(said.at(-1)).toContain('Echo Casting, 2nd target:')
+      expect(said.at(-1)).toContain('Echo Casting, 2nd target (2 mana):')
     })
   })
 })

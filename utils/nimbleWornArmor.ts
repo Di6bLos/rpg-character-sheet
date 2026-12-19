@@ -186,7 +186,7 @@ export function swiftFeet(
 ): { speed: number; initiative: number } {
   const feet = sheet.abilities.find((a) => abilityBaseName(a.name) === 'Swift Feet')
   if (!feet) return { speed: 0, initiative: 0 }
-  return { speed: /\(2\)$/.test(feet.name) ? 4 : 2, initiative: level }
+  return { speed: feet.name.endsWith('(2)') ? 4 : 2, initiative: level }
 }
 
 /**

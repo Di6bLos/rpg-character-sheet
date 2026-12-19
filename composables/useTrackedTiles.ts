@@ -5,7 +5,7 @@
 import type { NimbleSheet } from '~/types/sheets'
 import type { BattleTile } from '~/composables/useBattleActions'
 import { CHAOS_TABLE, CONTROL_TABLE } from '~/data/nimble/chaos'
-import { abilityCounters, actionsLeft, SNEAK_LANDED } from '~/utils/nimblePlay'
+import { abilityCounters, actionsLeft, DEMAND_OWED, SNEAK_LANDED } from '~/utils/nimblePlay'
 import { HEALED_KEY } from '~/utils/nimbleClassRules'
 import { upgradesFor } from '~/utils/nimbleUpgrades'
 import { parseDice, rollDice } from '~/utils/dice'
@@ -440,15 +440,18 @@ export function useTrackedTiles(
       const reacts = s.abilities.some((a) =>
         /\bYou may Demand Control as a Reaction\b/.test(a.desc),
       )
-      const why =
-        s.inEncounter && will.used >= will.max
+      const owed = s.uses[DEMAND_OWED]?.used ?? 0
+      const why = owed
+        ? ''
+        : s.inEncounter && will.used >= will.max
           ? 'Used this round'
           : waiting.value && !reacts
             ? 'Only on your turn'
             : ''
       const demand = (key: string, affliction?: 'Charged' | 'Smoldering' | 'Slowed') =>
         run('Demand Control', () => {
-          if (s.inEncounter) s.uses[will.id] = { ...s.uses[will.id], used: will.used + 1 }
+          if (owed) s.uses[DEMAND_OWED] = { used: owed - 1 }
+          else if (s.inEncounter) s.uses[will.id] = { ...s.uses[will.id], used: will.used + 1 }
           const out = demandControl(s, key, affliction)
           if (out.smoldering) target.value = { ...target.value, smoldering: true }
           if (out.hampered) target.value = { ...target.value, hampered: true }
@@ -458,10 +461,12 @@ export function useTrackedTiles(
       tile({
         key: 'tracked:control',
         name: 'Force of Will',
-        kind: reacts && waiting.value ? 'reaction' : 'ability',
-        group: reacts && waiting.value ? 'react' : 'support',
-        offTurn: reacts,
-        detail: `Demand Control · 1/round · ${open.length} of ${CONTROL_TABLE.length} left`,
+        kind: (reacts || owed) && waiting.value ? 'reaction' : 'ability',
+        group: (reacts || owed) && waiting.value ? 'react' : 'support',
+        offTurn: reacts || owed > 0,
+        detail: owed
+          ? `You must Demand Control · ${open.length} of ${CONTROL_TABLE.length} left`
+          : `Demand Control · 1/round · ${open.length} of ${CONTROL_TABLE.length} left`,
         desc: desc('Force of Will'),
         unavailable: why,
         choices: open.flatMap((o) =>
@@ -540,13 +545,19 @@ export function useTrackedTiles(
     if (searing) {
       const healed = s.uses[HEALED_KEY]?.used ?? 0
       const left = searing.max - searing.used
+      // Empowered Conduit (Heroes p. 53): the same use reaches 1 more creature.
+      const to = s.abilities.some((a) =>
+        /\bYour Conduit of Light may target 1 additional creature\b/.test(a.desc),
+      )
+        ? { who: 'up to 2 other targets', s: '' }
+        : { who: 'another target', s: 's' }
       const echo = (how: 'heal' | 'harm') =>
         run('Conduit of Light', () => {
           s.uses[searing.id] = { ...s.uses[searing.id], used: searing.used + 1 }
           s.uses[HEALED_KEY] = { used: 0 }
           return how === 'heal'
-            ? `Conduit of Light: another target within 6 spaces heals ${healed} (1 Searing Light spent, ${left - 1} left).`
-            : `Conduit of Light: another target within 6 spaces takes ${healed} radiant, ignoring armor (1 Searing Light spent, ${left - 1} left).`
+            ? `Conduit of Light: ${to.who} within 6 spaces heal${to.s} ${healed} (1 Searing Light spent, ${left - 1} left).`
+            : `Conduit of Light: ${to.who} within 6 spaces take${to.s} ${healed} radiant, ignoring armor (1 Searing Light spent, ${left - 1} left).`
         })
       tile({
         key: 'tracked:conduit',

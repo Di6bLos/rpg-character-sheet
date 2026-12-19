@@ -5,7 +5,7 @@ import { WEAPON_MISHAPS } from '~/data/nimble/effects'
 import { summonById, summonBySource } from '~/data/nimble/summons'
 import { MAX_HEAL_KEY } from '~/utils/nimbleClassRules'
 import type { NimbleSheet } from '~/types/sheets'
-import { parseDice, rollNimble, showOutcome, type NimbleRoll } from '~/utils/dice'
+import { parseDice, rollDie, rollNimble, showOutcome, type NimbleRoll } from '~/utils/dice'
 import { abilityBaseName, malfunctionRisks, sheetResource } from '~/utils/nimbleBuild'
 import {
   abilityRoll,
@@ -54,6 +54,7 @@ import {
   type CounterCost,
   usableOffTurn,
   stateNeeded,
+  canSunder,
   dyingAttackSave,
   endTurn,
   expendJudgment,
@@ -87,6 +88,7 @@ import {
   spendPower,
   startTurn,
   rage,
+  addFreeFury,
   rageWhy,
   feedRage,
   hitDiceToHp,
@@ -105,6 +107,12 @@ import {
   viciousOpportunist,
   weaponMastery,
   resourceMove,
+  LAST_MISS,
+  UNLEASH,
+  IMPROVISED,
+  PREPARED,
+  improvised,
+  moveNeeds,
   chargedAttack,
   predatorTurn,
   nullified,
@@ -169,7 +177,10 @@ const WOUND_USE = /\byou may (?:gain|suffer) (?:1|a) Wound to (?!gain\b|double\b
 const EXTRA_ACTIONS = /\byou may spend (\d+) additional actions? to\b/
 const STEAL = /\bSteal up to (?:STR|DEX|INT|WIL) actions from your next turn\b/
 const ATTACK_TEXT =
-  /\b(?:[Aa]ttack (?:a target|ALL|your|with a|them|on your turn)|make (?:an?|\d+) (?:melee |ranged |weapon )?attacks?|[Ss]hoot\b|shooting\b|This attack\b)/
+  /\b(?:[Aa]ttack (?:a target|ALL|your|with a|them\b|on your turn)|make (?:an?|\d+) (?:melee |ranged |weapon )?attacks?|[Ss]hoot\b|shooting\b|This attack\b)/
+/** The Medium Companion's Protect Me! (Heroes p. 81): it attacks the creature you Defend against. */
+const PROTECT_ME_STRIKE =
+  /\bProtect Me!: when you Defend, your companion may first attack that creature for 1d4\+LVL damage\b/
 const SET_HP_LVL = /\bSet their HP to (\d+)× your LVL\b/
 const HIT_DICE_HP = /\bexpend any number of Hit Dice and set your HP to the sum rolled\b/
 const COMBAT_DIE_MAX = /\bequal to the max value of your Combat Die\b/
@@ -189,6 +200,20 @@ function withMoreDice(dmg: string, extra: RegExpExecArray): string {
   const m = /^(\d+)d(\d+)(.*)$/.exec(dmg.trim())
   if (m && m[2] === sides) return `${Number(m[1]) + Number(count)}d${sides}${m[3]}`
   return `${dmg} +${count}d${sides}`
+}
+
+/** An ability used for its action cost; `amounts` lets the player pick how many (“Creative” Accounting). */
+interface AbilityAction {
+  name: string
+  key: string
+  desc: string
+  attack: boolean
+  costText: string
+  short: boolean
+  why: string
+  use: () => void
+  amounts?: number[]
+  useAmount?: (n: number) => void
 }
 
 /** The next attack roll's carried changes (a free attack's odds, Rampage's roll…), none set. */
@@ -212,7 +237,13 @@ export const NO_NEXT_ATTACK = {
   alsoHits: '',
   /** Damage added after armor (Torment's Lay on Hands points). */
   pure: 0,
+  /** The Combat Tactic or Thrill of the Hunt move this attack already carries (1/attack). */
+  rider: '',
 }
+
+/** A resource move that changes the attack it rides on (Heavy Strike, Incendiary Shot…). */
+const RIDER_MOVE =
+  /\b(?:a roll of your Combat Die|Reroll a missed attack|This attack does not miss on a 1)\b/
 
 export function useNimbleActions(options: NimbleResultOptions = {}) {
   const { draft, canEdit, say } = useSheet<NimbleSheet>()
@@ -362,7 +393,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     const ignore =
       opts.ignore ||
       (opts.text && ignoresArmor(opts.text) ? 'ignores armor' : '') ||
-      (opts.melee && t.sundered ? 'Sunder Armor' : '')
+      (opts.melee && t.sundered && canSunder(sheet.value, t.armor) ? 'Sunder Armor' : '')
     return { armor: t.armor, vulnerable: t.vulnerable, ignore, lighter: opts.lighter }
   }
 
@@ -508,6 +539,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const bonus = attackBonus(sheet.value, draft.value.level, w, held.value)
       const enchant = weaponEnchantment(sheet.value)
       const zealous = w.melee && zealMax.value > 0
+      const zealSpent = zealous ? zealot.value : 0
       const zealDamage = zealous ? (zealot.value - blessedAim.value) * 5 : 0
       const aimed = zealous ? blessedAim.value : 0
       const quarryFlat =
@@ -549,7 +581,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const burning = has(/\bDouble any fire damage you deal\b/) ? 'fire' : ''
       const charged = !!next.charged
       const finish = (miss: boolean, crit: boolean) => {
-        nextAttack.value = { ...NO_NEXT_ATTACK }
+        // Torment's points go into damage dealt (Heroes p. 75): a miss keeps them for the next hit.
+        nextAttack.value = { ...NO_NEXT_ATTACK, pure: miss ? (next.pure ?? 0) : 0 }
         spendNullify(sheet.value)
         if (has(/\bGain advantage on the first attack you make each encounter\b/))
           sheet.value.uses['Ambusher@encounter'] = { used: 1 }
@@ -709,13 +742,13 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                 if (fury) notes.push(`add ${fury} Fury`)
                 if (flat) notes.push(`add ${flat}`)
                 if (situational.length) notes.push(situational.join(', '))
-                if (zealDamage) {
+                if (zealSpent) {
                   const n = zealot.value
                   spendMana(sheet.value, n)
                   zeal.value = 0
                   aim.value = 0
                   notes.push(
-                    `Zealot: spent ${n} mana; on a hit add +${zealDamage} radiant${aimed ? `; Blessed Aim: treat its armor ${aimed} step${aimed === 1 ? '' : 's'} lighter` : ''}`,
+                    `Zealot: spent ${n} mana${zealDamage ? `; on a hit add +${zealDamage} radiant` : ''}${aimed ? `; Blessed Aim: treat its armor ${aimed} step${aimed === 1 ? '' : 's'} lighter` : ''}`,
                   )
                 }
                 if (thrown) {
@@ -730,6 +763,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                   sheet.value.uses['Assist Me@round'] = { used: 1 }
                 assistOn.value = false
                 if (w.onHit?.length) notes.push(`on a hit, add ${w.onHit.join(' + ')}`)
+                if (next.pure) notes.push(`on a hit, add ${next.pure} Torment (after armor)`)
                 const mandate = spendAllyEffect(sheet.value, 'mandate')
                 if (mandate)
                   notes.push(
@@ -851,7 +885,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
                   )
               result.total += riders.total
               let zealNote = ''
-              if (zealDamage) {
+              if (zealSpent) {
                 const n = zealot.value
                 spendMana(sheet.value, n)
                 zeal.value = 0
@@ -1032,6 +1066,15 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       if (strike.test(a.desc)) {
         prepaid.value += 1
         notes.push(`${own}: your next attack roll is free.`)
+      }
+      if (name === 'Defend' && PROTECT_ME_STRIKE.test(a.desc)) {
+        const level = draft.value.level
+        notes.push(
+          sheet.value.ownDice
+            ? `${own} (Protect Me!): your companion first attacks the attacker: roll 1d4+${level}.`
+            : `${own} (Protect Me!): your companion first attacks the attacker for ${rollDie(4) + level} damage (1d4+${level}).`,
+        )
+        continue
       }
       if (temp || strike.test(a.desc) || /\(\d+\/(?:turn|round|encounter)\)/.test(a.desc)) continue
       const rider = new RegExp(
@@ -1226,15 +1269,18 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       )
       .map(({ ability, counters }) => {
         const key = abilityBaseName(ability.name)
+        const tinkered = improvised(sheet.value, key)
         const views = counters.map((c) => {
-          const left = c.max - c.used
+          const left = tinkered.free ? Math.max(1, c.max - c.used) : c.max - c.used
+          const cost = tinkered.prepared ? undefined : c.cost
           return {
             ...c,
+            cost,
             left,
             pips: c.max <= MAX_PIPS,
             pct: Math.round((left / c.max) * 100),
-            costText: costLabel(c.cost),
-            short: costShort(sheet.value, c.cost),
+            costText: costLabel(cost),
+            short: costShort(sheet.value, cost),
             /** 'Not your turn' while waiting in combat, unless it's free or a reaction. */
             notNow: offTurn.value && !usableOffTurn(c.cost, c.text || ability.desc) ? NOT_TURN : '',
             /** What its text needs that isn't so ("While Dying"). */
@@ -1338,7 +1384,15 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
         paidUses.value = [...paidUses.value, counter.id]
       paid = result
     }
-    const used = Math.max(0, Math.min(counter.max, counter.used + Math.floor(amount || 0)))
+    const tinkered = amount > 0 ? improvised(sheet.value, base) : { free: false, prepared: false }
+    if (tinkered.free) {
+      sheet.value.uses[IMPROVISED] = { used: 0 }
+      sheet.value.uses[PREPARED] = { used: 0 }
+      paid += ` Improvised Tinkering: no charge${tinkered.prepared ? ', no actions (Always Be Prepared!)' : ''}.`
+    }
+    const used = tinkered.free
+      ? counter.used
+      : Math.max(0, Math.min(counter.max, counter.used + Math.floor(amount || 0)))
     const paidNow = paidUses.value.indexOf(counter.id)
     if (amount < 0 && used < counter.used && counter.cost && paidNow >= 0) {
       paidUses.value = paidUses.value.filter((_, i) => i !== paidNow)
@@ -1381,7 +1435,30 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       return ` Your next attack this turn counts as a roll of ${roll}.`
     }
     if (base === 'Into the Fray') return intoTheFray(sheet.value)
+    if (base === 'Improvised Tinkering') {
+      sheet.value.uses[IMPROVISED] = { used: 1 }
+      return ' Your next gadget takes no charge, even one with none left.'
+    }
+    if (base === 'Always Be Prepared!') {
+      sheet.value.uses[PREPARED] = { used: 1 }
+      return ' That gadget costs no actions either.'
+    }
+    if (
+      UNLEASH.test(sheet.value.abilities.find((a) => abilityBaseName(a.name) === base)?.desc ?? '')
+    ) {
+      if (sheet.value.ownDice) return ' The missed attack crits: roll its damage as a crit.'
+      sheet.value.uses[LAST_MISS] = { used: 0 }
+      prepaid.value += 1
+      nextAttack.value = { ...nextAttack.value, crit: true, note: `${base}: the miss crits` }
+      return ' Roll that attack again: it crits, no actions.'
+    }
     if (base === 'Exploit Weakness') return exploitWeakness(sheet.value)
+    if (base === 'Sunder Armor (Medium)') {
+      if (!canSunder(sheet.value, target.value.armor))
+        return ` Its ${target.value.armor === 'none' ? 'lack of' : target.value.armor} armor can't be sundered (Target row).`
+      target.value = { ...target.value, sundered: true }
+      return ' Until the start of your next turn, ALL melee attacks against it ignore its armor.'
+    }
     if (base === 'Advance!') {
       nextAttack.value = {
         ...nextAttack.value,
@@ -1703,7 +1780,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
   const abilityActions = computed(() => {
     const moves = new Set((resource.value?.moves ?? []).map((m) => m.name))
     const inventionNames = new Set(heldInventions(sheet.value).map((i) => i.name))
-    return sheet.value.abilities.flatMap((a) => {
+    return sheet.value.abilities.flatMap((a): AbilityAction[] => {
       const key = abilityBaseName(a.name)
       if (limitedNames.value.has(key) || moves.has(a.name) || inventionNames.has(key)) return []
       if (key === resourceKey.value || summonBySource(key)) return []
@@ -1720,11 +1797,15 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
             key,
             desc: a.desc,
             attack: false,
-            costText: `Gain ${steal?.max ?? 0} actions`,
+            costText: `Gain ${steal?.max ?? 0} actions (or fewer)`,
             short: !!why,
             why,
             use: () => {
               if (canEdit.value) report(stealActions(sheet.value))
+            },
+            amounts: Array.from({ length: steal?.max ?? 0 }, (_, i) => i + 1),
+            useAmount: (n: number) => {
+              if (canEdit.value) report(stealActions(sheet.value, n))
             },
           },
         ]
@@ -1813,11 +1894,13 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           const why =
             m.src === 'Maneuver' && maneuverUsed
               ? 'Maneuver used this turn'
-              : res.count < 1 && !freeMove(m.desc)
-                ? `No ${word}s left`
-                : costShort(sheet.value, cost)
-                  ? 'Not enough actions'
-                  : ''
+              : moveWhy(m.name)
+                ? moveWhy(m.name)
+                : res.count < 1 && !freeMove(m.desc)
+                  ? `No ${word}s left`
+                  : costShort(sheet.value, cost)
+                    ? 'Not enough actions'
+                    : ''
           return {
             key: `move:${m.name}`,
             name: m.name,
@@ -1979,6 +2062,26 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     if (message) report(message)
   }
 
+  /** The move changes the next attack: a Combat Tactic's die, or a Thrill of the Hunt attack. */
+  function ridesAttack(desc: string): boolean {
+    return RIDER_MOVE.test(desc) || (resource.value?.kind === 'counter' && ATTACK_TEXT.test(desc))
+  }
+
+  /**
+   * One Combat Tactic per attack (Heroes p. 20), one Thrill of the Hunt attack per attack
+   * (Heroes p. 28): while one rides on the next attack, roll that attack before the next move.
+   */
+  function riderWhy(desc: string): string {
+    const on = nextAttack.value.rider
+    return on && ridesAttack(desc) ? `${on} rides on your next attack; roll it first` : ''
+  }
+
+  /** Why a resource move can't be used now, beyond its cost: what it needs, or a move already riding. */
+  function moveWhy(name: string): string {
+    const desc = resource.value?.moves.find((m) => m.name === name)?.desc ?? ''
+    return moveNeeds(sheet.value, desc) || riderWhy(desc)
+  }
+
   const resourceActions = {
     rollPower: () => {
       if (!canEdit.value) return
@@ -2001,7 +2104,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     addFury: (values: number[]) =>
       canEdit.value &&
       values.length > 0 &&
-      act(rage(sheet.value, draft.value.level, true, Math.random, values)),
+      act(addFreeFury(sheet.value, draft.value.level, values)),
     endRage: () => canEdit.value && act(endRage(sheet.value)),
     spendFury: (index: number) => canEdit.value && act(spendFury(sheet.value, index)),
     rollJudgment: (values?: number[]) =>
@@ -2016,6 +2119,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
       const move = resource.value?.moves.find((m) => m.name === name)
       if (offTurn.value && !usableOffTurn(counterCost(move?.desc ?? ''), move?.desc ?? ''))
         return report(`${name}: not your turn.`)
+      const rider = riderWhy(move?.desc ?? '')
+      if (rider) return report(`${name}: ${rider}.`)
       const { message, damage } = resourceMove(sheet.value, draft.value.level, name)
       const desc = move?.desc ?? ''
       const spent = /\bspent 1\b|\brolled\b/.test(message)
@@ -2032,6 +2137,8 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
           times: charge.times,
           onHit: charge.onHit,
         }
+      if (spent && ridesAttack(desc)) nextAttack.value = { ...nextAttack.value, rider: name }
+      if (reroll) sheet.value.uses[LAST_MISS] = { used: 0 }
       if (damage || reroll || sure)
         nextAttack.value = {
           ...nextAttack.value,
@@ -2100,6 +2207,7 @@ export function useNimbleActions(options: NimbleResultOptions = {}) {
     reroll,
     forceRerollWith,
     stopEffect,
+    moveWhy,
     ...resourceActions,
   }
 }

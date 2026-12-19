@@ -56,7 +56,20 @@ const hasInventionActions = computed(
         <div class="act__body">
           <p>{{ a.desc }}</p>
           <NimbleModifiers :target="a.name" />
+          <div v-if="a.amounts && a.amounts.length > 1 && !a.why" class="row" style="gap: 6px">
+            <button
+              v-for="n in a.amounts"
+              :key="n"
+              type="button"
+              class="btn btn--sm"
+              :disabled="!canEdit"
+              @click="a.useAmount?.(n)"
+            >
+              Steal {{ n }}
+            </button>
+          </div>
           <button
+            v-else
             type="button"
             class="btn btn--sm btn--wrap"
             :disabled="!canEdit || a.short"

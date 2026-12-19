@@ -1,4 +1,4 @@
-import { noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
+import { armFreeCast, noteHealing, takeMaxHeal } from '~/utils/nimbleClassRules'
 import { ABILITY_ROLLS, SELF_EFFECTS } from '~/data/nimble/effects'
 import { AUTO_CONDITIONS, CONDITIONS } from '~/data/nimble/core'
 import { INCAPACITATED, removeCondition } from '~/utils/nimbleConditions'
@@ -122,6 +122,20 @@ export function swiftshiftTo(sheet: NimbleSheet, source: string): boolean {
   )
 }
 
+const ARCHDRUID =
+  /\bCast a spell up to tier (\d+) for free when you enter or leave a Beastshift form\b/
+const STORMBORN_CANTRIP = /\bWhenever you end Beastshift, you may cast a cantrip for free\b/
+
+/** A Beastshift form starts or ends in combat: Archdruid's free spell, and Stormborn (2)'s cantrip as it ends. */
+function shiftCasts(sheet: NimbleSheet, leaving: boolean): void {
+  if (!sheet.inEncounter) return
+  for (const a of sheet.abilities) {
+    const tier = ARCHDRUID.exec(a.desc)?.[1]
+    if (tier) armFreeCast(sheet, abilityBaseName(a.name), Number(tier))
+    if (leaving && STORMBORN_CANTRIP.test(a.desc)) armFreeCast(sheet, abilityBaseName(a.name), 0)
+  }
+}
+
 function apply(
   sheet: NimbleSheet,
   level: number,
@@ -129,7 +143,10 @@ function apply(
   upcast = 0,
   noTempHp = false,
 ): string {
-  if (effect.form) endForms(sheet)
+  if (effect.form) {
+    endForms(sheet)
+    shiftCasts(sheet, false)
+  }
   const per = effect.tempHpPerUpcast ? value(sheet, level, effect.tempHpPerUpcast) : 0
   const temp =
     effect.tempHp && !noTempHp ? Math.max(0, value(sheet, level, effect.tempHp) + per * upcast) : 0
@@ -202,6 +219,7 @@ function endForms(sheet: NimbleSheet): void {
 
 function finish(sheet: NimbleSheet, ending: NimbleSheet['effects']): string[] {
   sheet.effects = sheet.effects.filter((e) => !ending.includes(e))
+  if (ending.some((e) => effectDef(e.source)?.form)) shiftCasts(sheet, true)
   const notes: string[] = []
   for (const e of ending) {
     if (e.tempHp && !sheet.effects.some((x) => x.tempHp)) sheet.tempHp = 0
