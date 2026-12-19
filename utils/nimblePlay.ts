@@ -1682,7 +1682,8 @@ export function improvised(sheet: NimbleSheet, name: string): { free: boolean; p
 export const CRIT_LANDED = 'Crit~landed@turn'
 
 /** Unleash the Beast (Heroes p. 65): a miss becomes a crit, so it waits for one. */
-export const UNLEASH = /\bWhen you miss, you can crit instead\b/
+const MISS_CRITS = /\bWhen you miss, you can crit instead\b/
+export const UNLEASH = MISS_CRITS
 
 /**
  * Why a resource move can't be used yet: Inerrant Strike rerolls a missed attack, so it waits for
